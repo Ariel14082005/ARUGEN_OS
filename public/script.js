@@ -125,6 +125,56 @@ function startGlobal() {
   setInterval(() => { if (!$('page-dash').classList.contains('hidden')) loadDash(); }, 5000);
 }
 
+/* ================== APP: PI-HOLE (status aplikasi) ================== */
+const PHAPP_LBL = {
+  NOT_INSTALLED: 'BELUM TERINSTAL', INSTALLING: 'MENGINSTAL', INSTALLED: 'TERINSTAL',
+  RUNNING: 'AKTIF', DNS_ERROR: 'DNS ERROR', PORT_CONFLICT: 'PORT 53 DIPAKAI',
+  SERVICE_ERROR: 'LAYANAN BERMASALAH', API_ERROR: 'API ERROR', UNKNOWN: 'TAK DIKETAHUI'
+};
+function phAppBadge(cls) {
+  const b = $('appPhState');
+  b.className = 'badge ' + (cls === 'RUNNING' ? 'on' : cls === 'INSTALLING' ? 'warn' : 'off');
+  b.innerText = 'PI-HOLE: ' + (PHAPP_LBL[cls] || cls);
+}
+async function loadPhApp() {
+  try {
+    const r = await api('/api/apps/pihole/status').then(r => r.json()).catch(() => null);
+    const st = $('appPhDetail'), q = $('appPhQ');
+    if (!r?.status) {
+      phAppBadge('UNKNOWN');
+      st.innerText = 'Server tidak merespons status aplikasi.';
+      q.innerText = '';
+      return;
+    }
+    phAppBadge(r.status.code);
+    st.innerText = r.status.detail || '';
+    const s = r.snapshot || {}, qp = s.queries || {};
+    q.innerText = ['Gravity: ' + fmt(s.gravity?.domains),
+      'Blokir: ' + fmt(qp.blocked) + '/' + fmt(qp.total),
+      'Blocking: ' + (s.blocking || '—')].join('  •  ');
+    $('btnPhInstall').disabled = r.status.code === 'INSTALLING';
+    $('btnPhInstall').innerText = r.status.code === 'INSTALLING' ? '⏳ Menginstal…' : '⚙️ Instal/Perbaiki';
+  } catch (e) { console.warn(e); }
+}
+async function phAppAction(action) {
+  const btn = { install: 'btnPhInstall' }[action];
+  if (btn) {
+    const el = $(btn);
+    if (el && el.disabled) return;
+    if (el) { el.disabled = true; el.innerText = '⏳ Proses…'; }
+  }
+  try {
+    const d = await api('/api/apps/pihole/' + action, { method: 'POST' }).then(r => r.json().catch(() => ({})));
+    if (!d?.success) { const x = new Error(d?.error || 'Gagal'); throw x; }
+    toast('✅ Pi-hole: ' + (d.action ? d.action : 'proses selesai'));
+  } catch (e) {
+    toast('❌ Gagal: ' + e.message);
+  } finally {
+    if (btn && $(btn)) { $(btn).disabled = false; $(btn).innerText = '⚙️ Instal/Perbaiki'; }
+    setTimeout(loadPhApp, action === 'install' ? 2500 : 1200);
+  }
+}
+
 /* ================== DASHBOARD ================== */
 async function loadDash() {
   try {
@@ -148,6 +198,7 @@ async function loadDash() {
     }
     paintChart(his?.history);
     phBadgeSum(sum);
+    loadPhApp();
     tailLogs();
   } catch (e) { console.warn(e); }
 }

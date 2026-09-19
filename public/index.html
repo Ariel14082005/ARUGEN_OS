@@ -51,6 +51,18 @@
           <div class="card c4"><h3>🧬 Gravity List</h3><div class="stat green" id="stGravity">—</div><span class="muted">domain dalam blacklist</span></div>
           <div class="card c8"><h3>📈 Traffic DNS — 24 Jam Terakhir</h3><div style="height:260px"><canvas id="trafficChart"></canvas></div></div>
           <div class="card c4"><h3>📡 Live DNS Tail <span class="badge on" id="tailBadge">LIVE</span></h3><div class="logbox" id="dashLog"></div></div>
+          <div class="card c12">
+            <h3>🛡️ Pi-hole <span class="badge" id="appPhState">—</span>
+              <button class="btn btn-cyan" onclick="phAppAction('install')" id="btnPhInstall">⚙️ Instal/Perbaiki</button>
+              <button class="btn btn-ghost" onclick="phAppAction('restart')">♻️ Restart</button>
+              <button class="btn btn-ghost" onclick="phAppAction('start')">▶️ Start</button>
+              <button class="btn btn-ghost" onclick="phAppAction('stop')">⏹ Stop</button>
+            </h3>
+            <div style="display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center">
+              <span id="appPhDetail" class="muted">memuat…</span>
+              <span id="appPhQ" class="muted"></span>
+            </div>
+          </div>
         </div>
       </div>
 
