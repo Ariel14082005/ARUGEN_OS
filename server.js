@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const http = require('http');
 const WebSocket = require('ws');
 const os = require('os');
@@ -151,7 +151,7 @@ app.post('/api/refresh', (req, res) => {
 });
 
 app.use('/api', (req, res, next) => {
-  if (['/login', '/refresh', '/health', '/system/uptime'].includes(req.path)) return next();
+  if (['/login', '/refresh', '/health', '/system/uptime', '/pihole/health', '/pihole/config'].includes(req.path)) return next();
   let token;
   const h = req.headers['authorization'];
   if (h?.startsWith('Bearer ')) token = h.slice(7);
@@ -809,7 +809,7 @@ app.get('/api/logs/security', (req, res) => {
 app.get('/api/health', async (req, res) => {
   try {
     const dockerOk = await docker.ping().catch(() => false);
-    const phHealth = await api('/api/pihole/health').then(r => r.json()).catch(() => ({ ok: false }));
+    const phHealth = await phFetch('/api/info/version').then(r => ({ ok: true, version: r.version?.ftl?.string || 'v6' })).catch(() => ({ ok: false }));
     res.json({
       status: 'ok',
       uptime: Math.round(process.uptime()),

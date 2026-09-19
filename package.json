@@ -16,5 +16,8 @@
     "start": "node server.js",
     "dev": "node server.js"
   },
-  "main": "server.js"
+  "main": "server.js",
+  "devDependencies": {
+    "pm2": "^7.0.4"
+  }
 }
