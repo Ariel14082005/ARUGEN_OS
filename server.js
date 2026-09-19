@@ -21,6 +21,16 @@ const rateLimit = require('express-rate-limit');
 const app = express();
 const docker = new Docker({ socketPath: '/var/run/docker.sock' });
 
+// Modul aplikasi Pi-hole (instal/kelola/status/health di lapisan container)
+const phInstaller = require('./services/pihole/installer');
+const phManager = require('./services/pihole/manager');
+const phStatus = require('./services/pihole/status');
+const phHealth = require('./services/pihole/health');
+const phUtil = require('./services/pihole/util');
+const phCfg = require('./services/pihole/config');
+const phHealthChecker = phHealth.createHealthChecker(3000);
+let phInstallBusy = false; // cegah instalasi ganda
+
 // Helmet: CSP & CORP MATI agar CSS/JS/CDN terload normal
 app.set('trust proxy', 1);
 app.use(helmet({
@@ -151,7 +161,7 @@ app.post('/api/refresh', (req, res) => {
 });
 
 app.use('/api', (req, res, next) => {
-  if (['/login', '/refresh', '/health', '/system/uptime', '/pihole/health', '/pihole/config'].includes(req.path)) return next();
+  if (['/login', '/refresh', '/health', '/system/uptime', '/pihole/health', '/pihole/config', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
   let token;
   const h = req.headers['authorization'];
   if (h?.startsWith('Bearer ')) token = h.slice(7);
@@ -685,39 +695,97 @@ app.use("/api/ph", async (req, res) => {
 });
 
 // ==========================================
+// 5b. APPS PI-HOLE — INSTAL / KELOLA / STATUS / HEALTH (lapisan container)
+// ==========================================
+app.post('/api/apps/pihole/install', async (req, res) => {
+  if (phInstallBusy) return res.status(409).json({ error: 'Instalasi Pi-hole sedang berjalan.' });
+  phInstallBusy = true;
+  secLog('PIHOLE_INSTALL', 'Memulai instalasi/repair idempoten', req.ip);
+  try {
+    const result = await phInstaller.install(docker);
+    phHealthChecker(docker, true); // refresh cache
+    secLog('PIHOLE_INSTALL_OK', 'Langkah: ' + (result.steps.join(', ') || 'sudah sehat'), req.ip);
+    res.json({ success: true, steps: result.steps, container: result.info });
+  } catch (e) {
+    secLog('PIHOLE_INSTALL_ERR', String(e.message), req.ip);
+    res.status(502).json({ error: e.message });
+  } finally { phInstallBusy = false; }
+});
+
+app.post('/api/apps/pihole/start', async (req, res) => {
+  try { const r = await phManager.start(docker); res.json({ success: true, action: r.action }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/apps/pihole/stop', async (req, res) => {
+  try { const r = await phManager.stop(docker); res.json({ success: true, action: r.action }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/apps/pihole/restart', async (req, res) => {
+  secLog('PIHOLE_RESTART', 'Restart container', req.ip);
+  try { const r = await phManager.restart(docker); res.json({ success: true, action: r.action }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/apps/pihole/status', async (req, res) => {
+  try {
+    const c = await phHealthChecker(docker);
+    res.json({ ts: c.ts, success: c.status.ok, degraded: c.status.degraded, status: c.status, snapshot: c.snapshot });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/apps/pihole/health', async (req, res) => {
+  try {
+    const c = await phHealthChecker(docker);
+    res.json({ ok: c.status.ok, code: c.status.code, detail: c.status.detail });
+  } catch (e) { res.json({ ok: false, code: 'UNKNOWN', detail: e.message }); }
+});
+
+// Statistik lengkap — cache lebih lama (5-10 detik)
+let phStatsCache = null, phStatsAt = 0;
+app.get('/api/apps/pihole/stats', async (req, res) => {
+  try {
+    const now = Date.now();
+    if (phStatsCache && now - phStatsAt < 8000) return res.json(phStatsCache);
+    const s = await phStatus.snapshot(docker);
+    const stats = {
+      ts: now,
+      version: s.api.version,
+      queries: s.queries,
+      blocking: s.blocking,
+      gravity: s.gravity,
+      dns: s.dns,
+      token: null
+    };
+    phStatsCache = { ok: s.api.ok, ...stats };
+    phStatsAt = now;
+    res.json(phStatsCache);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ==========================================
 // BOOTSTRAP PI-HOLE
 // ==========================================
 async function autoBootstrapPihole() {
-  const hostPath = '/mnt/harddisk/app_data/pihole';
   try {
-    const cs = await docker.listContainers({ all: true });
-    const found = cs.find(c => c.Names.includes('/pihole'));
-    if (found) {
-      if (found.State !== 'running') { await docker.getContainer(found.Id).start(); console.log('[Bootstrap] Pi-hole dijalankan ulang.'); }
-      return;
+    const info = await phInstaller.containerInfo(docker);
+    if (!info.exists) {
+      console.log('[Bootstrap] Menginstal Pi-hole otomatis...');
+      phInstaller.install(docker).then(r => console.log('[Bootstrap] Pi-hole siap. Langkah:', r.steps.join(', ')))
+        .catch(e => console.error('[Bootstrap] Gagal:', e.message));
+    } else if (info.state !== 'running') {
+      await docker.getContainer(info.id).start();
+      console.log('[Bootstrap] Pi-hole dijalankan ulang.');
     }
-    console.log('[Bootstrap] Menginstal Pi-hole otomatis...');
-    fs.mkdirSync(hostPath + '/etc-pihole', { recursive: true });
-    fs.mkdirSync(hostPath + '/etc-dnsmasq.d', { recursive: true });
-    docker.pull('pihole/pihole:latest', (err, stream) => {
-      if (err) return console.error('[Bootstrap] pull gagal:', err.message);
-      docker.modem.followProgress(stream, async () => {
-        try {
-          const c = await docker.createContainer({
-            Image: 'pihole/pihole:latest', name: 'pihole',
-            HostConfig: {
-              PortBindings: { '80/tcp': [{ HostPort: '8088' }], '53/tcp': [{ HostPort: '53' }], '53/udp': [{ HostPort: '53' }] },
-              Binds: [hostPath + '/etc-pihole:/etc/pihole', hostPath + '/etc-dnsmasq.d:/etc/dnsmasq.d'],
-              RestartPolicy: { Name: 'unless-stopped' }
-            }
-          });
-          await c.start();
-          console.log('[Bootstrap] Pi-hole berhasil diinstal!');
-          PH.url = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';
-          PH.pass = process.env.PIHOLE_PASSWORD || 'admin';
-        } catch (e) { console.error('[Bootstrap] createContainer gagal:', e.message); }
-      }, () => {});
-    });
+    if (info.exists) {
+      // rawat ulang konfigurasi ringan (resolv.conf + upstream) tanpa rebuild
+      try {
+        const ns = await phUtil.detectGateway();
+        await phUtil.ensureContainerDns(docker);
+        if (ns) await phUtil.ensureUpstream(docker, ns).catch(e => console.error('[Bootstrap] upstream:', e.message));
+      } catch (e) { console.error('[Bootstrap] maintenance:', e.message); }
+    }
   } catch (err) { console.error('[Bootstrap] Error:', err.message); }
 }
 
@@ -809,14 +877,15 @@ app.get('/api/logs/security', (req, res) => {
 app.get('/api/health', async (req, res) => {
   try {
     const dockerOk = await docker.ping().catch(() => false);
-    const phHealth = await phFetch('/api/info/version').then(r => ({ ok: true, version: r.version?.ftl?.string || 'v6' })).catch(() => ({ ok: false }));
+    const app = await phHealthChecker(docker).then(c => ({ status: c.status.code, ok: c.status.ok, version: c.snapshot.api?.version, detail: c.status.detail })).catch(() => ({ status: 'UNKNOWN', ok: false }));
     res.json({
       status: 'ok',
       uptime: Math.round(process.uptime()),
       memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
       node: process.version,
       docker: dockerOk ? 'connected' : 'disconnected',
-      pihole: phHealth.ok ? phHealth.version : 'offline'
+      pihole: app.ok && app.status === 'RUNNING' ? (app.version || 'v6') : 'offline',
+      apps: { pihole: app }
     });
   } catch (err) {
     res.status(503).json({ status: 'error', error: err.message });
