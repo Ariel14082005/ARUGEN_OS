@@ -1,9 +1,23 @@
-const CACHE_NAME = 'arugen-os-v1';
+const CACHE_NAME = 'arugen-os-v6';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/style.css',
-  '/script.js',
+  '/js/utils.js',
+  '/js/api.js',
+  '/js/dialog.js',
+  '/js/nav.js',
+  '/js/pages/dashboard.js',
+  '/js/pages/files.js',
+  '/js/pages/containers.js',
+  '/js/pages/network.js',
+  '/js/pages/pihole.js',
+  '/js/pages/domains.js',
+  '/js/pages/queries.js',
+  '/js/pages/diagnostics.js',
+  '/js/pages/terminal.js',
+  '/js/pages/settings.js',
+  '/js/init.js',
   '/manifest.json',
   '/icons/dashboard.svg',
   '/icons/files.svg',
@@ -64,8 +78,6 @@ const STATIC_ASSETS = [
   '/icons/home.svg',
   '/icons/chevron-down.svg',
   '/icons/chevron-up.svg',
-  '/icons/moon.svg',
-  '/icons/sun.svg',
   '/icons/save.svg'
 ];
 
@@ -100,7 +112,21 @@ self.addEventListener('fetch', event => {
   if (url.hostname === 'cdn.jsdelivr.net') return;
   
   event.respondWith(
-    caches.match(event.request).then(cached => {
+    (async () => {
+      // Network-first for navigations (HTML) so deployed JS/CSS are never stale.
+      if (event.request.mode === 'navigate') {
+        try {
+          const fresh = await fetch(event.request);
+          if (fresh.ok) {
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, fresh.clone()));
+            return fresh;
+          }
+        } catch (_) { /* offline: fall through to cache */ }
+        const cached = await caches.match('/index.html');
+        if (cached) return cached;
+        return new Response('Offline', { status: 503 });
+      }
+      const cached = await caches.match(event.request);
       if (cached) {
         // Stale-while-revalidate: serve cached, update in background
         event.waitUntil(
@@ -112,20 +138,15 @@ self.addEventListener('fetch', event => {
         );
         return cached;
       }
-      
       return fetch(event.request).then(response => {
         if (!response.ok) return response;
         const responseClone = response.clone();
         caches.open(CACHE_NAME).then(cache => cache.put(event.request, responseClone));
         return response;
       }).catch(() => {
-        // Offline fallback for navigation requests
-        if (event.request.mode === 'navigate') {
-          return caches.match('/index.html');
-        }
         return new Response('Offline', { status: 503 });
       });
-    })
+    })()
   );
 });
 
@@ -138,5 +159,4 @@ self.addEventListener('sync', event => {
 
 async function syncActions() {
   // Placeholder for offline action queue
-  console.log('Background sync triggered');
 }

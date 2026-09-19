@@ -2,8 +2,9 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-width=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ARUGEN OS — Network Command Center</title>
+<link rel="stylesheet" href="theme-palette.css">
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#00E5FF">
@@ -55,15 +56,20 @@
   </aside>
 
   <div class="main" id="main-content">
-    <div class="top">
-      <div><h2 id="pgTitle">DASHBOARD</h2><span class="muted" id="pgSub">Ringkasan sistem</span></div>
+    <header class="top">
+      <div class="top-l">
+        <button class="btn btn-ghost" id="menuBtn" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="sidebar" >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <div><h2 id="pgTitle">DASHBOARD</h2><span class="muted" id="pgSub">Ringkasan sistem</span></div>
+      </div>
       <div class="top-r">
         <span class="badge" id="phBadge">PI-HOLE: —</span>
         <span class="badge" id="hostBadge">—</span>
         <span class="badge" id="clock">--:--:--</span>
-        <button class="btn btn-ghost" id="themeToggle" aria-label="Toggle theme" title="Toggle dark/light mode"><img src="icons/moon.svg" alt="" class="btn-icon" id="themeIcon"></button>
       </div>
-    </div>
+    </header>
+    <div class="drawer-overlay hidden" id="drawerOverlay" aria-hidden="true"></div>
     <div id="offlineIndicator" aria-hidden="true"></div>
     <div class="content">
 
@@ -313,14 +319,41 @@
 </div>
 <div id="toast" class="hidden"></div>
 
+<!-- Accessible dialog -->
+<div id="dlgOverlay" class="hidden" tabindex="-1">
+  <div class="modal" id="dlgBox" role="dialog" aria-modal="true" aria-labelledby="dlgTitle" aria-describedby="dlgMsg">
+    <h3 id="dlgTitle">Konfirmasi</h3>
+    <p id="dlgMsg"></p>
+    <input class="input hidden" id="dlgInput" type="text" autocomplete="off">
+    <div class="dlg-actions">
+      <button class="btn btn-ghost" id="dlgCancel">Batal</button>
+      <button class="btn btn-red" id="dlgOk">OK</button>
+    </div>
+  </div>
+</div>
+
 <!-- Skip link for accessibility -->
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
 <!-- File upload hidden input -->
-<input type="file" id="fmFileInput" style="display:none" onchange="fmDoUpload()">
+<input type="file" id="fmFileInput"  onchange="fmDoUpload()">
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="script.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/api.js"></script>
+<script src="js/dialog.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/pages/dashboard.js"></script>
+<script src="js/pages/files.js"></script>
+<script src="js/pages/containers.js"></script>
+<script src="js/pages/network.js"></script>
+<script src="js/pages/pihole.js"></script>
+<script src="js/pages/domains.js"></script>
+<script src="js/pages/queries.js"></script>
+<script src="js/pages/diagnostics.js"></script>
+<script src="js/pages/terminal.js"></script>
+<script src="js/pages/settings.js"></script>
+<script src="js/init.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

@@ -1,0 +1,53 @@
+/* ================== FIREWALL / DOMAINS ================== */
+async function loadDomains() {
+  showSkeleton($('listBlock'), 4, 'text');
+  showSkeleton($('listAllow'), 4, 'text');
+  try {
+    const [b, a] = await Promise.all([
+      phJ('domains/block/exact').catch(() => ({})),
+      phJ('domains/allow/exact').catch(() => ({}))
+    ]);
+    domList('listBlock', b.domains || [], 'block');
+    domList('listAllow', a.domains || [], 'allow');
+  } catch (e) { console.warn(e); }
+}
+
+function domList(id, arr, type) {
+  $(id).innerHTML = arr.map(d => `<li><span class="nm">${esc(d.domain)}</span>
+    <span class="muted">${esc(d.comment || '')}</span>
+    <button class="btn btn-red" onclick="delDomain('${type}','${encodeURIComponent(d.domain)}')"><img src="icons/delete.svg" alt="" class="btn-icon"></button></li>`).join('')
+    || '<li class="muted">Kosong.</li>';
+}
+
+async function addDomainRule() {
+  const b = $('fwDomain').parentElement.querySelector('.btn-cyan');
+  setLoading(b, true);
+  const dom = $('fwDomain').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (!dom) { setLoading(b, false); return toast('Domain kosong'); }
+  const type = $('fwType').value, note = $('fwNote').value || 'via ARUGEN';
+  try {
+    const r = await ph(`domains/${type}/exact/${encodeURIComponent(dom)}`, {
+      method: 'PUT', body: JSON.stringify({ comment: note, enabled: true })
+    });
+    if (r.status === 409) toast('ℹ️ ' + dom + ' sudah ada di list');
+    else if (!r.ok) throw new Error(await phErr(r));
+    else toast(`✅ ${dom} masuk ${type === 'block' ? 'BLACKLIST' : 'WHITELIST'}`);
+    await phGravity().catch(() => {});
+    $('fwDomain').value = ''; $('fwNote').value = '';
+    loadDomains();
+  } catch (e) { toast('Gagal: ' + e.message); }
+  finally { setLoading(b, false); }
+}
+
+async function delDomain(type, encDom) {
+  const dom = decodeURIComponent(encDom);
+  const ok = await openDialog({ title: 'Hapus Domain', message: 'Hapus ' + dom + ' dari ' + type + 'list?', destructive: true, okText: 'Hapus' });
+  if (!ok) return;
+  try {
+    const r = await ph(`domains/${type}/exact/${encodeURIComponent(dom)}`, { method: 'DELETE' });
+    if (!r.ok && r.status !== 404) throw new Error(await phErr(r));
+    await phGravity().catch(() => {});
+    toast('🗑 ' + dom + ' dihapus');
+    loadDomains();
+  } catch (e) { toast('Gagal: ' + e.message); }
+}

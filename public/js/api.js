@@ -1,0 +1,132 @@
+/* ================== FETCH WRAPPER (timeout + dedup) ================== */
+const API_TIMEOUT = 8000;
+const inflight = new Map();
+
+function fetchWithTimeout(url, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const key = method + ' ' + url;
+  const ctrl = new AbortController();
+  if (method === 'GET') {
+    const prev = inflight.get(key);
+    if (prev) prev.abort();
+    inflight.set(key, ctrl);
+  }
+  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT);
+  const done = () => { if (timer) clearTimeout(timer); if (inflight.get(key) === ctrl) inflight.delete(key); };
+  return fetch(url, { ...options, signal: ctrl.signal }).then(r => { done(); return r; }, e => { done(); throw e; });
+}
+
+function abortAll() {
+  inflight.forEach(c => { try { c.abort(); } catch (_) {} });
+  inflight.clear();
+}
+
+/* ================== AUTH ================== */
+let AT = localStorage.getItem('at'), RT = localStorage.getItem('rt');
+
+/* ================== API ================== */
+async function api(p, o = {}) {
+  o.headers = o.headers || {};
+  if (typeof o.body === 'string') o.headers['Content-Type'] = 'application/json';
+  if (AT) o.headers['Authorization'] = 'Bearer ' + AT;
+  let r = await fetchWithTimeout(p, o);
+  if (r.status === 401 && RT) {
+    let rr;
+    try {
+      rr = await fetchWithTimeout('/api/refresh', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: RT })
+      });
+    } catch (_) { rr = null; }
+    if (rr && rr.ok) {
+      const d = await rr.json();
+      AT = d.accessToken; RT = d.refreshToken;
+      localStorage.setItem('at', AT); localStorage.setItem('rt', RT);
+      o.headers['Authorization'] = 'Bearer ' + AT;
+      r = await fetchWithTimeout(p, o);
+    }
+    if (r.status === 401) doLogout('Sesi berakhir, silakan masuk kembali');
+  }
+  return r;
+}
+
+const ph = (p, o) => api('/api/ph/' + p, o);
+
+async function phJ(p, o = {}) {
+  const r = await ph(p, o);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const msg = typeof d.error === 'string' ? d.error : (d.error?.message || ('HTTP ' + r.status));
+    const err = new Error(msg); err.status = r.status; throw err;
+  }
+  return d;
+}
+
+const phErr = async r => {
+  const d = await r.json().catch(() => ({}));
+  return typeof d.error === 'string' ? d.error : (d.error?.message || ('HTTP ' + r.status));
+}
+
+async function phSetBlocking(enable, timer = 0) {
+  const body = JSON.stringify({ blocking: !!enable, timer: Number(timer) || 0 });
+  let r = await ph('dns/blocking', { method: 'PATCH', body });
+  if (r.status === 405 || r.status === 404) r = await ph('dns/blocking', { method: 'POST', body });
+  if (!r.ok) throw new Error(await phErr(r));
+  return r.json().catch(() => ({}));
+}
+
+async function phGravity() {
+  let r = await ph('action/gravity/update', { method: 'POST' });
+  if (r.status === 404 || r.status === 405) r = await ph('action/gravity', { method: 'POST' });
+  if (!r.ok) throw new Error(await phErr(r));
+  return r.json().catch(() => ({}));
+}
+
+/* ================== LOGOUT ================== */
+function doLogout(msg = '') {
+  AT = RT = null;
+  localStorage.removeItem('at'); localStorage.removeItem('rt');
+  Object.values(timers).forEach(clearInterval);
+  timers = {};
+  abortAll();
+  if (termWs) { termWs.close(); termWs = null; updateTermUI(false); }
+  if (msg) {
+    sessionStorage.setItem('logoutMsg', msg);
+    location.reload();
+  } else {
+    location.reload();
+  }
+}
+
+/* ================== LOGIN ================== */
+$('btnLogout').onclick = () => {
+  api('/api/logout', { method: 'POST', body: JSON.stringify({ accessToken: AT, refreshToken: RT }) });
+  doLogout();
+};
+
+const savedMsg = sessionStorage.getItem('logoutMsg');
+if (savedMsg) {
+  sessionStorage.removeItem('logoutMsg');
+  $('loginErr').innerText = savedMsg;
+}
+
+$('loginForm').onsubmit = async e => {
+  e.preventDefault();
+  $('loginErr').innerText = '';
+  const r = await fetchWithTimeout('/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: $('loginUser').value, password: $('loginPass').value })
+  });
+  const d = await r.json();
+  if (!r.ok) { $('loginErr').innerText = d.error || 'Gagal'; return; }
+  AT = d.accessToken; RT = d.refreshToken;
+  localStorage.setItem('at', AT); localStorage.setItem('rt', RT);
+  enter();
+};
+
+function enter() {
+  $('loginOverlay').classList.add('hidden');
+  $('shell').classList.remove('hidden');
+  go('dashboard');
+  startGlobal();
+}

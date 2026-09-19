@@ -1,0 +1,189 @@
+/* ================== NAV & ROUTING ================== */
+let timers = {};
+
+const META = {
+  dashboard:  ['DASHBOARD',    'Ringkasan sistem (CPU, RAM, Storage, Network)'],
+  files:      ['FILE MANAGER', 'Kelola file di /mnt/harddisk'],
+  docker:     ['DOCKER & APPS', 'Container & install aplikasi'],
+  network:    ['NETWORK & VLAN', 'Interface & VLAN management'],
+  pihole:     ['PI-HOLE',      'DNS & ad-blocking control'],
+  fw:         ['FIREWALL & DOMAINS', 'Blacklist / whitelist domain'],
+  qlog:       ['QUERY LOG',    'Seluruh permintaan DNS'],
+  diag:       ['UJI COBA',     'Diagnostik sistem'],
+  terminal:   ['TERMINAL',     'Terminal sistem (WebSocket)'],
+  settings:   ['PENGATURAN',   'Password, Pi-hole config, system info']
+};
+
+function openDrawer() {
+  const side = $('shell')?.querySelector('.side');
+  const overlay = $('drawerOverlay');
+  const btn = $('menuBtn');
+  if (side) { side.classList.add('open'); side.setAttribute('aria-hidden', 'false'); }
+  if (overlay) { overlay.classList.add('show'); overlay.setAttribute('aria-hidden', 'false'); }
+  if (btn) { btn.setAttribute('aria-expanded', 'true'); }
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDrawer() {
+  const side = $('shell')?.querySelector('.side');
+  const overlay = $('drawerOverlay');
+  const btn = $('menuBtn');
+  if (side) { side.classList.remove('open'); side.setAttribute('aria-hidden', 'true'); }
+  if (overlay) { overlay.classList.remove('show'); overlay.setAttribute('aria-hidden', 'true'); }
+  if (btn) { btn.setAttribute('aria-expanded', 'false'); }
+  document.body.style.overflow = '';
+}
+
+function toggleDrawer() {
+  const side = $('shell')?.querySelector('.side');
+  if (side?.classList.contains('open')) closeDrawer(); else openDrawer();
+}
+
+function go(page) {
+  document.querySelectorAll('.page').forEach(x => x.classList.add('hidden'));
+  document.querySelectorAll('.nav').forEach(n => n.classList.remove('active'));
+  const pg = $('page-' + page);
+  if (pg) pg.classList.remove('hidden');
+  const nav = document.querySelector('[data-p="' + page + '"]');
+  if (nav) nav.classList.add('active');
+  const meta = META[page] || ['', ''];
+  $('pgTitle').innerText = meta[0];
+  $('pgSub').innerText = meta[1];
+
+  Object.keys(timers).forEach(k => { clearInterval(timers[k]); delete timers[k]; });
+  abortAll();
+  if (termWs && page !== 'terminal') { termWs.close(); termWs = null; updateTermUI(false); }
+
+  closeDrawer();
+
+  schedulePage(page);
+  if (page === 'dashboard')   { loadDashboard(); }
+  if (page === 'files')       loadFiles();
+  if (page === 'docker')      { loadContainers(); }
+  if (page === 'network')     { loadNetwork(); }
+  if (page === 'pihole')      { loadPihole(); loadPhApp(); }
+  if (page === 'fw')          loadDomains();
+  if (page === 'qlog')        { loadQueries(); }
+  if (page === 'diag')        runDiag();
+  if (page === 'terminal')    termConnect();
+  if (page === 'settings')    { loadSettings(); phHealth(); }
+}
+
+document.querySelectorAll('.nav').forEach(n => n.onclick = () => go(n.dataset.p));
+
+function currentPage() {
+  return $('page-dashboard').classList.contains('hidden') ?
+    Array.from(document.querySelectorAll('.nav')).find(n => n.classList.contains('active'))?.dataset.p || 'dashboard'
+    : 'dashboard';
+}
+
+function shouldPoll() {
+  return !document.hidden;
+}
+
+/* ================== BACKEND HEALTH CHECK ================== */
+let backendHealthy = false;
+async function checkBackendHealth() {
+  try {
+    const r = await fetchWithTimeout('/api/health', { method: 'GET' });
+    if (r.ok) {
+      const d = await r.json().catch(() => ({}));
+      backendHealthy = d.status === 'ok';
+    } else {
+      backendHealthy = false;
+    }
+  } catch (_) {
+    backendHealthy = false;
+  }
+  updateOnlineIndicator();
+}
+
+function updateOnlineIndicator() {
+  const indicator = $('offlineIndicator');
+  if (!indicator) return;
+  if (backendHealthy) {
+    indicator.classList.remove('show');
+  } else {
+    indicator.classList.add('show');
+  }
+}
+
+/* ================== OFFLINE DETECTION ================== */
+let wasOnline = navigator.onLine;
+function updateOnlineStatus() {
+  if (navigator.onLine) {
+    if (!wasOnline) toast('🔌 Koneksi pulih');
+  } else {
+    toast('⚠️ Offline - mode terbatas');
+  }
+  wasOnline = navigator.onLine;
+  if (navigator.onLine) schedulePage(currentPage());
+}
+window.addEventListener('online', updateOnlineStatus);
+window.addEventListener('offline', updateOnlineStatus);
+
+/* ================== KEYBOARD SHORTCUTS ================== */
+const shortcuts = new Map([
+  ['control+k', () => $('qFilter')?.focus()],
+  ['control+1', () => go('dashboard')],
+  ['control+2', () => go('files')],
+  ['control+3', () => go('docker')],
+  ['control+4', () => go('network')],
+  ['control+5', () => go('pihole')],
+  ['control+6', () => go('fw')],
+  ['control+7', () => go('qlog')],
+  ['control+8', () => go('diag')],
+  ['control+9', () => go('terminal')],
+  ['control+0', () => go('settings')],
+  ['control+d', () => go('dashboard')],
+  ['control+t', () => go('terminal')],
+  ['control+p', () => go('pihole')],
+  ['escape', () => { if (termWs) termDisconnect(); }]
+]);
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (!$('dlgOverlay').classList.contains('hidden')) return;
+    const side = $('shell')?.querySelector('.side');
+    if (side?.classList.contains('open')) { e.preventDefault(); closeDrawer(); return; }
+  }
+  const key = (e.ctrlKey ? 'control+' : '') + e.key.toLowerCase();
+  if (shortcuts.has(key)) { e.preventDefault(); shortcuts.get(key)(); }
+});
+
+/* ================== DRAWER EVENTS ================== */
+function initDrawer() {
+  const menuBtn = $('menuBtn');
+  const overlay = $('drawerOverlay');
+  if (menuBtn) menuBtn.onclick = toggleDrawer;
+  if (overlay) overlay.onclick = closeDrawer;
+}
+
+function schedulePage(page) {
+  if (!AT) return;
+  Object.keys(timers).forEach(k => { clearInterval(timers[k]); delete timers[k]; });
+  if (!shouldPoll()) return;
+  if (page === 'dashboard')   timers.dash = setInterval(() => loadDashboard(), 5000);
+  if (page === 'docker')      timers.dk = setInterval(() => loadContainers(), 15000);
+  if (page === 'network')     timers.net = setInterval(() => loadNetwork(), 30000);
+  if (page === 'pihole')      timers.ph = setInterval(() => { loadPihole(); loadPhApp(); }, 10000);
+  if (page === 'qlog')        timers.q = setInterval(() => { if ($('qAuto').checked) loadQueries(); }, 10000);
+  checkBackendHealth();
+}
+
+/* ================== GLOBAL START ================== */
+function startGlobal() {
+  initDrawer();
+  const clockTimer = setInterval(() => { if (!document.hidden) $('clock').innerText = new Date().toLocaleTimeString('id-ID'); }, 1000);
+  updateOnlineStatus();
+  checkBackendHealth();
+  timers.health = setInterval(checkBackendHealth, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      abortAll();
+      Object.keys(timers).forEach(k => { clearInterval(timers[k]); delete timers[k]; });
+    } else {
+      schedulePage(currentPage());
+    }
+  });
+}
