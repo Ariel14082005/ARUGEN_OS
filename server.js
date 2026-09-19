@@ -151,7 +151,7 @@ app.post('/api/refresh', (req, res) => {
 });
 
 app.use('/api', (req, res, next) => {
-  if (['/login', '/refresh'].includes(req.path)) return next();
+  if (['/login', '/refresh', '/health', '/system/uptime'].includes(req.path)) return next();
   let token;
   const h = req.headers['authorization'];
   if (h?.startsWith('Bearer ')) token = h.slice(7);
@@ -665,17 +665,19 @@ app.post('/api/pihole/config', async (req, res) => {
   catch (e) { res.status(502).json({ error: e.message }); }
 });
 
-app.all('/api/ph/*', async (req, res) => {
-  const splat = req.params[0] || (req.params.splat || []).join('/');
-  const qs = req.originalUrl.includes('?') ? '?' + req.originalUrl.split('?').slice(1).join('?') : '';
-  const apiPath = splat + qs;
-  const method = req.method === 'HEAD' ? 'GET' : req.method;
+// Proxy generik + auto re-login saat sesi FTL kedaluwarsa (401)
+// app.use digunakan karena path-to-regexp v8 tidak support wildcard *
+app.use("/api/ph", async (req, res) => {
+  const parts = req.path.replace("/api/ph", "").replace(/^\//, "").split("/").filter(Boolean);
+  const apiPath = parts.join("/");
+  const qs = req.originalUrl.includes("?") ? "?" + req.originalUrl.split("?").slice(1).join("") : "";
+  const method = req.method === "HEAD" ? "GET" : req.method;
   try {
     if (!PH.sid || Date.now() > PH.exp) await phLogin();
     let out;
-    try { out = await phRaw(method, apiPath, req.body); }
+    try { out = await phRaw(method, apiPath + qs, req.body); }
     catch (e) {
-      if (e.status === 401) { await phLogin(); out = await phRaw(method, apiPath, req.body); }
+      if (e.status === 401) { await phLogin(); out = await phRaw(method, apiPath + qs, req.body); }
       else throw e;
     }
     res.json(out);
