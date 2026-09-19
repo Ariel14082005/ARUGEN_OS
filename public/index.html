@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aurision OS — Network Command Center</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginOverlay">
+  <form class="login-box" id="loginForm">
+    <div class="logo">⚡ AURISION OS</div>
+    <p class="muted" style="text-align:center">Network Command Center</p>
+    <input class="input" id="loginUser" value="admin" autocomplete="username">
+    <input class="input" id="loginPass" type="password" placeholder="Password" autocomplete="current-password">
+    <div class="muted" id="loginErr" style="color:var(--red);min-height:16px"></div>
+    <button class="btn btn-cyan" type="submit">MASUK</button>
+  </form>
+</div>
+
+<div class="shell hidden" id="shell">
+  <aside class="side">
+    <div class="logo">⚡ AURISION OS</div>
+    <div class="nav active" data-p="dash">📊 Dashboard</div>
+    <div class="nav" data-p="pihole">🛡️ Pi-hole</div>
+    <div class="nav" data-p="fw">🧱 Firewall & Domains</div>
+    <div class="nav" data-p="qlog">📜 Query Log</div>
+    <div class="nav" data-p="set">⚙️ Pengaturan</div>
+    <div style="flex:1"></div>
+    <button class="btn btn-ghost" id="btnLogout" style="width:100%">🚪 Logout</button>
+  </aside>
+
+  <div class="main">
+    <div class="top">
+      <div><h2 id="pgTitle">DASHBOARD</h2><span class="muted" id="pgSub">Ringkasan jaringan & ancaman</span></div>
+      <div class="top-r">
+        <span class="badge" id="phBadge">PI-HOLE: —</span>
+        <span class="badge" id="hostBadge">—</span>
+        <span class="badge" id="clock">--:--:--</span>
+      </div>
+    </div>
+    <div class="content">
+
+      <!-- ============ DASHBOARD ============ -->
+      <div class="page" id="page-dash">
+        <div class="grid">
+          <div class="card c4"><h3>🌐 Total Query (24 jam)</h3><div class="stat" id="stTotal">—</div><span class="muted">seluruh permintaan DNS</span></div>
+          <div class="card c4"><h3>🚫 Ancaman Diblokir</h3><div class="stat red" id="stBlocked">—</div><span class="muted" id="stPct">—% dari traffic</span></div>
+          <div class="card c4"><h3>🧬 Gravity List</h3><div class="stat green" id="stGravity">—</div><span class="muted">domain dalam blacklist</span></div>
+          <div class="card c8"><h3>📈 Traffic DNS — 24 Jam Terakhir</h3><div style="height:260px"><canvas id="trafficChart"></canvas></div></div>
+          <div class="card c4"><h3>📡 Live DNS Tail <span class="badge on" id="tailBadge">LIVE</span></h3><div class="logbox" id="dashLog"></div></div>
+        </div>
+      </div>
+
+      <!-- ============ PI-HOLE ============ -->
+      <div class="page hidden" id="page-pihole">
+        <div class="grid">
+          <div class="card c12">
+            <h3>⚡ Kontrol Blocking
+              <span class="badge" id="phState">—</span>
+              <span class="muted" id="phVer"></span>
+            </h3>
+            <div class="sw-row">
+              <div><b style="font-size:13px">Ad-Blocker / DNS Filtering</b><div class="muted">Mengubah status blocking langsung di FTL Pi-hole</div></div>
+              <label class="switch"><input type="checkbox" id="phToggle"><span class="slider"></span></label>
+            </div>
+            <div class="sw-row">
+              <div><b style="font-size:13px">Nonaktifkan Sementara</b><div class="muted">Pilih durasi lalu tekan Terapkan (timer FTL)</div></div>
+              <div style="display:flex;gap:8px">
+                <select class="input" id="phTimer" style="width:150px">
+                  <option value="0">Permanen off</option><option value="30">30 detik</option>
+                  <option value="60">1 menit</option><option value="300">5 menit</option>
+                  <option value="3600">1 jam</option>
+                </select>
+                <button class="btn btn-ghost" onclick="phApplyTimer()">⏱ Terapkan</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card c6">
+            <h3>🧬 Gravity <button class="btn btn-cyan" onclick="gravityUpdate()" id="gvBtn">🔄 Update Gravity</button></h3>
+            <div class="stat green" id="gvCount">—</div>
+            <span class="muted">domain terblokir aktif • update setelah menambah list/domain</span>
+          </div>
+          <div class="card c6">
+            <h3>🔀 Upstream DNS <button class="btn btn-cyan" onclick="saveUpstreams()">💾 Simpan</button></h3>
+            <input class="input" id="upInput" placeholder="8.8.8.8, 1.1.1.1 (pisahkan koma)">
+            <span class="muted">Menulis ke konfigurasi FTL (PUT /config/dns/upstreams)</span>
+          </div>
+
+          <div class="card c4"><h3>🚫 Top Diblokir</h3><ul class="lst" id="topBlocked"></ul></div>
+          <div class="card c4"><h3>🔍 Top Domain Diizinkan</h3><ul class="lst" id="topPermitted"></ul></div>
+          <div class="card c4"><h3>💻 Top Klien</h3><ul class="lst" id="topClients"></ul></div>
+        </div>
+      </div>
+
+      <!-- ============ FIREWALL & DOMAINS ============ -->
+      <div class="page hidden" id="page-fw">
+        <div class="grid">
+          <div class="card c12">
+            <h3>➕ Terapkan Aturan Domain</h3>
+            <div class="frm" style="grid-template-columns:2fr 1fr 2fr auto">
+              <input class="input" id="fwDomain" placeholder="domain (cth: iklan.example.com)">
+              <select class="input" id="fwType"><option value="block">BLOCK (blacklist)</option><option value="allow">ALLOW (whitelist)</option></select>
+              <input class="input" id="fwNote" placeholder="catatan (opsional)">
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="addDomainRule()">＋ Terapkan</button>
+            </div>
+            <span class="muted">Aturan dikirim ke FTL (/api/domains) lalu gravity di-reload otomatis agar langsung aktif.</span>
+          </div>
+          <div class="card c6"><h3>⛔ Blacklist Custom</h3><ul class="lst" id="listBlock"></ul></div>
+          <div class="card c6"><h3>✅ Whitelist Custom</h3><ul class="lst" id="listAllow"></ul></div>
+        </div>
+      </div>
+
+      <!-- ============ QUERY LOG ============ -->
+      <div class="page hidden" id="page-qlog">
+        <div class="card c12">
+          <h3>📜 Query Log
+            <select class="input" id="qRange" style="width:130px">
+              <option value="3600">1 jam</option><option value="21600">6 jam</option><option value="86400">24 jam</option>
+            </select>
+            <input class="input" id="qFilter" placeholder="filter domain…" style="width:200px">
+            <button class="btn btn-ghost" onclick="loadQueries()">🔄 Refresh</button>
+            <label style="display:flex;gap:8px;align-items:center;font-size:12px" class="muted">
+              Auto <label class="switch" style="width:38px;height:20px"><input type="checkbox" id="qAuto" checked><span class="slider"></span></label>
+            </label>
+          </h3>
+          <div style="max-height:480px;overflow:auto">
+            <table><thead><tr><th>Waktu</th><th>Status</th><th>Domain</th><th>Klien</th><th>Upstream</th></tr></thead>
+            <tbody id="qBody"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ SETTINGS ============ -->
+      <div class="page hidden" id="page-set">
+        <div class="grid">
+          <div class="card c12">
+            <h3>🔌 Koneksi Pi-hole (FTL API v6) <span class="badge" id="setPhBadge">—</span></h3>
+            <div class="frm" style="grid-template-columns:2fr 1fr auto">
+              <input class="input" id="phUrl" placeholder="Base URL (cth: http://127.0.0.1:8088)">
+              <input class="input" id="phPass" type="password" placeholder="App Password (apppw_…)">
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="savePhConfig()">🔗 Tes & Simpan</button>
+            </div>
+            <span class="muted">App Password: Pi-hole Web UI → Settings → API / Web Interface → <i>Generate new app password</i>. Disimpan di .env server, sesi FTL dikelola otomatis oleh proxy.</span>
+          </div>
+          <div class="card c6">
+            <h3>🔑 Ganti Password Dashboard</h3>
+            <form class="frm" id="pwForm">
+              <input class="input" name="oldPassword" type="password" placeholder="Password lama" required>
+              <input class="input" name="newPassword" type="password" placeholder="Baru (min 10 karakter)" minlength="10" required>
+              <button class="btn btn-cyan" type="submit">💾 Simpan</button>
+            </form>
+            <div class="muted" id="pwMsg" style="margin-top:8px"></div>
+          </div>
+          <div class="card c6">
+            <h3>🧯 Zona Berbahaya</h3>
+            <button class="btn btn-red" onclick="rebootServer()">♻️ Reboot Server</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+<div id="toast" class="hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

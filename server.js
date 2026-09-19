@@ -1,0 +1,843 @@
+require('dotenv').config();
+const http = require('http');
+const WebSocket = require('ws');
+const os = require('os');
+const net = require('net');
+const pty = require('node-pty');
+const multer = require('multer');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const execFileAsync = promisify(execFile);
+const fs = require('fs');
+const express = require('express');
+const path = require('path');
+const si = require('systeminformation');
+const Docker = require('dockerode');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+
+const app = express();
+const docker = new Docker({ socketPath: '/var/run/docker.sock' });
+
+// Helmet: CSP & CORP MATI agar CSS/JS/CDN terload normal
+app.set('trust proxy', 1);
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: false,
+  crossOriginEmbedderPolicy: false
+}));
+app.use(express.json({ limit: '200kb' }));
+
+// ---------- STATIC AUTO-DETECT ----------
+const PUBLIC_CANDIDATES = [
+  path.join(__dirname, 'public'),
+  path.join(__dirname, '..', 'public'),
+  path.join(__dirname, '..', '..', 'public'),
+];
+const PUBLIC_DIR =
+  PUBLIC_CANDIDATES.find(d => fs.existsSync(path.join(d, 'index.html'))) ||
+  PUBLIC_CANDIDATES.find(d => fs.existsSync(d) && fs.readdirSync(d).some(f => f.endsWith('.html'))) ||
+  PUBLIC_CANDIDATES[0];
+console.log('[STATIC] Folder UI:', PUBLIC_DIR, '| exists:', fs.existsSync(PUBLIC_DIR));
+
+app.use(express.static(PUBLIC_DIR));
+app.use('/branding', express.static(path.join(__dirname, '..', 'Branding')));
+app.use('/themes', express.static(path.join(__dirname, '..', 'Themes')));
+
+app.get('/', (req, res) => {
+  const idx = path.join(PUBLIC_DIR, 'index.html');
+  if (fs.existsSync(idx)) return res.sendFile(idx);
+  res.status(404).send('index.html tidak ditemukan di ' + PUBLIC_DIR);
+});
+
+// Helper exec async + timeout (anti-hang & anti-injection)
+async function run(cmd, args, timeoutMs = 5000) {
+  try {
+    const { stdout } = await execFileAsync(cmd, args, { timeout: timeoutMs });
+    return { ok: true, stdout };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+// ==========================================
+// 0. KEAMANAN
+// ==========================================
+const ADMIN_USER = 'admin';
+let ADMIN_HASH = process.env.ADMIN_HASH ||
+  '$2a$12$LJ3m4ys3uz0vKtpXr2zMF.zNwBPIThfhS0KqgHcTeWlqzTqDuVm8i';
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
+
+const ACCESS_TOKEN_EXPIRY = 15 * 60 * 1000;
+const REFRESH_TOKEN_EXPIRY = 7 * 24 * 60 * 60 * 1000;
+const validAccessTokens = new Map();
+const validRefreshTokens = new Map();
+const generateToken = p => p + '-' + crypto.randomBytes(32).toString('hex');
+
+const failedAttempts = new Map();
+const MAX_FAILED = 5;
+const LOCK_DURATION = 15 * 60 * 1000;
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [t, e] of validAccessTokens) if (now > e) validAccessTokens.delete(t);
+  for (const [t, e] of validRefreshTokens) if (now > e) validRefreshTokens.delete(t);
+  for (const [u, r] of failedAttempts) if (now > (r.lockedUntil || 0) + LOCK_DURATION) failedAttempts.delete(u);
+  if (failedAttempts.size > 10000) failedAttempts.clear();
+}, 10 * 60 * 1000).unref();
+
+function secLog(event, detail, ip) {
+  const line = `${new Date().toISOString()} [${event}] ip=${ip || '-'} ${detail}`;
+  console.log(line);
+  fs.appendFile(path.join(__dirname, 'security.log'), line + '\n', () => {});
+}
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Terlalu banyak percobaan login. Coba lagi dalam 15 menit.' },
+  handler: (req, res, next, opts) => {
+    secLog('RATE_LIMIT', 'Login dibanjiri', req.ip);
+    res.status(429).json(opts.message);
+  },
+});
+
+function checkLock(username) {
+  const rec = failedAttempts.get(username);
+  if (rec?.lockedUntil && Date.now() < rec.lockedUntil) {
+    return `Akun dikunci sementara. Coba lagi dalam ±${Math.ceil((rec.lockedUntil - Date.now()) / 60000)} menit.`;
+  }
+  return null;
+}
+function registerFail(username) {
+  const rec = failedAttempts.get(username) || { count: 0 };
+  rec.count++;
+  if (rec.count >= MAX_FAILED) { rec.lockedUntil = Date.now() + LOCK_DURATION; rec.count = 0; }
+  failedAttempts.set(username, rec);
+}
+
+app.post('/api/login', loginLimiter, async (req, res) => {
+  const { username, password } = req.body || {};
+  const lockMsg = checkLock(username || 'admin');
+  if (lockMsg) { secLog('LOGIN_BLOCKED', String(username), req.ip); return res.status(423).json({ error: lockMsg }); }
+  if (!password || typeof password !== 'string') return res.status(400).json({ error: 'Password wajib diisi.' });
+  const userOk = (username === ADMIN_USER);
+  const passOk = await bcrypt.compare(password, userOk ? ADMIN_HASH : DUMMY_HASH); // timing-safe
+  if (!(userOk && passOk)) {
+    registerFail(username || 'admin');
+    secLog('LOGIN_FAIL', `"${username}"`, req.ip);
+    return res.status(401).json({ error: 'Username atau password salah.' });
+  }
+  failedAttempts.delete(username);
+  const accessToken = generateToken('AT');
+  const refreshToken = generateToken('RT');
+  validAccessTokens.set(accessToken, Date.now() + ACCESS_TOKEN_EXPIRY);
+  validRefreshTokens.set(refreshToken, Date.now() + REFRESH_TOKEN_EXPIRY);
+  secLog('LOGIN_OK', `"${username}"`, req.ip);
+  res.json({ accessToken, refreshToken, expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
+});
+
+app.post('/api/refresh', (req, res) => {
+  const { refreshToken } = req.body || {};
+  const expiry = refreshToken && validRefreshTokens.get(refreshToken);
+  if (!expiry || Date.now() > expiry) return res.status(401).json({ error: 'Refresh token tidak valid.' });
+  validRefreshTokens.delete(refreshToken);
+  const newAccess = generateToken('AT');
+  const newRefresh = generateToken('RT');
+  validAccessTokens.set(newAccess, Date.now() + ACCESS_TOKEN_EXPIRY);
+  validRefreshTokens.set(newRefresh, Date.now() + REFRESH_TOKEN_EXPIRY);
+  res.json({ accessToken: newAccess, refreshToken: newRefresh });
+});
+
+app.use('/api', (req, res, next) => {
+  if (['/login', '/refresh'].includes(req.path)) return next();
+  let token;
+  const h = req.headers['authorization'];
+  if (h?.startsWith('Bearer ')) token = h.slice(7);
+  else if (req.query.token) token = req.query.token;
+  if (!token) return res.status(401).json({ error: 'Akses Ditolak: Tidak ada token.' });
+  const expiry = validAccessTokens.get(token);
+  if (!expiry || Date.now() > expiry) {
+    validAccessTokens.delete(token);
+    return res.status(401).json({ error: 'Token kedaluwarsa. Gunakan /api/refresh.' });
+  }
+  next();
+});
+
+app.post('/api/logout', (req, res) => {
+  const { accessToken, refreshToken } = req.body || {};
+  if (accessToken) validAccessTokens.delete(accessToken);
+  if (refreshToken) validRefreshTokens.delete(refreshToken);
+  secLog('LOGOUT', 'Sesi diakhiri', req.ip);
+  res.json({ success: true });
+});
+
+// ==========================================
+// 1. MONITORING SISTEM
+// ==========================================
+app.get('/api/system', async (req, res) => {
+  try {
+    const [mem, cpu, fsList] = await Promise.all([si.mem(), si.currentLoad(), si.fsSize()]);
+    let disks = [];
+    const lsblk = await run('lsblk', ['-b', '-o', 'NAME,MOUNTPOINT,SIZE,ROTA,TRAN,VENDOR,MODEL,TYPE', '-J']);
+    if (lsblk.ok) {
+      try {
+        const parsed = JSON.parse(lsblk.stdout);
+        const walk = (devices, parent = {}) => {
+          devices.forEach(d => {
+            const vendor = (d.vendor || parent.vendor || '').trim();
+            const model = (d.model || parent.model || '').trim();
+            const tran = d.tran || parent.tran || 'Internal';
+            const rota = d.rota !== undefined ? d.rota : parent.rota;
+            if (d.mountpoint) {
+              const m = fsList.find(f => f.mount === d.mountpoint);
+              let type = 'SSD/NVMe';
+              if (rota === '1' || rota === 1 || rota === true) type = 'HDD';
+              if (tran === 'usb') type = 'Flashdisk / USB';
+              if (String(d.name).startsWith('mmcblk')) type = 'MMC / eMMC';
+              const sizeGb = m ? m.size / 1073741824 : (parseInt(d.size, 10) || 0) / 1073741824;
+              disks.push({
+                name: d.name, mount: d.mountpoint,
+                size_gb: sizeGb.toFixed(1),
+                used_gb: (m ? m.used / 1073741824 : 0).toFixed(1),
+                used_percent: m ? m.use : 0, type,
+                interface: String(tran).toUpperCase(), vendor, model
+              });
+            }
+            if (d.children) walk(d.children, { vendor, model, tran, rota });
+          });
+        };
+        if (parsed.blockdevices) walk(parsed.blockdevices);
+      } catch (e) { console.error('Parse lsblk gagal:', e.message); }
+    }
+    if (disks.length === 0) {
+      disks = fsList.map(d => ({
+        name: d.fs, mount: d.mount,
+        size_gb: (d.size / 1073741824).toFixed(1),
+        used_gb: (d.used / 1073741824).toFixed(1),
+        used_percent: d.use, type: 'STORAGE', interface: 'Internal', vendor: '', model: ''
+      }));
+    }
+    res.json({
+      hostname: os.hostname() || 'Arugen OS Device',
+      cpu_load: Math.round(cpu.currentLoad),
+      ram: {
+        used: (mem.active / 1073741824).toFixed(2),
+        total: (mem.total / 1073741824).toFixed(2),
+        percentage: Math.round((mem.active / mem.total) * 100)
+      },
+      disks
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/system/reboot', (req, res) => {
+  secLog('REBOOT', 'Perintah reboot', req.ip);
+  res.json({ success: true, message: 'Server direstart...' });
+  setTimeout(() => execFile('reboot', [], () => {}), 500);
+});
+
+// ==========================================
+// 1.5 NETWORK & VLAN (async, anti-injection)
+// ==========================================
+const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;
+const VLAN_NAME_RE = /^[a-zA-Z0-9._-]{1,28}\.[0-9]{1,4}$/;
+
+app.get('/api/network/vlans', async (req, res) => {
+  let vlans = [];
+  const r = await run('ip', ['-d', '-o', 'link', 'show', 'type', 'vlan']);
+  if (r.ok) {
+    for (const line of r.stdout.split('\n')) {
+      const m = line.match(/^\d+:\s+(\S+)@(\S+):.*\bid\s+(\d+)/);
+      if (m) vlans.push({ name: m[1], parent: m[2], id: parseInt(m[3], 10) });
+    }
+  } else {
+    const f = await run('cat', ['/proc/net/vlan/config']);
+    if (f.ok) for (const line of f.stdout.split('\n')) {
+      const m = line.match(/^\s*(\S+)\s*\|\s*(\d+)\s*\|\s*(\S+)\s*$/);
+      if (m) vlans.push({ name: m[1], id: parseInt(m[2], 10), parent: m[3] });
+    }
+  }
+  res.json({ success: true, vlans }); // selalu 200
+});
+
+app.get('/api/network/interfaces', (req, res) => {
+  try {
+    const ifs = os.networkInterfaces();
+    const out = [];
+    for (const name of Object.keys(ifs)) {
+      for (const n of ifs[name] || []) {
+        if (n.family === 'IPv4' && !n.internal) out.push({ interface: name, address: n.address, netmask: n.netmask, mac: n.mac });
+      }
+    }
+    res.json({ success: true, interfaces: out });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/network/vlan', async (req, res) => {
+  const { parent = 'eth0', vlanId } = req.body || {};
+  const id = Number(vlanId);
+  if (!IFNAME_RE.test(parent) || !Number.isInteger(id) || id < 1 || id > 4094) {
+    return res.status(400).json({ error: 'Parameter VLAN tidak valid (ID 1-4094).' });
+  }
+  const name = `${parent}.${id}`;
+  const add = await run('ip', ['link', 'add', 'link', parent, 'name', name, 'type', 'vlan', 'id', String(id)]);
+  if (!add.ok) { secLog('VLAN_ADD_FAIL', `${name}: ${add.error}`, req.ip); return res.status(500).json({ error: add.error }); }
+  const up = await run('ip', ['link', 'set', 'dev', name, 'up']);
+  if (!up.ok) return res.status(500).json({ error: 'VLAN dibuat tapi gagal up: ' + up.error });
+  secLog('VLAN_ADD', name, req.ip);
+  res.json({ success: true, message: `VLAN ${name} berhasil dibuat!` });
+});
+
+app.delete('/api/network/vlan', async (req, res) => {
+  const { vlanName } = req.body || {};
+  if (!vlanName || !VLAN_NAME_RE.test(vlanName)) return res.status(400).json({ error: 'Nama VLAN tidak valid.' });
+  const r = await run('ip', ['link', 'delete', vlanName]);
+  if (!r.ok) { secLog('VLAN_DEL_FAIL', `${vlanName}: ${r.error}`, req.ip); return res.status(500).json({ error: r.error }); }
+  secLog('VLAN_DEL', vlanName, req.ip);
+  res.json({ success: true, message: `VLAN ${vlanName} dihapus.` });
+});
+
+// ==========================================
+// 2. DOCKER & APP STORE
+// ==========================================
+app.get('/api/containers', async (req, res) => {
+  try {
+    const cs = await docker.listContainers({ all: true });
+    res.json(cs.map(c => ({
+      id: c.Id.substring(0, 12), name: c.Names[0].replace('/', ''),
+      image: c.Image, state: c.State, status: c.Status
+    })));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/containers/:id/:action', async (req, res) => {
+  const { id, action } = req.params;
+  if (!/^[a-fA-F0-9]{12,64}$/.test(id) || !['start', 'stop', 'restart'].includes(action)) {
+    return res.status(400).json({ error: 'Parameter tidak valid.' });
+  }
+  try {
+    const c = docker.getContainer(id);
+    if (action === 'start') await c.start();
+    else if (action === 'stop') await c.stop();
+    else await c.restart();
+    secLog('DOCKER', `${id} → ${action}`, req.ip);
+    res.json({ success: true, message: `Container ${action}ed` });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/apps/install', async (req, res) => {
+  const { imageName, containerName, portBinding, containerPort = '80/tcp', volumePath } = req.body || {};
+  if (!imageName || !containerName) return res.status(400).json({ error: 'imageName dan containerName wajib diisi' });
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(containerName)) return res.status(400).json({ error: 'Nama container tidak valid.' });
+  if (!/^[a-zA-Z0-9._\-/]+(:[a-zA-Z0-9._\-]+)?$/.test(imageName)) return res.status(400).json({ error: 'Nama image tidak valid.' });
+  if (portBinding && (!/^\d+$/.test(String(portBinding)) || +portBinding < 1 || +portBinding > 65535)) return res.status(400).json({ error: 'Port tidak valid.' });
+  if (volumePath && (!volumePath.startsWith('/') || volumePath.includes('..'))) return res.status(400).json({ error: 'volumePath harus absolut tanpa ".."' });
+  try {
+    docker.pull(imageName, (err, stream) => {
+      if (err) return res.status(500).json({ error: err.message });
+      docker.modem.followProgress(stream, async () => {
+        try {
+          const hc = {};
+          if (portBinding) hc.PortBindings = { [containerPort]: [{ HostPort: String(portBinding) }] };
+          if (volumePath) {
+            const hp = path.join('/mnt/harddisk/app_data', containerName);
+            fs.mkdirSync(hp, { recursive: true });
+            hc.Binds = [`${hp}:${volumePath}`];
+          }
+          const c = await docker.createContainer({
+            Image: imageName, name: containerName,
+            HostConfig: { ...hc, RestartPolicy: { Name: 'unless-stopped' } }
+          });
+          await c.start();
+          secLog('APP_INSTALL', `${imageName} sebagai ${containerName}`, req.ip);
+          res.json({ success: true, message: `Aplikasi ${containerName} berhasil diinstal!` });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+      }, () => {});
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ==========================================
+// 3. FILE MANAGER (PATH JAIL)
+// ==========================================
+const ALLOWED_ROOTS = ['/mnt/harddisk', '/mnt/harddisk/ARUGEN_OS'];
+function isPathAllowed(p) {
+  if (typeof p !== 'string') return false;
+  const r = path.resolve(p);
+  return ALLOWED_ROOTS.some(root => r === root || r.startsWith(root + path.sep));
+}
+
+app.post('/api/folder', (req, res) => {
+  const { path: fp } = req.body || {};
+  if (!fp || !isPathAllowed(fp)) return res.status(400).json({ error: 'Path tidak valid / di luar area.' });
+  try {
+    if (fs.existsSync(fp)) return res.status(400).json({ error: 'Folder sudah ada' });
+    fs.mkdirSync(fp, { recursive: true });
+    secLog('FS_MKDIR', fp, req.ip);
+    res.json({ success: true, message: 'Folder dibuat' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.get('/api/download', (req, res) => {
+  const tp = req.query.path;
+  if (!tp || !isPathAllowed(tp) || !fs.existsSync(tp)) return res.status(404).json({ error: 'File tidak ditemukan / tidak diizinkan' });
+  if (fs.statSync(tp).isDirectory()) return res.status(400).json({ error: 'Tidak bisa mengunduh folder' });
+  secLog('FS_DOWNLOAD', tp, req.ip);
+  res.download(tp);
+});
+
+app.get('/api/files', (req, res) => {
+  const tp = req.query.path || '/mnt/harddisk';
+  if (!isPathAllowed(tp)) return res.status(403).json({ error: 'Akses di luar area ditolak.' });
+  try {
+    const items = fs.readdirSync(tp, { withFileTypes: true }).map(item => {
+      const full = path.join(tp, item.name);
+      let size = 0;
+      try { if (!item.isDirectory()) size = fs.statSync(full).size; } catch {}
+      return { name: item.name, isDirectory: item.isDirectory(), path: full, size };
+    });
+    items.sort((a, b) => a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : (a.isDirectory ? -1 : 1));
+    res.json({ currentPath: tp, items });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      const tp = req.query.path || '/mnt/harddisk';
+      if (!isPathAllowed(tp)) return cb(new Error('Path tujuan tidak diizinkan'));
+      cb(null, tp);
+    },
+    filename: (req, file, cb) => {
+      const safe = path.basename(file.originalname).replace(/[^\w.\- ]/g, '_').slice(0, 120) || ('upload_' + Date.now());
+      const dir = req.query.path || '/mnt/harddisk';
+      let final = safe, i = 1;
+      const ext = path.extname(safe), base = path.basename(safe, ext);
+      while (fs.existsSync(path.join(dir, final)) && i < 1000) { final = `${base}(${i})${ext}`; i++; }
+      cb(null, final);
+    }
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 * 1024 }
+});
+
+app.post('/api/upload', (req, res, next) => {
+  upload.single('file')(req, res, err => {
+    if (err) return next(err);
+    secLog('FS_UPLOAD', `${req.file?.filename} → ${req.query.path || '/mnt/harddisk'}`, req.ip);
+    res.json({ success: true, message: 'File berhasil diupload', filename: req.file?.filename });
+  });
+});
+
+app.delete('/api/files', (req, res) => {
+  const tp = req.query.path;
+  if (!tp || !isPathAllowed(tp) || ALLOWED_ROOTS.includes(path.resolve(tp))) {
+    return res.status(400).json({ error: 'Path tidak valid untuk dihapus' });
+  }
+  try {
+    fs.rmSync(tp, { recursive: true, force: true });
+    secLog('FS_DELETE', tp, req.ip);
+    res.json({ success: true, message: 'Berhasil dihapus' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.put('/api/files', (req, res) => {
+  const { oldPath, newName } = req.body || {};
+  if (!oldPath || !newName || !isPathAllowed(oldPath)) return res.status(400).json({ error: 'Path/nama tidak valid' });
+  if (newName.includes('/') || newName.includes('\\') || newName.includes('..')) return res.status(400).json({ error: 'Nama baru tidak boleh mengandung / atau ..' });
+  try {
+    const np = path.join(path.dirname(oldPath), newName);
+    if (!isPathAllowed(np)) return res.status(400).json({ error: 'Hasil rename keluar area.' });
+    if (fs.existsSync(np)) return res.status(400).json({ error: 'Nama sudah ada' });
+    fs.renameSync(oldPath, np);
+    secLog('FS_RENAME', `${oldPath} → ${np}`, req.ip);
+    res.json({ success: true, message: 'Berhasil diubah nama' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ==========================================
+// 4. GANTI PASSWORD
+// ==========================================
+const changePwLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak percobaan.' } });
+app.post('/api/change-password', changePwLimiter, async (req, res) => {
+  const { oldPassword, newPassword } = req.body || {};
+  if (!oldPassword || !newPassword) return res.status(400).json({ error: 'Field tidak lengkap.' });
+  if (newPassword.length < 10) return res.status(400).json({ error: 'Password baru minimal 10 karakter.' });
+  const ok = await bcrypt.compare(oldPassword, ADMIN_HASH);
+  if (!ok) { secLog('CHANGE_PW_FAIL', 'Password lama salah', req.ip); return res.status(401).json({ error: 'Password lama salah.' }); }
+  const newHash = await bcrypt.hash(newPassword, 12);
+  const envPath = path.join(__dirname, '.env');
+  let env = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
+  env = env.includes('ADMIN_HASH=') ? env.replace(/^ADMIN_HASH=.*$/m, 'ADMIN_HASH=' + newHash) : env + '\nADMIN_HASH=' + newHash;
+  fs.writeFileSync(envPath, env);
+  ADMIN_HASH = newHash; // langsung aktif tanpa restart
+  validAccessTokens.clear(); validRefreshTokens.clear();
+  secLog('CHANGE_PW_OK', 'Password diganti & aktif', req.ip);
+  res.json({ success: true, message: 'Password diganti. Silakan login ulang.' });
+});
+
+// ==========================================
+// 5. PI-HOLE FTL v6 — SESSION MANAGER + PROXY GENERIK
+// ==========================================
+const PIHOLE_URL = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';
+const PIHOLE_PASS = process.env.PIHOLE_PASSWORD || 'admin';
+const PH_ENV = path.join(__dirname, '.env');
+
+function phSaveEnv(url, pass) {
+  let env = fs.existsSync(PH_ENV) ? fs.readFileSync(PH_ENV, 'utf8') : '';
+  const set = (k, v) => {
+    env = env.includes(k + '=')
+      ? env.replace(new RegExp('^' + k + '=.*$', 'm'), k + '=' + v)
+      : env + '\n' + k + '=' + v;
+  };
+  set('PIHOLE_URL', url); set('PIHOLE_PASSWORD', pass);
+  fs.writeFileSync(PH_ENV, env);
+}
+
+const PH = {
+  url: process.env.PIHOLE_URL || '',
+  pass: process.env.PIHOLE_PASSWORD || '',
+  sid: null, csrf: null, exp: 0
+};
+
+function phHdr(s) {
+  return { 'X-Csrftoken': s.csrf, 'Cookie': 'PHPSESSID=' + s.sid };
+}
+
+async function phLogin() {
+  if (!PH.url || !PH.pass) throw new Error('Pi-hole belum dikonfigurasi (isi di halaman Pengaturan).');
+  const r = await fetch(PH.url.replace(/\/$/, '') + '/api/auth', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: PH.pass }),
+    signal: AbortSignal.timeout(8000)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.session?.sid) throw new Error(j?.error?.message || ('Auth Pi-hole gagal HTTP ' + r.status));
+  PH.sid = j.session.sid;
+  PH.csrf = j.session.csrf;
+  PH.exp = Date.now() + ((j.session.validity || 300) - 30) * 1000;
+  return true;
+}
+
+async function phRaw(method, apiPath, body) {
+  const headers = { 'Content-Type': 'application/json', 'X-FTL-SID': PH.sid || '' };
+  if (method !== 'GET') headers['X-FTL-CSRF'] = PH.csrf || '';
+  const timeout = apiPath.startsWith('action/') ? 60000 : 10000;
+  const r = await fetch(PH.url.replace(/\/$/, '') + '/api/' + apiPath, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout)
+  });
+  if (r.status === 204) return {};
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const err = new Error(j?.error?.message || ('FTL HTTP ' + r.status));
+    err.status = r.status; throw err;
+  }
+  return j;
+}
+
+async function phDetect() {
+  try { await phRaw('GET', 'info/version'); return 'v6'; }
+  catch { return 'v5'; }
+}
+
+async function phGetAll() {
+  const ver = await phDetect();
+  const out = {
+    version: ver, status: 'offline', blocking: 'unknown',
+    queries: { total: 0, blocked: 0, percent_blocked: 0 },
+    gravity: { domains_being_blocked: 0 }, system: { uptime: 0 },
+    top_blocked: [], top_queries: [], top_clients: [], history: null
+  };
+  try {
+    if (ver === 'v6') {
+      const s = await phLogin();
+      const o = { headers: phHdr(s) };
+      const [sum, blk, his, tb, tq, tc, sys] = await Promise.allSettled([
+        phFetch('/api/stats/summary', o), phFetch('/api/dns/blocking', o),
+        phFetch('/api/history?interval=600', o),
+        phFetch('/api/stats/top_domains?blocked=true&count=10', o),
+        phFetch('/api/stats/top_domains?blocked=false&count=10', o),
+        phFetch('/api/stats/top_clients?count=10', o),
+        phFetch('/api/info/system', o)
+      ]);
+      const f = r => r.status === 'fulfilled' ? r.value : null;
+      const sd = f(sum); if (!sd) throw new Error('summary gagal');
+      out.status = 'online';
+      out.blocking = f(blk)?.blocking === 'enabled' ? 'enabled' : 'disabled';
+      out.queries = {
+        total: sd.queries?.total ?? 0, blocked: sd.queries?.blocked ?? 0,
+        percent_blocked: +(sd.queries?.percent_blocked ?? 0).toFixed(1)
+      };
+      out.gravity.domains_being_blocked = sd.gravity?.domains_being_blocked ?? 0;
+      out.top_blocked = (f(tb)?.domains || []).map(d => ({ domain: d.name, count: d.count }));
+      out.top_queries = (f(tq)?.domains || []).map(d => ({ domain: d.name, count: d.count }));
+      out.top_clients = (f(tc)?.clients || []).map(c => ({ ip: c.name || c.ip, count: c.count }));
+      const h = f(his)?.history;
+      if (Array.isArray(h)) out.history = h.slice(-24).map(x => [(x.total || 0) - (x.blocked || 0), x.blocked || 0]);
+      out.system.uptime = f(sys)?.system?.uptime ?? 0;
+    } else {
+      const q = k => phFetch('/admin/api.php?' + k);
+      const [sum, top, cli, over] = await Promise.allSettled([
+        q('summaryRaw'), q('topItems'), q('topClients'), q('overTimeData10mins')
+      ]);
+      const f = r => r.status === 'fulfilled' ? r.value : null;
+      const sd = f(sum); if (!sd) throw new Error('summaryRaw gagal');
+      out.status = 'online';
+      out.blocking = sd.status === 'enabled' ? 'enabled' : 'disabled';
+      out.queries = {
+        total: sd.dns_queries_today || 0, blocked: sd.ads_blocked_today || 0,
+        percent_blocked: +(sd.ads_percentage_today || 0).toFixed(1)
+      };
+      out.gravity.domains_being_blocked = sd.domains_being_blocked || 0;
+      const ti = f(top) || {};
+      out.top_blocked = Object.entries(ti.top_ads || {}).map(([domain, count]) => ({ domain, count })).slice(0, 10);
+      out.top_queries = Object.entries(ti.top_queries || {}).map(([domain, count]) => ({ domain, count })).slice(0, 10);
+      out.top_clients = Object.entries(f(cli)?.top_sources || {}).map(([ip, count]) => ({ ip, count })).slice(0, 10);
+      const od = f(over);
+      if (od?.domains_over_time && od?.ads_over_time) {
+        const keys = Object.keys(od.domains_over_time).sort((a, b) => a - b).slice(-24);
+        out.history = keys.map(k => [(od.domains_over_time[k] || 0) - (od.ads_over_time[k] || 0), od.ads_over_time[k] || 0]);
+      }
+    }
+  } catch (err) { console.error('[Pi-hole proxy]', err.message); }
+  return out;
+}
+
+async function phFetch(p, opts = {}) {
+  const res = await fetch(PIHOLE_URL + p, { ...opts, signal: AbortSignal.timeout(6000) });
+  if (!res.ok) throw new Error('Pi-hole HTTP ' + res.status + ' @ ' + p);
+  return res.json();
+}
+
+app.get('/api/pihole/status', async (req, res) => {
+  try { const d = await phGetAll(); res.json({ success: d.status === 'online', ...d }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/pihole/blocking', async (req, res) => {
+  const { enabled, seconds = 0 } = req.body || {};
+  try {
+    if (await phDetect() === 'v6') {
+      const s = await phLogin();
+      await phFetch('/api/dns/blocking', {
+        method: 'POST', headers: { ...phHdr(s), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ blocking: !!enabled, timer: Number(seconds) || 0 })
+      });
+    } else {
+      const p = enabled ? 'enable' : ('disable' + (seconds ? '=' + Number(seconds) : ''));
+      await phFetch('/admin/api.php?' + p + '&auth=' + encodeURIComponent(PIHOLE_PASS));
+    }
+    secLog('PIHOLE_TOGGLE', enabled ? 'ON' : 'OFF', req.ip);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.get('/api/pihole/health', async (req, res) => {
+  try {
+    if (!PH.sid || Date.now() > PH.exp) await phLogin();
+    const v = await phRaw('GET', 'info/version');
+    res.json({ ok: true, url: PH.url, version: v?.version?.ftl?.string || 'v6' });
+  } catch (e) { res.json({ ok: false, url: PH.url, error: e.message }); }
+});
+
+app.post('/api/pihole/config', async (req, res) => {
+  const { url, password } = req.body || {};
+  if (!url) return res.status(400).json({ error: 'URL Pi-hole wajib diisi' });
+  PH.url = url;
+  if (password) PH.pass = password;
+  phSaveEnv(PH.url, PH.pass);
+  PH.sid = null;
+  try { await phLogin(); secLog('PIHOLE_CFG', 'Koneksi Pi-hole disimpan & login OK', req.ip); res.json({ success: true, message: 'Terhubung ke Pi-hole.' }); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
+
+app.all('/api/ph/*', async (req, res) => {
+  const splat = req.params[0] || (req.params.splat || []).join('/');
+  const qs = req.originalUrl.includes('?') ? '?' + req.originalUrl.split('?').slice(1).join('?') : '';
+  const apiPath = splat + qs;
+  const method = req.method === 'HEAD' ? 'GET' : req.method;
+  try {
+    if (!PH.sid || Date.now() > PH.exp) await phLogin();
+    let out;
+    try { out = await phRaw(method, apiPath, req.body); }
+    catch (e) {
+      if (e.status === 401) { await phLogin(); out = await phRaw(method, apiPath, req.body); }
+      else throw e;
+    }
+    res.json(out);
+  } catch (e) { res.status(e.status || 502).json({ error: e.message }); }
+});
+
+// ==========================================
+// BOOTSTRAP PI-HOLE
+// ==========================================
+async function autoBootstrapPihole() {
+  const hostPath = '/mnt/harddisk/app_data/pihole';
+  try {
+    const cs = await docker.listContainers({ all: true });
+    const found = cs.find(c => c.Names.includes('/pihole'));
+    if (found) {
+      if (found.State !== 'running') { await docker.getContainer(found.Id).start(); console.log('[Bootstrap] Pi-hole dijalankan ulang.'); }
+      return;
+    }
+    console.log('[Bootstrap] Menginstal Pi-hole otomatis...');
+    fs.mkdirSync(hostPath + '/etc-pihole', { recursive: true });
+    fs.mkdirSync(hostPath + '/etc-dnsmasq.d', { recursive: true });
+    docker.pull('pihole/pihole:latest', (err, stream) => {
+      if (err) return console.error('[Bootstrap] pull gagal:', err.message);
+      docker.modem.followProgress(stream, async () => {
+        try {
+          const c = await docker.createContainer({
+            Image: 'pihole/pihole:latest', name: 'pihole',
+            HostConfig: {
+              PortBindings: { '80/tcp': [{ HostPort: '8088' }], '53/tcp': [{ HostPort: '53' }], '53/udp': [{ HostPort: '53' }] },
+              Binds: [hostPath + '/etc-pihole:/etc/pihole', hostPath + '/etc-dnsmasq.d:/etc/dnsmasq.d'],
+              RestartPolicy: { Name: 'unless-stopped' }
+            }
+          });
+          await c.start();
+          console.log('[Bootstrap] Pi-hole berhasil diinstal!');
+          PH.url = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';
+          PH.pass = process.env.PIHOLE_PASSWORD || 'admin';
+        } catch (e) { console.error('[Bootstrap] createContainer gagal:', e.message); }
+      }, () => {});
+    });
+  } catch (err) { console.error('[Bootstrap] Error:', err.message); }
+}
+
+
+// ==========================================
+// 6. PUSAT UJI COBA (DIAGNOSTIK)
+// ==========================================
+app.get('/api/diag', async (req, res) => {
+  const checks = [];
+  const add = (label, fn) => checks.push((async () => {
+    const t0 = Date.now();
+    try { return { label, ok: true, ms: Date.now() - t0, detail: String(await fn()).slice(0, 160) }; }
+    catch (e) { return { label, ok: false, ms: Date.now() - t0, detail: String(e.message).slice(0, 160) }; }
+  })());
+
+  add('docker_daemon', async () => { const v = await docker.version(); return v.Version; });
+  add('pihole_http', async () => {
+    const r = await fetch(PIHOLE_URL + '/', { signal: AbortSignal.timeout(4000) });
+    return 'HTTP ' + r.status + ' @ ' + PIHOLE_URL;
+  });
+  add('pihole_api', async () => {
+    const d = await phGetAll();
+    if (d.status !== 'online') throw new Error('FTL tidak merespons');
+    return `${d.version} | ${d.blocking} | ${d.queries.total} query`;
+  });
+  add('ports_53_8088', async () => {
+    const probe = port => new Promise(r2 => {
+      const s = net.connect(port, '127.0.0.1');
+      s.setTimeout(1500);
+      s.on('connect', () => { s.destroy(); r2(true); });
+      s.on('error', () => r2(false));
+      s.on('timeout', () => { s.destroy(); r2(false); });
+    });
+    const [p53, p8088] = await Promise.all([probe(53), probe(8088)]);
+    if (!p53 && !p8088) throw new Error('Port 53 & 8088 tertutup');
+    return `53:${p53 ? 'OPEN' : 'closed'} 8088:${p8088 ? 'OPEN' : 'closed'}`;
+  });
+  add('dns_resolve', async () => {
+    const r = await run('dig', ['+short', '+time=2', '+tries=1', '@127.0.0.1', 'example.com']);
+    if (!r.ok || !r.stdout.trim()) throw new Error('dig gagal/timeout (pakai DNS sistem?)');
+    return r.stdout.trim().split('\n')[0];
+  });
+  add('dns_block_test', async () => {
+    const r = await run('dig', ['+short', '+time=2', '+tries=1', '@127.0.0.1', 'doubleclick.net']);
+    return r.ok ? (r.stdout.trim() || '(kosong = terblokir ✓)') : 'dig tidak tersedia';
+  });
+  add('vlan_module_8021q', async () => {
+    const m = await run('cat', ['/proc/net/vlan/config']);
+    if (m.ok) return 'modul aktif';
+    const l = await run('lsmod');
+    if (l.ok && /\b8021q\b/.test(l.stdout)) return 'modul termuat, belum ada VLAN';
+    throw new Error('modul 8021q tidak ada (modprobe 8021q)');
+  });
+  add('disk_write', async () => {
+    const f = '/mnt/harddisk/.arugen_diag.tmp';
+    fs.writeFileSync(f, 'x'); fs.unlinkSync(f);
+    return 'OK';
+  });
+  add('api_latency', async () => {
+    const t = process.hrtime.bigint();
+    await si.currentLoad();
+    return (Number(process.hrtime.bigint() - t) / 1e6).toFixed(1) + ' ms';
+  });
+
+  const results = await Promise.all(checks);
+  const passed = results.filter(r => r.ok).length;
+  res.json({
+    timestamp: new Date().toISOString(),
+    node: process.version,
+    uptime_sec: Math.round(process.uptime()),
+    memory_mb: Math.round(process.memoryUsage().rss / 1048576),
+    summary: `${passed}/${results.length} tes lulus`,
+    all_pass: passed === results.length,
+    results
+  });
+});
+
+app.get('/api/logs/security', (req, res) => {
+  const n = Math.min(parseInt(req.query.lines, 10) || 50, 500);
+  const file = path.join(__dirname, 'security.log');
+  if (!fs.existsSync(file)) return res.json({ lines: [] });
+  res.json({ lines: fs.readFileSync(file, 'utf8').trim().split('\n').slice(-n).reverse() });
+});
+
+// ==========================================
+// ERROR HANDLER GLOBAL
+// ==========================================
+app.use((err, req, res, next) => {
+  if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Ukuran file maksimal 2 GB.' });
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Format JSON tidak valid.' });
+  secLog('ERROR', err.message, req.ip);
+  res.status(500).json({ error: 'Terjadi kesalahan server.' });
+});
+
+// ==========================================
+// SERVER + WEBSOCKET TERMINAL
+// ==========================================
+const PORT = process.env.PORT || 8080;
+const server = http.createServer(app);
+const wss = new WebSocket.Server({ noServer: true });
+
+wss.on('connection', (ws, req) => {
+  secLog('TERMINAL_OPEN', 'Sesi terminal dibuka', req?.socket?.remoteAddress);
+  const shell = os.platform() === 'win32' ? 'powershell.exe' : (fs.existsSync('/bin/bash') ? 'bash' : 'sh');
+  try {
+    const p = pty.spawn(shell, [], {
+      name: 'xterm-color', cols: 100, rows: 30,
+      cwd: process.env.HOME || '/root',
+      env: { ...process.env, TERM: 'xterm-256color' }
+    });
+    p.on('data', d => { try { ws.send(d); } catch {} });
+    ws.on('message', m => p.write(m.toString()));
+    ws.on('close', () => { p.kill(); secLog('TERMINAL_CLOSE', 'Sesi ditutup'); });
+    p.onExit(() => { try { ws.close(); } catch {} });
+  } catch (err) {
+    ws.send(`\r\n\x1b[31mError Terminal: ${err.message}\x1b[0m\r\n`);
+  }
+});
+
+server.on('upgrade', (request, socket, head) => {
+  try {
+    const url = new URL(request.url, `http://${request.headers.host}`);
+    if (url.pathname === '/api/terminal') {
+      const token = url.searchParams.get('token');
+      const expiry = token && validAccessTokens.get(token);
+      if (!expiry || Date.now() > expiry) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+      wss.handleUpgrade(request, socket, head, ws => wss.emit('connection', ws, request));
+    } else socket.destroy();
+  } catch { socket.destroy(); }
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('=================================');
+  console.log(`🚀 Arugen OS berjalan di port ${PORT}`);
+  console.log('=================================');
+  autoBootstrapPihole();
+});
