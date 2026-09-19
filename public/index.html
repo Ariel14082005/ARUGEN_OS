@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Aurision OS — Network Command Center</title>
+<title>ARUGEN OS — Network Command Center</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 <!-- LOGIN -->
 <div id="loginOverlay">
   <form class="login-box" id="loginForm">
-    <div class="logo">⚡ AURISION OS</div>
+    <div class="logo">⚡ ARUGEN OS</div>
     <p class="muted" style="text-align:center">Network Command Center</p>
     <input class="input" id="loginUser" value="admin" autocomplete="username">
     <input class="input" id="loginPass" type="password" placeholder="Password" autocomplete="current-password">
@@ -22,19 +22,35 @@
 
 <div class="shell hidden" id="shell">
   <aside class="side">
-    <div class="logo">⚡ AURISION OS</div>
-    <div class="nav active" data-p="dash">📊 Dashboard</div>
+    <div class="logo">⚡ ARUGEN OS</div>
+    
+    <div class="nav-section"><span class="section-title">MONITOR</span></div>
+    <div class="nav active" data-p="dashboard">📊 Dashboard</div>
+    
+    <div class="nav-section"><span class="section-title">MANAGEMENT</span></div>
+    <div class="nav" data-p="files">📁 File Manager</div>
+    <div class="nav" data-p="docker">🐳 Docker & Apps</div>
+    <div class="nav" data-p="network">🌐 Network & VLAN</div>
+    
+    <div class="nav-section"><span class="section-title">SERVICES</span></div>
     <div class="nav" data-p="pihole">🛡️ Pi-hole</div>
+    
+    <div class="nav-section"><span class="section-title">TOOLS</span></div>
     <div class="nav" data-p="fw">🧱 Firewall & Domains</div>
     <div class="nav" data-p="qlog">📜 Query Log</div>
-    <div class="nav" data-p="set">⚙️ Pengaturan</div>
+    <div class="nav" data-p="diag">🧪 Uji Coba</div>
+    <div class="nav" data-p="terminal">💻 Terminal</div>
+    
+    <div class="nav-section"><span class="section-title">SYSTEM</span></div>
+    <div class="nav" data-p="settings">⚙️ Pengaturan</div>
+    
     <div style="flex:1"></div>
     <button class="btn btn-ghost" id="btnLogout" style="width:100%">🚪 Logout</button>
   </aside>
 
   <div class="main">
     <div class="top">
-      <div><h2 id="pgTitle">DASHBOARD</h2><span class="muted" id="pgSub">Ringkasan jaringan & ancaman</span></div>
+      <div><h2 id="pgTitle">DASHBOARD</h2><span class="muted" id="pgSub">Ringkasan sistem</span></div>
       <div class="top-r">
         <span class="badge" id="phBadge">PI-HOLE: —</span>
         <span class="badge" id="hostBadge">—</span>
@@ -44,23 +60,95 @@
     <div class="content">
 
       <!-- ============ DASHBOARD ============ -->
-      <div class="page" id="page-dash">
+      <div class="page" id="page-dashboard">
         <div class="grid">
-          <div class="card c4"><h3>🌐 Total Query (24 jam)</h3><div class="stat" id="stTotal">—</div><span class="muted">seluruh permintaan DNS</span></div>
-          <div class="card c4"><h3>🚫 Ancaman Diblokir</h3><div class="stat red" id="stBlocked">—</div><span class="muted" id="stPct">—% dari traffic</span></div>
-          <div class="card c4"><h3>🧬 Gravity List</h3><div class="stat green" id="stGravity">—</div><span class="muted">domain dalam blacklist</span></div>
-          <div class="card c8"><h3>📈 Traffic DNS — 24 Jam Terakhir</h3><div style="height:260px"><canvas id="trafficChart"></canvas></div></div>
-          <div class="card c4"><h3>📡 Live DNS Tail <span class="badge on" id="tailBadge">LIVE</span></h3><div class="logbox" id="dashLog"></div></div>
-          <div class="card c12">
-            <h3>🛡️ Pi-hole <span class="badge" id="appPhState">—</span>
+          <div class="card c4"><h3>⚡ CPU</h3><div class="stat" id="stCpu">—</div><span class="muted">persentase penggunaan</span></div>
+          <div class="card c4"><h3>🧠 RAM</h3><div class="stat" id="stRam">—</div><span class="muted">persentase digunakan</span></div>
+          <div class="card c4"><h3>💾 STORAGE</h3><div class="stat" id="stStorage">—</div><span class="muted">persentase terpakai</span></div>
+          <div class="card c4"><h3>🌐 NETWORK</h3><div class="stat" id="stNet">—</div><span class="muted">total tx/rx</span></div>
+          <div class="card c4"><h3>🖥️ HOSTNAME</h3><div class="stat" id="stHost">—</div><span class="muted">nama host</span></div>
+          <div class="card c4"><h3>⏱️ UPTIME</h3><div class="stat" id="stUptime">—</div><span class="muted">waktu berjalan</span></div>
+          <div class="card c8"><h3>📈 System Load — 24 Jam Terakhir</h3><div style="height:260px"><canvas id="sysChart"></canvas></div></div>
+          <div class="card c4"><h3>🛡️ Pi-hole <span class="badge" id="appPhState">—</span></h3>
+            <div style="display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin-top:8px">
+              <span id="appPhDetail" class="muted">memuat…</span>
+              <span id="appPhQ" class="muted"></span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
               <button class="btn btn-cyan" onclick="phAppAction('install')" id="btnPhInstall">⚙️ Instal/Perbaiki</button>
               <button class="btn btn-ghost" onclick="phAppAction('restart')">♻️ Restart</button>
               <button class="btn btn-ghost" onclick="phAppAction('start')">▶️ Start</button>
               <button class="btn btn-ghost" onclick="phAppAction('stop')">⏹ Stop</button>
-            </h3>
-            <div style="display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center">
-              <span id="appPhDetail" class="muted">memuat…</span>
-              <span id="appPhQ" class="muted"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ FILE MANAGER ============ -->
+      <div class="page hidden" id="page-files">
+        <div class="grid">
+          <div class="card c12">
+            <h3>📁 File Manager</h3>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+              <span id="fmPath" class="muted" style="flex:1;min-width:200px">/mnt/harddisk</span>
+              <button class="btn btn-cyan" onclick="fmUpload()">⬆️ Upload</button>
+              <button class="btn btn-cyan" onclick="fmNewFolder()">📁 Folder Baru</button>
+              <button class="btn btn-ghost" onclick="fmRefresh()">🔄 Refresh</button>
+            </div>
+          </div>
+          <div class="card c12">
+            <div style="max-height:500px;overflow:auto">
+              <table><thead><tr><th>Nama</th><th>Tipe</th><th>Ukuran</th><th style="width:120px">Aksi</th></tr></thead>
+              <tbody id="fmBody"></tbody></table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ DOCKER & APPS ============ -->
+      <div class="page hidden" id="page-docker">
+        <div class="grid">
+          <div class="card c12">
+            <h3>🐳 Container</h3>
+            <div style="max-height:400px;overflow:auto">
+              <table><thead><tr><th>Nama</th><th>Image</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody id="dkBody"></tbody></table>
+            </div>
+          </div>
+          <div class="card c12">
+            <h3>➕ Install Aplikasi</h3>
+            <div class="frm" style="grid-template-columns:2fr 1fr 1fr 1fr auto">
+              <input class="input" id="dkImage" placeholder="Image (cth: nginx:alpine)">
+              <input class="input" id="dkName" placeholder="Nama container">
+              <input class="input" id="dkPort" placeholder="Host Port (opsional)" type="number" min="1" max="65535">
+              <input class="input" id="dkVol" placeholder="Volume Path (opsional, cth: /app/data)">
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="dkInstall()">＋ Install</button>
+            </div>
+            <span class="muted">Volume akan dibuat di /mnt/harddisk/app_data/<nama></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ NETWORK & VLAN ============ -->
+      <div class="page hidden" id="page-network">
+        <div class="grid">
+          <div class="card c6">
+            <h3>🌐 Network Interfaces</h3>
+            <div style="max-height:300px;overflow:auto">
+              <table><thead><tr><th>Interface</th><th>IP Address</th><th>Netmask</th><th>MAC</th></tr></thead>
+              <tbody id="niBody"></tbody></table>
+            </div>
+          </div>
+          <div class="card c6">
+            <h3>🏷️ VLAN</h3>
+            <div class="frm" style="grid-template-columns:1fr 1fr auto;margin-bottom:12px">
+              <select class="input" id="vlParent"></select>
+              <input class="input" id="vlId" placeholder="VLAN ID (1-4094)" type="number" min="1" max="4094">
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="vlCreate()">＋ Buat VLAN</button>
+            </div>
+            <div style="max-height:300px;overflow:auto">
+              <table><thead><tr><th>Nama</th><th>ID</th><th>Parent</th><th>Aksi</th></tr></thead>
+              <tbody id="vlBody"></tbody></table>
             </div>
           </div>
         </div>
@@ -146,19 +234,37 @@
         </div>
       </div>
 
-      <!-- ============ SETTINGS ============ -->
-      <div class="page hidden" id="page-set">
+      <!-- ============ DIAGNOSTIK ============ -->
+      <div class="page hidden" id="page-diag">
         <div class="grid">
           <div class="card c12">
-            <h3>🔌 Koneksi Pi-hole (FTL API v6) <span class="badge" id="setPhBadge">—</span></h3>
-            <div class="frm" style="grid-template-columns:2fr 1fr auto">
-              <input class="input" id="phUrl" placeholder="Base URL (cth: http://127.0.0.1:8088)">
-              <input class="input" id="phPass" type="password" placeholder="App Password (apppw_…)">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="savePhConfig()">🔗 Tes & Simpan</button>
+            <h3>🧪 Uji Coba Sistem <button class="btn btn-cyan" onclick="runDiag()" id="diagBtn">▶️ Jalankan Diagnostik</button></h3>
+            <div style="max-height:500px;overflow:auto">
+              <table><thead><tr><th>Tes</th><th>Status</th><th>Waktu</th><th>Detail</th></tr></thead>
+              <tbody id="dgBody"></tbody></table>
             </div>
-            <span class="muted">App Password: Pi-hole Web UI → Settings → API / Web Interface → <i>Generate new app password</i>. Disimpan di .env server, sesi FTL dikelola otomatis oleh proxy.</span>
           </div>
-          <div class="card c6">
+        </div>
+      </div>
+
+      <!-- ============ TERMINAL ============ -->
+      <div class="page hidden" id="page-terminal">
+        <div class="grid">
+          <div class="card c12">
+            <h3>💻 Terminal
+              <span class="badge" id="termState">TERPUTUS</span>
+              <button class="btn btn-cyan" onclick="termConnect()" id="termConnBtn">🔌 Sambungkan</button>
+              <button class="btn btn-ghost" onclick="termDisconnect()" id="termDiscBtn" disabled>🔌 Putuskan</button>
+            </h3>
+            <div id="termArea" style="height:400px;background:#02050a;border:1px solid var(--line);border-radius:12px;padding:12px;overflow:auto;font-family:'JetBrains Mono',Consolas,monospace;font-size:12px;line-height:1.5;color:#dbe7f3"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ SETTINGS ============ -->
+      <div class="page hidden" id="page-settings">
+        <div class="grid">
+          <div class="card c12">
             <h3>🔑 Ganti Password Dashboard</h3>
             <form class="frm" id="pwForm">
               <input class="input" name="oldPassword" type="password" placeholder="Password lama" required>
@@ -166,6 +272,26 @@
               <button class="btn btn-cyan" type="submit">💾 Simpan</button>
             </form>
             <div class="muted" id="pwMsg" style="margin-top:8px"></div>
+          </div>
+          <div class="card c6">
+            <h3>ℹ️ Info Sistem</h3>
+            <div class="grid" id="sysInfo">
+              <div class="card"><h4>Hostname</h4><span id="siHost" class="muted">—</span></div>
+              <div class="card"><h4>Node.js</h4><span id="siNode" class="muted">—</span></div>
+              <div class="card"><h4>Uptime</h4><span id="siUp" class="muted">—</span></div>
+              <div class="card"><h4>Memory</h4><span id="siMem" class="muted">—</span></div>
+              <div class="card"><h4>Docker</h4><span id="siDocker" class="muted">—</span></div>
+              <div class="card"><h4>Pi-hole</h4><span id="siPihole" class="muted">—</span></div>
+            </div>
+          </div>
+          <div class="card c6">
+            <h3>🔌 Koneksi Pi-hole (FTL API v6) <span class="badge" id="setPhBadge">—</span></h3>
+            <div class="frm" style="grid-template-columns:2fr 1fr auto">
+              <input class="input" id="phUrl" placeholder="Base URL (cth: http://127.0.0.1:8088)">
+              <input class="input" id="phPass" type="password" placeholder="App Password (apppw_…)">
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="savePhConfig()">🔗 Tes & Simpan</button>
+            </div>
+            <span class="muted">App Password: Pi-hole Web UI → Settings → API / Web Interface → <i>Generate new app password</i>. Disimpan di .env server, sesi FTL dikelola otomatis oleh proxy.</span>
           </div>
           <div class="card c6">
             <h3>🧯 Zona Berbahaya</h3>
@@ -178,6 +304,9 @@
   </div>
 </div>
 <div id="toast" class="hidden"></div>
+
+<!-- File upload hidden input -->
+<input type="file" id="fmFileInput" style="display:none" onchange="fmDoUpload()">
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="script.js"></script>

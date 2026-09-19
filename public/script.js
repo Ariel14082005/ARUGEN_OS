@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const fmt = n => Number(n || 0).toLocaleString('id');
 const nowSec = () => Math.floor(Date.now() / 1000);
 let AT = localStorage.getItem('at'), RT = localStorage.getItem('rt');
-let chart = null, tailIds = new Set(), timers = {};
+let chart = null, sysChart = null, tailIds = new Set(), timers = {}, termWs = null;
 
 function toast(msg) {
   const t = $('toast');
@@ -11,8 +11,13 @@ function toast(msg) {
   setTimeout(() => t.classList.add('hidden'), 3500);
 }
 function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(s ?? '').replace(/[&<>"']/g, c => {
+    if (c === '&') return '&';
+    if (c === '<') return '<';
+    if (c === '>') return '>';
+    if (c === '"') return '"';
+    return c;
+  });
 }
 
 async function api(p, o = {}) {
@@ -35,7 +40,7 @@ async function api(p, o = {}) {
   }
   return r;
 }
-const ph = (p, o) => api('/api/ph/' + p, o);   // proxy → FTL Pi-hole
+const ph = (p, o) => api('/api/ph/' + p, o);
 
 async function phJ(p, o = {}) {
   const r = await ph(p, o);
@@ -49,12 +54,11 @@ async function phJ(p, o = {}) {
 const phErr = async r => {
   const d = await r.json().catch(() => ({}));
   return typeof d.error === 'string' ? d.error : (d.error?.message || ('HTTP ' + r.status));
-};
+}
 
-/* Mutasi FTL dengan fallback lintas-versi */
 async function phSetBlocking(enable, timer = 0) {
   const body = JSON.stringify({ blocking: !!enable, timer: Number(timer) || 0 });
-  let r = await ph('dns/blocking', { method: 'PATCH', body });          // v6 standar
+  let r = await ph('dns/blocking', { method: 'PATCH', body });
   if (r.status === 405 || r.status === 404) r = await ph('dns/blocking', { method: 'POST', body });
   if (!r.ok) throw new Error(await phErr(r));
   return r.json().catch(() => ({}));
@@ -70,6 +74,7 @@ function doLogout() {
   AT = RT = null;
   localStorage.removeItem('at'); localStorage.removeItem('rt');
   Object.values(timers).forEach(clearInterval);
+  if (termWs) { termWs.close(); termWs = null; }
   location.reload();
 }
 $('btnLogout').onclick = () => {
@@ -93,36 +98,53 @@ $('loginForm').onsubmit = async e => {
 function enter() {
   $('loginOverlay').classList.add('hidden');
   $('shell').classList.remove('hidden');
-  go('dash');
+  go('dashboard');
   startGlobal();
 }
 
-/* ================== NAV ================== */
+/* ================== NAV & ROUTING ================== */
 const META = {
-  dash:   ['DASHBOARD', 'Ringkasan jaringan & ancaman'],
-  pihole: ['PI-HOLE', 'Kontrol blocking, gravity, upstream & top lists'],
-  fw:     ['FIREWALL & DOMAINS', 'Blacklist / whitelist domain'],
-  qlog:   ['QUERY LOG', 'Seluruh permintaan DNS'],
-  set:    ['PENGATURAN', 'Koneksi Pi-hole & akun']
+  dashboard:  ['DASHBOARD',    'Ringkasan sistem (CPU, RAM, Storage, Network)'],
+  files:      ['FILE MANAGER', 'Kelola file di /mnt/harddisk'],
+  docker:     ['DOCKER & APPS', 'Container & install aplikasi'],
+  network:    ['NETWORK & VLAN', 'Interface & VLAN management'],
+  pihole:     ['PI-HOLE',      'DNS & ad-blocking control'],
+  fw:         ['FIREWALL & DOMAINS', 'Blacklist / whitelist domain'],
+  qlog:       ['QUERY LOG',    'Seluruh permintaan DNS'],
+  diag:       ['UJI COBA',     'Diagnostik sistem'],
+  terminal:   ['TERMINAL',     'Terminal sistem (WebSocket)'],
+  settings:   ['PENGATURAN',   'Password, Pi-hole config, system info']
 };
-function go(p) {
+
+function go(page) {
   document.querySelectorAll('.page').forEach(x => x.classList.add('hidden'));
   document.querySelectorAll('.nav').forEach(n => n.classList.remove('active'));
-  $('page-' + p).classList.remove('hidden');
-  document.querySelector(`[data-p="${p}"]`).classList.add('active');
-  $('pgTitle').innerText = META[p][0];
-  $('pgSub').innerText = META[p][1];
-  clearInterval(timers.ph); clearInterval(timers.q);
-  if (p === 'dash')   { loadDash();   timers.ph = setInterval(loadDash, 8000); }
-  if (p === 'pihole') { loadPihole(); loadHealth(); timers.ph = setInterval(loadPihole, 10000); }
-  if (p === 'fw')     loadDomains();
-  if (p === 'qlog')   { loadQueries(); timers.q = setInterval(() => { if ($('qAuto').checked) loadQueries(); }, 10000); }
-  if (p === 'set')    phHealth();
+  const pg = $('page-' + page);
+  if (pg) pg.classList.remove('hidden');
+  const nav = document.querySelector(`[data-p="${page}"]`);
+  if (nav) nav.classList.add('active');
+  const meta = META[page] || ['', ''];
+  $('pgTitle').innerText = meta[0];
+  $('pgSub').innerText = meta[1];
+
+  Object.keys(timers).forEach(k => { clearInterval(timers[k]); delete timers[k]; });
+  if (termWs && page !== 'terminal') { termWs.close(); termWs = null; updateTermUI(false); }
+
+  if (page === 'dashboard')   { loadDashboard(); timers.dash = setInterval(loadDashboard, 5000); }
+  if (page === 'files')       loadFiles();
+  if (page === 'docker')      { loadContainers(); timers.dk = setInterval(loadContainers, 15000); }
+  if (page === 'network')     { loadNetwork(); timers.net = setInterval(loadNetwork, 30000); }
+  if (page === 'pihole')      { loadPihole(); loadPhApp(); timers.ph = setInterval(loadPihole, 10000); }
+  if (page === 'fw')          loadDomains();
+  if (page === 'qlog')        { loadQueries(); timers.q = setInterval(() => { if ($('qAuto').checked) loadQueries(); }, 10000); }
+  if (page === 'diag')        runDiag();
+  if (page === 'terminal')    termConnect();
+  if (page === 'settings')    { loadSettings(); phHealth(); }
 }
 document.querySelectorAll('.nav').forEach(n => n.onclick = () => go(n.dataset.p));
+
 function startGlobal() {
   setInterval(() => { $('clock').innerText = new Date().toLocaleTimeString('id-ID'); }, 1000);
-  setInterval(() => { if (!$('page-dash').classList.contains('hidden')) loadDash(); }, 5000);
 }
 
 /* ================== APP: PI-HOLE (status aplikasi) ================== */
@@ -176,84 +198,228 @@ async function phAppAction(action) {
 }
 
 /* ================== DASHBOARD ================== */
-async function loadDash() {
+async function loadDashboard() {
   try {
-    const [sys, sum, his, health] = await Promise.all([
+    const [sys, upt, health] = await Promise.all([
       api('/api/system').then(r => r.json()).catch(() => null),
-      phJ('stats/summary').catch(() => null),
-      phJ('history?interval=3600').catch(() => null),
+      api('/api/system/uptime').then(r => r.json()).catch(() => null),
       api('/api/health').then(r => r.json()).catch(() => null)
     ]);
-    if (sys) $('hostBadge').innerText = sys.hostname;
+    if (sys) {
+      $('stCpu').innerText = (sys.cpu_load || 0) + '%';
+      $('stRam').innerText = (sys.ram?.percentage || 0) + '%';
+      $('stHost').innerText = sys.hostname || '—';
+      const totalUsed = (sys.disks || []).reduce((a, d) => a + (parseFloat(d.used_gb) || 0), 0);
+      const totalSize = (sys.disks || []).reduce((a, d) => a + (parseFloat(d.size_gb) || 0), 0);
+      $('stStorage').innerText = totalSize > 0 ? Math.round((totalUsed / totalSize) * 100) + '%' : '—';
+      $('stNet').innerText = (sys.network?.total_rx_tx || '—');
+    }
+    if (upt) $('stUptime').innerText = upt.uptime_human || upt.uptime_seconds + 's';
     if (health) {
       const hb = $('hostBadge');
-      hb.innerText = 'Uptime: ' + (health.uptime || 0) + 'd';
+      hb.innerText = 'Uptime: ' + (health.uptime || 0) + 's';
       hb.title = 'Node ' + health.node + ' | RAM ' + health.memory;
+      if (health.apps?.pihole) phAppBadge(health.apps.pihole.status);
     }
-    if (sum?.queries) {
-      $('stTotal').innerText   = fmt(sum.queries.total);
-      $('stBlocked').innerText = fmt(sum.queries.blocked);
-      $('stPct').innerText     = (sum.queries.percent_blocked || 0) + '% dari traffic';
-      $('stGravity').innerText = fmt(sum.gravity?.domains_being_blocked);
-    }
-    paintChart(his?.history);
-    phBadgeSum(sum);
-    loadPhApp();
-    tailLogs();
+    paintSysChart();
   } catch (e) { console.warn(e); }
 }
-function phBadgeSum(sum) {
-  const b = $('phBadge');
-  if (!sum) { b.className = 'badge off'; b.innerText = 'PI-HOLE: OFFLINE'; return; }
-  b.className = 'badge on'; b.innerText = 'PI-HOLE: ONLINE';
-}
-function paintChart(h) {
-  if (!Array.isArray(h) || typeof Chart === 'undefined') return;
-  const labels = h.map(x => new Date((x.ts || 0) * 1000).getHours() + ':00');
-  const tot = h.map(x => x.total || 0), blk = h.map(x => x.blocked || 0);
-  if (!chart) {
-    chart = new Chart($('trafficChart'), {
+function paintSysChart() {
+  if (typeof Chart === 'undefined') return;
+  if (!sysChart) {
+    sysChart = new Chart($('sysChart'), {
       type: 'line',
-      data: { labels, datasets: [
-        { label: 'Query',    data: tot, borderColor: '#00E5FF', backgroundColor: 'rgba(0,229,255,.08)', fill: true, tension: .35, pointRadius: 0, borderWidth: 2 },
-        { label: 'Diblokir', data: blk, borderColor: '#EF4444', backgroundColor: 'rgba(239,68,68,.10)', fill: true, tension: .35, pointRadius: 0, borderWidth: 2 }
+      data: { labels: [], datasets: [
+        { label: 'CPU %', data: [], borderColor: '#00E5FF', backgroundColor: 'rgba(0,229,255,.08)', fill: true, tension: .35, pointRadius: 0, borderWidth: 2 },
+        { label: 'RAM %', data: [], borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,.08)', fill: true, tension: .35, pointRadius: 0, borderWidth: 2 }
       ]},
       options: { responsive: true, maintainAspectRatio: false, animation: false,
         plugins: { legend: { labels: { color: '#7d8fa3', boxWidth: 12, font: { size: 11 } } } },
         scales: { x: { grid: { display: false }, ticks: { color: '#7d8fa3', font: { size: 10 } } },
-                  y: { grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#7d8fa3', font: { size: 10 } } } } }
+                  y: { grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#7d8fa3', font: { size: 10 }, suggestedMin: 0, suggestedMax: 100 } } }
+      }
     });
-  } else {
-    chart.data.labels = labels;
-    chart.data.datasets[0].data = tot;
-    chart.data.datasets[1].data = blk;
-    chart.update('none');
   }
+  api('/api/system').then(r => r.json()).catch(() => null).then(sys => {
+    if (!sys) return;
+    const now = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const cpu = sys.cpu_load || 0;
+    const ram = sys.ram?.percentage || 0;
+    const maxPts = 24;
+    if (sysChart.data.labels.length >= maxPts) { sysChart.data.labels.shift(); sysChart.data.datasets.forEach(d => d.data.shift()); }
+    sysChart.data.labels.push(now);
+    sysChart.data.datasets[0].data.push(cpu);
+    sysChart.data.datasets[1].data.push(ram);
+    sysChart.update('none');
+  });
 }
-const STMAP = {
-  GRAVITY: ['t-blk', 'GRAVITY'], REGEX: ['t-blk', 'REGEX'], DENYLIST: ['t-blk', 'DENYLIST'],
-  EXTERNAL_BLOCKED_IP: ['t-blk', 'EXT-BLK'], EXTERNAL_BLOCKED_NULL: ['t-blk', 'EXT-BLK'],
-  EXTERNAL_BLOCKED_NXRA: ['t-blk', 'EXT-BLK'], FORWARDED: ['t-fwd', 'FORWARD'],
-  CACHE: ['t-cache', 'CACHE'], DNSSEC: ['t-warn', 'DNSSEC'], UNANSWERED: ['t-warn', 'NO-ANS']
-};
-const stLabel = s => STMAP[String(s).toUpperCase()] || ['t-warn', String(s).toUpperCase()];
 
-async function tailLogs() {
+/* ================== FILE MANAGER ================== */
+let fmCurrentPath = '/mnt/harddisk';
+async function loadFiles(path = fmCurrentPath) {
+  fmCurrentPath = path;
+  $('fmPath').innerText = path;
   try {
-    const now = nowSec();
-    const d = await phJ(`queries?from=${now - 60}&until=${now}`);   // epoch absolut
-    const box = $('dashLog');
-    (d.queries || []).forEach(q => {
-      if (tailIds.has(q.id)) return;
-      tailIds.add(q.id);
-      if (tailIds.size > 500) tailIds.clear();
-      const [cls, lbl] = stLabel(q.status);
-      box.insertAdjacentHTML('afterbegin',
-        `<div><span class="muted mono">${new Date(q.ts * 1000).toTimeString().slice(0, 8)}</span> ` +
-        `<span class="${cls}">[${lbl}]</span> ${esc(q.name)} <span class="muted">← ${esc(q.client || '')}</span></div>`);
-      while (box.children.length > 60) box.lastChild.remove();
-    });
-  } catch (e) { /* FTL offline — tail dibiarkan kosong */ }
+    const r = await api('/api/files?path=' + encodeURIComponent(path)).then(r => r.json()).catch(() => null);
+    if (!r) { $('fmBody').innerHTML = '<tr><td colspan="4" class="muted">Gagal memuat</td></tr>'; return; }
+    const items = r.items || [];
+    items.sort((a, b) => a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : (a.isDirectory ? -1 : 1));
+    $('fmBody').innerHTML = items.map(item => `
+      <tr>
+        <td class="mono">${esc(item.name)}</td>
+        <td><span class="badge ${item.isDirectory ? 'on' : 'off'}">${item.isDirectory ? 'Folder' : 'File'}</span></td>
+        <td class="mono muted">${item.isDirectory ? '—' : fmt(item.size)}</td>
+        <td>
+          ${item.isDirectory ? `<button class="btn btn-ghost" onclick="loadFiles('${esc(item.path)}')" style="padding:4px 8px;font-size:11px">Buka</button>` : ''}
+          <button class="btn btn-ghost" onclick="fmRename('${esc(item.path)}','${esc(item.name)}')" style="padding:4px 8px;font-size:11px">✏️</button>
+          ${!item.isDirectory ? `<button class="btn btn-cyan" onclick="window.open('/api/download?path=${encodeURIComponent(item.path)}')" style="padding:4px 8px;font-size:11px">⬇️</button>` : ''}
+          <button class="btn btn-red" onclick="fmDelete('${esc(item.path)}','${item.isDirectory}')" style="padding:4px 8px;font-size:11px">🗑</button>
+        </td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" class="muted">Kosong</td></tr>';
+  } catch (e) { console.warn(e); $('fmBody').innerHTML = '<tr><td colspan="4" class="muted">Error</td></tr>'; }
+}
+async function fmNewFolder() {
+  const name = prompt('Nama folder baru:');
+  if (!name) return;
+  const path = fmCurrentPath + '/' + name;
+  try {
+    const r = await api('/api/folder', { method: 'POST', body: JSON.stringify({ path }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('📁 Folder dibuat');
+    loadFiles(fmCurrentPath);
+  } catch (e) { toast('❌ ' + e.message); }
+}
+function fmUpload() { $('fmFileInput').click(); }
+async function fmDoUpload() {
+  const file = $('fmFileInput').files[0];
+  if (!file) return;
+  const fd = new FormData(); fd.append('file', file);
+  try {
+    const r = await api('/api/upload?path=' + encodeURIComponent(fmCurrentPath), { method: 'POST', body: fd });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('⬆️ Upload selesai');
+    $('fmFileInput').value = '';
+    loadFiles(fmCurrentPath);
+  } catch (e) { toast('❌ ' + e.message); }
+}
+async function fmDelete(path, isDir) {
+  if (!confirm('Hapus ' + (isDir ? 'folder' : 'file') + ' ini?')) return;
+  try {
+    const r = await api('/api/files?path=' + encodeURIComponent(path), { method: 'DELETE' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('🗑 Dihapus');
+    loadFiles(fmCurrentPath);
+  } catch (e) { toast('❌ ' + e.message); }
+}
+async function fmRename(oldPath, oldName) {
+  const newName = prompt('Nama baru:', oldName);
+  if (!newName || newName === oldName) return;
+  try {
+    const r = await api('/api/files', { method: 'PUT', body: JSON.stringify({ oldPath, newName }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✏️ Berhasil diubah nama');
+    loadFiles(fmCurrentPath);
+  } catch (e) { toast('❌ ' + e.message); }
+}
+function fmRefresh() { loadFiles(fmCurrentPath); }
+
+/* ================== DOCKER & APPS ================== */
+async function loadContainers() {
+  try {
+    const cs = await api('/api/containers').then(r => r.json()).catch(() => []);
+    $('dkBody').innerHTML = cs.map(c => `
+      <tr>
+        <td class="mono">${esc(c.name)}</td>
+        <td class="mono muted">${esc(c.image)}</td>
+        <td><span class="badge ${c.state === 'running' ? 'on' : 'off'}">${esc(c.status)}</span></td>
+        <td>
+          ${c.state !== 'running' ? `<button class="btn btn-cyan" onclick="dkAction('${c.id}','start')" style="padding:4px 8px;font-size:11px">▶️</button>` : ''}
+          ${c.state === 'running' ? `<button class="btn btn-ghost" onclick="dkAction('${c.id}','stop')" style="padding:4px 8px;font-size:11px">⏹</button>` : ''}
+          <button class="btn btn-ghost" onclick="dkAction('${c.id}','restart')" style="padding:4px 8px;font-size:11px">♻️</button>
+        </td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" class="muted">Tidak ada container</td></tr>';
+  } catch (e) { console.warn(e); }
+}
+async function dkAction(id, action) {
+  try {
+    const r = await api('/api/containers/' + id + '/' + action, { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ Container ' + action);
+    loadContainers();
+  } catch (e) { toast('❌ ' + e.message); }
+}
+async function dkInstall() {
+  const imageName = $('dkImage').value.trim();
+  const containerName = $('dkName').value.trim();
+  const portBinding = $('dkPort').value ? parseInt($('dkPort').value, 10) : null;
+  const volumePath = $('dkVol').value.trim() || null;
+  if (!imageName || !containerName) return toast('Image & nama container wajib diisi');
+  try {
+    const r = await api('/api/apps/install', { method: 'POST', body: JSON.stringify({ imageName, containerName, portBinding, volumePath }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ ' + d.message);
+    $('dkImage').value = ''; $('dkName').value = ''; $('dkPort').value = ''; $('dkVol').value = '';
+    loadContainers();
+  } catch (e) { toast('❌ ' + e.message); }
+}
+
+/* ================== NETWORK & VLAN ================== */
+async function loadNetwork() {
+  await Promise.all([loadInterfaces(), loadVlans()]);
+}
+async function loadInterfaces() {
+  try {
+    const r = await api('/api/network/interfaces').then(r => r.json()).catch(() => null);
+    const items = (r?.interfaces || []).filter(i => i.address && !i.address.startsWith('127.'));
+    $('niBody').innerHTML = items.map(i => `
+      <tr><td class="mono">${esc(i.interface)}</td><td class="mono">${esc(i.address)}</td><td class="mono muted">${esc(i.netmask)}</td><td class="mono muted">${esc(i.mac)}</td></tr>
+    `).join('') || '<tr><td colspan="4" class="muted">Tidak ada interface</td></tr>';
+    const parentSel = $('vlParent');
+    if (parentSel.dataset.loaded !== '1') {
+      parentSel.innerHTML = items.map(i => `<option value="${esc(i.interface)}">${esc(i.interface)}</option>`).join('');
+      parentSel.dataset.loaded = '1';
+    }
+  } catch (e) { console.warn(e); }
+}
+async function loadVlans() {
+  try {
+    const r = await api('/api/network/vlans').then(r => r.json()).catch(() => ({ vlans: [] }));
+    $('vlBody').innerHTML = (r.vlans || []).map(v => `
+      <tr><td class="mono">${esc(v.name)}</td><td class="mono">${esc(v.id)}</td><td class="mono">${esc(v.parent)}</td>
+        <td><button class="btn btn-red" onclick="vlDelete('${esc(v.name)}')" style="padding:4px 8px;font-size:11px">🗑</button></td></tr>
+    `).join('') || '<tr><td colspan="4" class="muted">Belum ada VLAN</td></tr>';
+  } catch (e) { console.warn(e); }
+}
+async function vlCreate() {
+  const parent = $('vlParent').value;
+  const vlanId = parseInt($('vlId').value, 10);
+  if (!parent || !vlanId) return toast('Parent & VLAN ID wajib diisi');
+  try {
+    const r = await api('/api/network/vlan', { method: 'POST', body: JSON.stringify({ parent, vlanId }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ VLAN dibuat');
+    $('vlId').value = '';
+    loadVlans();
+  } catch (e) { toast('❌ ' + e.message); }
+}
+async function vlDelete(name) {
+  if (!confirm('Hapus VLAN ' + name + '?')) return;
+  try {
+    const r = await api('/api/network/vlan', { method: 'DELETE', body: JSON.stringify({ vlanName: name }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('🗑 VLAN dihapus');
+    loadVlans();
+  } catch (e) { toast('❌ ' + e.message); }
 }
 
 /* ================== PI-HOLE PAGE ================== */
@@ -297,7 +463,7 @@ function fillList(id, arr, key) {
 $('phToggle').onchange = async e => {
   const enable = e.target.checked;
   try {
-    await phSetBlocking(enable, 0);                       // PATCH + fallback POST
+    await phSetBlocking(enable, 0);
     toast(enable ? '🛡️ Blocking DIAKTIFKAN di FTL' : '⏸️ Blocking DINONAKTIFKAN');
     loadPihole();
   } catch (err) { e.target.checked = !enable; toast('Gagal: ' + err.message); }
@@ -333,6 +499,11 @@ async function saveUpstreams() {
   }
   toast('Gagal upstream: ' + lastErr);
 }
+function phBadgeSum(sum) {
+  const b = $('phBadge');
+  if (!sum) { b.className = 'badge off'; b.innerText = 'PI-HOLE: OFFLINE'; return; }
+  b.className = 'badge on'; b.innerText = 'PI-HOLE: ONLINE';
+}
 
 /* ================== FIREWALL / DOMAINS ================== */
 async function loadDomains() {
@@ -354,7 +525,7 @@ function domList(id, arr, type) {
 async function addDomainRule() {
   const dom = $('fwDomain').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   if (!dom) return toast('Domain kosong');
-  const type = $('fwType').value, note = $('fwNote').value || 'via Aurision';
+  const type = $('fwType').value, note = $('fwNote').value || 'via ARUGEN';
   try {
     const r = await ph(`domains/${type}/exact/${encodeURIComponent(dom)}`, {
       method: 'PUT', body: JSON.stringify({ comment: note, enabled: true })
@@ -397,8 +568,85 @@ async function loadQueries() {
 }
 $('qFilter').oninput = () => loadQueries();
 $('qRange').onchange = () => loadQueries();
+const STMAP = {
+  GRAVITY: ['t-blk', 'GRAVITY'], REGEX: ['t-blk', 'REGEX'], DENYLIST: ['t-blk', 'DENYLIST'],
+  EXTERNAL_BLOCKED_IP: ['t-blk', 'EXT-BLK'], EXTERNAL_BLOCKED_NULL: ['t-blk', 'EXT-BLK'],
+  EXTERNAL_BLOCKED_NXRA: ['t-blk', 'EXT-BLK'], FORWARDED: ['t-fwd', 'FORWARD'],
+  CACHE: ['t-cache', 'CACHE'], DNSSEC: ['t-warn', 'DNSSEC'], UNANSWERED: ['t-warn', 'NO-ANS']
+};
+const stLabel = s => STMAP[String(s).toUpperCase()] || ['t-warn', String(s).toUpperCase()];
+
+/* ================== DIAGNOSTIK ================== */
+async function runDiag() {
+  const btn = $('diagBtn');
+  btn.disabled = true; btn.innerText = '⏳ Menjalankan…';
+  try {
+    const r = await api('/api/diag').then(r => r.json()).catch(() => null);
+    if (!r) { $('dgBody').innerHTML = '<tr><td colspan="4" class="muted">Gagal memuat diagnostik</td></tr>'; return; }
+    $('dgBody').innerHTML = (r.results || []).map(c => `
+      <tr>
+        <td class="mono">${esc(c.label)}</td>
+        <td><span class="badge ${c.ok ? 'on' : 'off'}">${c.ok ? 'OK' : 'FAIL'}</span></td>
+        <td class="mono muted">${c.ms}ms</td>
+        <td class="muted">${esc(c.detail)}</td>
+      </tr>
+    `).join('');
+  } catch (e) { console.warn(e); }
+  finally { btn.disabled = false; btn.innerText = '▶️ Jalankan Diagnostik'; }
+}
+
+/* ================== TERMINAL ================== */
+function termConnect() {
+  if (termWs) return;
+  if (!AT) return toast('Login diperlukan');
+  const url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/api/terminal?token=' + AT;
+  termWs = new WebSocket(url);
+  termWs.onopen = () => { updateTermUI(true); toast('🔌 Terminal terhubung'); };
+  termWs.onmessage = e => { appendTerm(e.data); };
+  termWs.onclose = () => { updateTermUI(false); toast('🔌 Terminal terputus'); termWs = null; };
+  termWs.onerror = () => { updateTermUI(false); toast('❌ Terminal error'); termWs = null; };
+}
+function termDisconnect() {
+  if (termWs) { termWs.close(); termWs = null; }
+}
+function updateTermUI(connected) {
+  const s = $('termState'), c = $('termConnBtn'), d = $('termDiscBtn');
+  s.className = 'badge ' + (connected ? 'on' : 'off');
+  s.innerText = connected ? 'TERHUBUNG' : 'TERPUTUS';
+  c.disabled = connected; d.disabled = !connected;
+}
+function appendTerm(data) {
+  const box = $('termArea');
+  box.innerText += data;
+  box.scrollTop = box.scrollHeight;
+}
+document.addEventListener('keydown', e => {
+  if (termWs && document.activeElement === document.body) {
+    if (e.key.length === 1 || ['Enter','Backspace','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape'].includes(e.key)) {
+      e.preventDefault();
+      let ch = e.key === 'Enter' ? '\r' : e.key === 'Backspace' ? '\x7f' : e.key === 'Tab' ? '\t' : e.key;
+      if (ch.length === 1 || ch === '\r' || ch === '\x7f' || ch === '\t') termWs.send(ch);
+    }
+  }
+});
 
 /* ================== SETTINGS ================== */
+async function loadSettings() {
+  try {
+    const [health, upt] = await Promise.all([
+      api('/api/health').then(r => r.json()).catch(() => null),
+      api('/api/system/uptime').then(r => r.json()).catch(() => null)
+    ]);
+    if (health) {
+      $('siHost').innerText = health.node || '—';
+      $('siNode').innerText = health.node || '—';
+      $('siUp').innerText = upt?.uptime_human || (health.uptime + 's');
+      $('siMem').innerText = health.memory || '—';
+      $('siDocker').innerText = health.docker || '—';
+      $('siPihole').innerText = health.apps?.pihole?.status || '—';
+    }
+  } catch (e) { console.warn(e); }
+}
 async function phHealth() {
   try {
     const d = await api('/api/pihole/health').then(r => r.json()).catch(() => ({ ok: false }));
@@ -407,16 +655,6 @@ async function phHealth() {
     b.innerText = d.ok ? ('TERHUBUNG • ' + d.version) : ('BELUM TERHUBUNG' + (d.error ? ' • ' + d.error : ''));
     if (d.url && !$('phUrl').value) $('phUrl').value = d.url;
   } catch (e) { console.warn(e); }
-}
-async function loadHealth() {
-  try {
-    const h = await api('/api/health').then(r => r.json()).catch(() => null);
-    if (h) {
-      const phb = $('phBadge');
-      phb.innerText = 'PI-HOLE: ' + (h.pihole === 'offline' ? 'OFFLINE' : h.pihole);
-      phb.className = 'badge ' + (h.pihole !== 'offline' ? 'on' : 'off');
-    }
-  } catch (e) {}
 }
 async function savePhConfig() {
   const url = $('phUrl').value.trim(), pw = $('phPass').value.trim();
