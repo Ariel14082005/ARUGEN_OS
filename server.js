@@ -824,13 +824,15 @@ app.get('/api/diag', async (req, res) => {
     return `53:${p53 ? 'OPEN' : 'closed'} 8088:${p8088 ? 'OPEN' : 'closed'}`;
   });
   add('dns_resolve', async () => {
-    const r = await run('dig', ['+short', '+time=2', '+tries=1', '@127.0.0.1', 'example.com']);
-    if (!r.ok || !r.stdout.trim()) throw new Error('dig gagal/timeout (pakai DNS sistem?)');
-    return r.stdout.trim().split('\n')[0];
+    const r = await phUtil.dnsQuery('example.com');
+    if (!r.ok) throw new Error('DNS resolve gagal: ' + r.error);
+    if (r.answers === 0) throw new Error('DNS resolve: tidak ada jawaban');
+    return 'OK (' + r.answers + ' jawaban)';
   });
   add('dns_block_test', async () => {
-    const r = await run('dig', ['+short', '+time=2', '+tries=1', '@127.0.0.1', 'doubleclick.net']);
-    return r.ok ? (r.stdout.trim() || '(kosong = terblokir ✓)') : 'dig tidak tersedia';
+    const r = await phUtil.dnsQuery('doubleclick.net');
+    if (!r.ok) throw new Error('DNS block test gagal: ' + r.error);
+    return r.answers > 0 ? 'Terblokir (jawaban: ' + r.answers + ')' : 'Tidak terblokir';
   });
   add('vlan_module_8021q', async () => {
     const m = await run('cat', ['/proc/net/vlan/config']);
