@@ -114,7 +114,7 @@ function go(p) {
   $('pgSub').innerText = META[p][1];
   clearInterval(timers.ph); clearInterval(timers.q);
   if (p === 'dash')   { loadDash();   timers.ph = setInterval(loadDash, 8000); }
-  if (p === 'pihole') { loadPihole(); timers.ph = setInterval(loadPihole, 10000); }
+  if (p === 'pihole') { loadPihole(); loadHealth(); timers.ph = setInterval(loadPihole, 10000); }
   if (p === 'fw')     loadDomains();
   if (p === 'qlog')   { loadQueries(); timers.q = setInterval(() => { if ($('qAuto').checked) loadQueries(); }, 10000); }
   if (p === 'set')    phHealth();
@@ -128,12 +128,18 @@ function startGlobal() {
 /* ================== DASHBOARD ================== */
 async function loadDash() {
   try {
-    const [sys, sum, his] = await Promise.all([
+    const [sys, sum, his, health] = await Promise.all([
       api('/api/system').then(r => r.json()).catch(() => null),
       phJ('stats/summary').catch(() => null),
-      phJ('history?interval=3600').catch(() => null)   // bucket 1 jam → label rapi
+      phJ('history?interval=3600').catch(() => null),
+      api('/api/health').then(r => r.json()).catch(() => null)
     ]);
     if (sys) $('hostBadge').innerText = sys.hostname;
+    if (health) {
+      const hb = $('hostBadge');
+      hb.innerText = 'Uptime: ' + (health.uptime || 0) + 'd';
+      hb.title = 'Node ' + health.node + ' | RAM ' + health.memory;
+    }
     if (sum?.queries) {
       $('stTotal').innerText   = fmt(sum.queries.total);
       $('stBlocked').innerText = fmt(sum.queries.blocked);
@@ -343,11 +349,23 @@ $('qRange').onchange = () => loadQueries();
 
 /* ================== SETTINGS ================== */
 async function phHealth() {
-  const d = await api('/api/pihole/health').then(r => r.json()).catch(() => ({ ok: false }));
-  const b = $('setPhBadge');
-  b.className = 'badge ' + (d.ok ? 'on' : 'off');
-  b.innerText = d.ok ? ('TERHUBUNG • ' + d.version) : ('BELUM TERHUBUNG' + (d.error ? ' • ' + d.error : ''));
-  if (d.url && !$('phUrl').value) $('phUrl').value = d.url;
+  try {
+    const d = await api('/api/pihole/health').then(r => r.json()).catch(() => ({ ok: false }));
+    const b = $('setPhBadge');
+    b.className = 'badge ' + (d.ok ? 'on' : 'off');
+    b.innerText = d.ok ? ('TERHUBUNG • ' + d.version) : ('BELUM TERHUBUNG' + (d.error ? ' • ' + d.error : ''));
+    if (d.url && !$('phUrl').value) $('phUrl').value = d.url;
+  } catch (e) { console.warn(e); }
+}
+async function loadHealth() {
+  try {
+    const h = await api('/api/health').then(r => r.json()).catch(() => null);
+    if (h) {
+      const phb = $('phBadge');
+      phb.innerText = 'PI-HOLE: ' + (h.pihole === 'offline' ? 'OFFLINE' : h.pihole);
+      phb.className = 'badge ' + (h.pihole !== 'offline' ? 'on' : 'off');
+    }
+  } catch (e) {}
 }
 async function savePhConfig() {
   const url = $('phUrl').value.trim(), pw = $('phPass').value.trim();

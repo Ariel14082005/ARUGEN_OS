@@ -11,5 +11,10 @@
     "node-pty": "^1.1.0",
     "systeminformation": "^5.33.10",
     "ws": "^8.21.3"
-  }
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "main": "server.js"
 }
