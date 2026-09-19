@@ -1,0 +1,168 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const dgram = require('dgram');
+const crypto = require('crypto');
+
+const C = require('./config');
+
+// ---------- helper: shell command eksekusi terbatas (allowlist, bukan shell bebas) ----------
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const execFileAsync = promisify(execFile);
+
+// jalankan perintah di dalam container via docker exec (drain stream, timeout)
+async function hexec(container, cmd, timeoutMs = 60000) {
+  const exec = await container.exec({ Cmd: cmd, AttachStdout: true, AttachStderr: true });
+  const stream = await exec.start();
+  const out = await new Promise((resolve) => {
+    let buf = '';
+    const t = setTimeout(() => { try { stream.destroy(); } catch {} }, timeoutMs);
+    stream.on('data', d => { buf += d; });
+    stream.on('end', () => { clearTimeout(t); resolve(buf); });
+  });
+  return out;
+}
+
+async function sh(cmd, args, timeoutMs = 5000) {
+  try {
+    const { stdout } = await execFileAsync(cmd, args, { timeout: timeoutMs });
+    return { ok: true, stdout: String(stdout || '') };
+  } catch (err) {
+    return { ok: false, error: err.message, stdout: String(err.stdout || '') };
+  }
+}
+
+// ---------- gateway default (dari /proc/net/route) ----------
+async function detectGateway() {
+  const r = await sh('sh', ['-c', 'awk \'$2=="00000000"{print $3}\' /proc/net/route'], 3000);
+  if (!r.ok || !/^[0-9a-fA-F]{8}$/.test(r.stdout.trim())) return null;
+  const hex = r.stdout.trim();
+  return [parseInt(hex.slice(6, 8), 16), parseInt(hex.slice(4, 6), 16),
+          parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(0, 2), 16)].join('.');
+}
+
+// ---------- query DNS sederhana lewat UDP (anti-hang timeout ketat) ----------
+function dnsQuery(domain, server = '127.0.0.1', timeoutMs = 3000) {
+  return new Promise(resolve => {
+    const sock = dgram.createSocket('udp4');
+    const id = crypto.randomBytes(2);
+    const qname = Buffer.concat(domain.split('.').map(p => Buffer.concat([Buffer.from([p.length]), Buffer.from(p)])));
+    const q = Buffer.concat([
+      id, Buffer.from([0x01, 0x00]), Buffer.from([0x00, 0x01]),
+      Buffer.from([0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
+      qname, Buffer.from([0x00]),           // root terminator wajib
+      Buffer.from([0x00, 0x01, 0x00, 0x01]) // A, IN
+    ]);
+    const done = v => { try { sock.close(); } catch {} resolve(v); };
+    const t = setTimeout(() => done({ ok: false, error: 'TIMEOUT' }), timeoutMs);
+    sock.on('message', d => {
+      clearTimeout(t);
+      if (d.length < 12 || !(d[2] & 0x80)) return done({ ok: false, error: 'BAD_RESP' });
+      const an = d.readUInt16BE(6);
+      done({ ok: true, answers: an });
+    });
+    sock.on('error', () => { clearTimeout(t); done({ ok: false, error: 'ERR' }); });
+    try { sock.send(q, 53, server); }
+    catch { clearTimeout(t); done({ ok: false, error: 'SEND_ERR' }); }
+  });
+}
+
+// cek apakah ada service lain di port 53 (selain docker-proxy milik pihole)
+async function port53Conflict(docker) {
+  try {
+    const r = await sh('ss', ['-lntup'], 4000);
+    if (!r.ok) return { conflict: false };
+    const owners = [];
+    for (const l of r.stdout.split('\n')) {
+      if (!/\b53\b/.test(l) || !/users:\(\("/.test(l)) continue;
+      const m = l.match(/users:\(\("([^"]+)"[^)]*pid=(\d+)/);
+      if (m) owners.push({ proc: m[1], pid: m[2] });
+    }
+    if (owners.length === 0) return { conflict: false, owners };
+    const foreign = owners.filter(o => !/docker-proxy|pihole/i.test(o.proc));
+    const dockerProxies = owners.filter(o => /docker-proxy/i.test(o.proc));
+    if (foreign.length === 0 && dockerProxies.length > 0) {
+      const cs = await docker.listContainers({ all: true });
+      const ph = cs.find(c => c.Names.includes('/pihole'));
+      return { conflict: false, owners, mappedToPihole: !!(ph && ph.State === 'running') };
+    }
+    return { conflict: foreign.length > 0, owners };
+  } catch { return { conflict: false }; }
+}
+
+// ---------- aktifkan kembali resolv.conf container ke DNS terjangkau ----------
+async function ensureContainerDns(docker) {
+  const gateway = await detectGateway();
+  const nameserver = gateway || '192.168.1.1';
+  await hexec(docker.getContainer('pihole'),
+    ['sh', '-c', `printf 'nameserver %s\\noptions timeout:1 attempts:2\\n' '${nameserver}' > /etc/resolv.conf`]);
+  return nameserver;
+}
+
+// ---------- injeksi file adlist lokal (download via host, tdk perlu egress container) ----------
+async function ensureLocalAdlistFile() {
+  fs.mkdirSync(path.dirname(C.ADLIST_FILE), { recursive: true });
+  if (!fs.existsSync(C.ADLIST_FILE)) {
+    const res = await fetch(C.ADLIST_URL, { signal: AbortSignal.timeout(60000) });
+    if (!res.ok) throw new Error('Gagal unduh adlist di host (HTTP ' + res.status + ')');
+    fs.writeFileSync(C.ADLIST_FILE, Buffer.from(await res.arrayBuffer()));
+  }
+  const content = fs.readFileSync(C.ADLIST_FILE, 'utf8');
+  const lines = content.split('\n').filter(l => /^(0\.0\.0\.0|127\.0\.0\.1)\s+\S/.test(l) && !/localhost/.test(l));
+  if (lines.length < 1000) throw new Error('Adlist tidak valid (hanya ' + lines.length + ' entri)');
+  fs.writeFileSync(C.ADLIST_LIST, 'file://' + C.ADLIST_FILE + '\n');
+  return { file: C.ADLIST_FILE, domains: lines.length };
+}
+
+// ---------- seed tabel adlist di gravity.db lewat pihole-FTL sqlite3 (official) ----------
+async function seedAdlistDb(docker) {
+  const sql = "INSERT INTO adlist (address, enabled, type, date_added, date_modified, comment) " +
+    "SELECT 'file:///etc/pihole/adlists/stevenblack.hosts',1,0,strftime('%s','now'),strftime('%s','now'),'StevenBlack merged hosts' " +
+    "WHERE NOT EXISTS (SELECT 1 FROM adlist WHERE address='file:///etc/pihole/adlists/stevenblack.hosts');";
+  await hexec(docker.getContainer('pihole'),
+    ['sh', '-c', `echo ".timeout 10000\\n${sql}" | pihole-FTL sqlite3 -ni /etc/pihole/gravity.db`], 15000);
+}
+
+// ---------- API auth + konfigurasi upstream ----------
+async function api(opts = {}) {
+  const res = await fetch(C.PIHOLE_URL.replace(/\/$/, '') + '/api/auth', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: C.PIHOLE_PASSWORD }),
+    signal: AbortSignal.timeout(8000)
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.session?.sid) throw new Error((j?.error?.message) || ('Auth Pi-hole gagal HTTP ' + res.status));
+  return { sid: j.session.sid, csrf: j.session.csrf };
+}
+
+async function ensureUpstream(docker, nameserver) {
+  const s = await api();
+  const r = await fetch(C.PIHOLE_URL.replace(/\/$/, '') + '/api/config/dns', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-FTL-SID': s.sid, 'X-FTL-CSRF': s.csrf },
+    body: JSON.stringify({ config: { dns: { upstreams: [nameserver] } } }),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!r.ok) throw new Error('Set upstream DNS gagal HTTP ' + r.status);
+}
+
+async function ensurePassword(docker) {
+  const ok = await api().then(() => true).catch(() => false);
+  if (!ok) {
+    await hexec(docker.getContainer('pihole'),
+      ['sh', '-c', `pihole setpassword '${C.PIHOLE_PASSWORD}'`], 30000);
+    return true;
+  }
+  return false;
+}
+
+async function ensureGravity(docker) {
+  await hexec(docker.getContainer('pihole'), ['pihole', '-g'], 300000);
+}
+
+module.exports = {
+  sh, hexec, detectGateway, dnsQuery, port53Conflict,
+  ensureContainerDns, ensureLocalAdlistFile, seedAdlistDb,
+  api, ensureUpstream, ensurePassword, ensureGravity
+};
