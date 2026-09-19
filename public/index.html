@@ -2,16 +2,22 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-width=1.0">
 <title>ARUGEN OS — Network Command Center</title>
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#00E5FF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ARUGEN OS">
+<link rel="apple-touch-icon" href="icons/dashboard.svg">
 </head>
 <body>
 
 <!-- LOGIN -->
 <div id="loginOverlay">
   <form class="login-box" id="loginForm">
-    <div class="logo">⚡ ARUGEN OS</div>
+    <div class="logo"><img src="icons/dashboard.svg" alt="" class="logo-icon"> ARUGEN OS</div>
     <p class="muted" style="text-align:center">Network Command Center</p>
     <input class="input" id="loginUser" value="admin" autocomplete="username">
     <input class="input" id="loginPass" type="password" placeholder="Password" autocomplete="current-password">
@@ -22,63 +28,65 @@
 
 <div class="shell hidden" id="shell">
   <aside class="side">
-    <div class="logo">⚡ ARUGEN OS</div>
+    <div class="logo"><img src="icons/dashboard.svg" alt="" class="logo-icon"> ARUGEN OS</div>
     
     <div class="nav-section"><span class="section-title">MONITOR</span></div>
-    <div class="nav active" data-p="dashboard">📊 Dashboard</div>
+    <div class="nav active" data-p="dashboard" aria-label="Dashboard"><img src="icons/dashboard.svg" alt="" class="nav-icon"> Dashboard</div>
     
     <div class="nav-section"><span class="section-title">MANAGEMENT</span></div>
-    <div class="nav" data-p="files">📁 File Manager</div>
-    <div class="nav" data-p="docker">🐳 Docker & Apps</div>
-    <div class="nav" data-p="network">🌐 Network & VLAN</div>
+    <div class="nav" data-p="files" aria-label="File Manager"><img src="icons/files.svg" alt="" class="nav-icon"> File Manager</div>
+    <div class="nav" data-p="docker" aria-label="Docker & Apps"><img src="icons/docker.svg" alt="" class="nav-icon"> Docker & Apps</div>
+    <div class="nav" data-p="network" aria-label="Network & VLAN"><img src="icons/network.svg" alt="" class="nav-icon"> Network & VLAN</div>
     
     <div class="nav-section"><span class="section-title">SERVICES</span></div>
-    <div class="nav" data-p="pihole">🛡️ Pi-hole</div>
+    <div class="nav" data-p="pihole" aria-label="Pi-hole"><img src="icons/pihole.svg" alt="" class="nav-icon"> Pi-hole</div>
     
     <div class="nav-section"><span class="section-title">TOOLS</span></div>
-    <div class="nav" data-p="fw">🧱 Firewall & Domains</div>
-    <div class="nav" data-p="qlog">📜 Query Log</div>
-    <div class="nav" data-p="diag">🧪 Uji Coba</div>
-    <div class="nav" data-p="terminal">💻 Terminal</div>
+    <div class="nav" data-p="fw" aria-label="Firewall & Domains"><img src="icons/firewall.svg" alt="" class="nav-icon"> Firewall & Domains</div>
+    <div class="nav" data-p="qlog" aria-label="Query Log"><img src="icons/querylog.svg" alt="" class="nav-icon"> Query Log</div>
+    <div class="nav" data-p="diag" aria-label="Diagnostik"><img src="icons/diagnostic.svg" alt="" class="nav-icon"> Uji Coba</div>
+    <div class="nav" data-p="terminal" aria-label="Terminal"><img src="icons/terminal.svg" alt="" class="nav-icon"> Terminal</div>
     
     <div class="nav-section"><span class="section-title">SYSTEM</span></div>
-    <div class="nav" data-p="settings">⚙️ Pengaturan</div>
+    <div class="nav" data-p="settings" aria-label="Pengaturan"><img src="icons/settings.svg" alt="" class="nav-icon"> Pengaturan</div>
     
     <div style="flex:1"></div>
-    <button class="btn btn-ghost" id="btnLogout" style="width:100%">🚪 Logout</button>
+    <button class="btn btn-ghost" id="btnLogout" style="width:100%" aria-label="Logout"><img src="icons/logout.svg" alt="" class="btn-icon"> Logout</button>
   </aside>
 
-  <div class="main">
+  <div class="main" id="main-content">
     <div class="top">
       <div><h2 id="pgTitle">DASHBOARD</h2><span class="muted" id="pgSub">Ringkasan sistem</span></div>
       <div class="top-r">
         <span class="badge" id="phBadge">PI-HOLE: —</span>
         <span class="badge" id="hostBadge">—</span>
         <span class="badge" id="clock">--:--:--</span>
+        <button class="btn btn-ghost" id="themeToggle" aria-label="Toggle theme" title="Toggle dark/light mode"><img src="icons/moon.svg" alt="" class="btn-icon" id="themeIcon"></button>
       </div>
     </div>
+    <div id="offlineIndicator" aria-hidden="true"></div>
     <div class="content">
 
       <!-- ============ DASHBOARD ============ -->
       <div class="page" id="page-dashboard">
         <div class="grid">
-          <div class="card c4"><h3>⚡ CPU</h3><div class="stat" id="stCpu">—</div><span class="muted">persentase penggunaan</span></div>
-          <div class="card c4"><h3>🧠 RAM</h3><div class="stat" id="stRam">—</div><span class="muted">persentase digunakan</span></div>
-          <div class="card c4"><h3>💾 STORAGE</h3><div class="stat" id="stStorage">—</div><span class="muted">persentase terpakai</span></div>
-          <div class="card c4"><h3>🌐 NETWORK</h3><div class="stat" id="stNet">—</div><span class="muted">total tx/rx</span></div>
-          <div class="card c4"><h3>🖥️ HOSTNAME</h3><div class="stat" id="stHost">—</div><span class="muted">nama host</span></div>
-          <div class="card c4"><h3>⏱️ UPTIME</h3><div class="stat" id="stUptime">—</div><span class="muted">waktu berjalan</span></div>
-          <div class="card c8"><h3>📈 System Load — 24 Jam Terakhir</h3><div style="height:260px"><canvas id="sysChart"></canvas></div></div>
-          <div class="card c4"><h3>🛡️ Pi-hole <span class="badge" id="appPhState">—</span></h3>
+          <div class="card c4"><h3><img src="icons/cpu.svg" alt="" class="h3-icon"> CPU</h3><div class="stat" id="stCpu">—</div><span class="muted">persentase penggunaan</span></div>
+          <div class="card c4"><h3><img src="icons/ram.svg" alt="" class="h3-icon"> RAM</h3><div class="stat" id="stRam">—</div><span class="muted">persentase digunakan</span></div>
+          <div class="card c4"><h3><img src="icons/storage.svg" alt="" class="h3-icon"> STORAGE</h3><div class="stat" id="stStorage">—</div><span class="muted">persentase terpakai</span></div>
+          <div class="card c4"><h3><img src="icons/network.svg" alt="" class="h3-icon"> NETWORK</h3><div class="stat" id="stNet">—</div><span class="muted">total tx/rx</span></div>
+          <div class="card c4"><h3><img src="icons/hostname.svg" alt="" class="h3-icon"> HOSTNAME</h3><div class="stat" id="stHost">—</div><span class="muted">nama host</span></div>
+          <div class="card c4"><h3><img src="icons/uptime.svg" alt="" class="h3-icon"> UPTIME</h3><div class="stat" id="stUptime">—</div><span class="muted">waktu berjalan</span></div>
+          <div class="card c8"><h3><img src="icons/network.svg" alt="" class="h3-icon"> System Load — 24 Jam Terakhir</h3><div style="height:260px"><canvas id="sysChart"></canvas></div></div>
+          <div class="card c4"><h3><img src="icons/pihole.svg" alt="" class="h3-icon"> Pi-hole <span class="badge" id="appPhState">—</span></h3>
             <div style="display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin-top:8px">
               <span id="appPhDetail" class="muted">memuat…</span>
               <span id="appPhQ" class="muted"></span>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
-              <button class="btn btn-cyan" onclick="phAppAction('install')" id="btnPhInstall">⚙️ Instal/Perbaiki</button>
-              <button class="btn btn-ghost" onclick="phAppAction('restart')">♻️ Restart</button>
-              <button class="btn btn-ghost" onclick="phAppAction('start')">▶️ Start</button>
-              <button class="btn btn-ghost" onclick="phAppAction('stop')">⏹ Stop</button>
+              <button class="btn btn-cyan" onclick="phAppAction('install')" id="btnPhInstall"><img src="icons/settings.svg" alt="" class="btn-icon"> Instal/Perbaiki</button>
+              <button class="btn btn-ghost" onclick="phAppAction('restart')"><img src="icons/restart.svg" alt="" class="btn-icon"> Restart</button>
+              <button class="btn btn-ghost" onclick="phAppAction('start')"><img src="icons/play.svg" alt="" class="btn-icon"> Start</button>
+              <button class="btn btn-ghost" onclick="phAppAction('stop')"><img src="icons/stop.svg" alt="" class="btn-icon"> Stop</button>
             </div>
           </div>
         </div>
@@ -88,12 +96,12 @@
       <div class="page hidden" id="page-files">
         <div class="grid">
           <div class="card c12">
-            <h3>📁 File Manager</h3>
+            <h3><img src="icons/files.svg" alt="" class="h3-icon"> File Manager</h3>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
               <span id="fmPath" class="muted" style="flex:1;min-width:200px">/mnt/harddisk</span>
-              <button class="btn btn-cyan" onclick="fmUpload()">⬆️ Upload</button>
-              <button class="btn btn-cyan" onclick="fmNewFolder()">📁 Folder Baru</button>
-              <button class="btn btn-ghost" onclick="fmRefresh()">🔄 Refresh</button>
+              <button class="btn btn-cyan" onclick="fmUpload()"><img src="icons/upload.svg" alt="" class="btn-icon"> Upload</button>
+              <button class="btn btn-cyan" onclick="fmNewFolder()"><img src="icons/folder.svg" alt="" class="btn-icon"> Folder Baru</button>
+              <button class="btn btn-ghost" onclick="fmRefresh()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
             </div>
           </div>
           <div class="card c12">
@@ -109,20 +117,20 @@
       <div class="page hidden" id="page-docker">
         <div class="grid">
           <div class="card c12">
-            <h3>🐳 Container</h3>
+            <h3><img src="icons/docker.svg" alt="" class="h3-icon"> Container</h3>
             <div style="max-height:400px;overflow:auto">
               <table><thead><tr><th>Nama</th><th>Image</th><th>Status</th><th>Aksi</th></tr></thead>
               <tbody id="dkBody"></tbody></table>
             </div>
           </div>
           <div class="card c12">
-            <h3>➕ Install Aplikasi</h3>
+            <h3><img src="icons/plus.svg" alt="" class="h3-icon"> Install Aplikasi</h3>
             <div class="frm" style="grid-template-columns:2fr 1fr 1fr 1fr auto">
               <input class="input" id="dkImage" placeholder="Image (cth: nginx:alpine)">
               <input class="input" id="dkName" placeholder="Nama container">
               <input class="input" id="dkPort" placeholder="Host Port (opsional)" type="number" min="1" max="65535">
               <input class="input" id="dkVol" placeholder="Volume Path (opsional, cth: /app/data)">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="dkInstall()">＋ Install</button>
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="dkInstall()"><img src="icons/plus.svg" alt="" class="btn-icon"> Install</button>
             </div>
             <span class="muted">Volume akan dibuat di /mnt/harddisk/app_data/<nama></span>
           </div>
@@ -133,18 +141,18 @@
       <div class="page hidden" id="page-network">
         <div class="grid">
           <div class="card c6">
-            <h3>🌐 Network Interfaces</h3>
+            <h3><img src="icons/network.svg" alt="" class="h3-icon"> Network Interfaces</h3>
             <div style="max-height:300px;overflow:auto">
               <table><thead><tr><th>Interface</th><th>IP Address</th><th>Netmask</th><th>MAC</th></tr></thead>
               <tbody id="niBody"></tbody></table>
             </div>
           </div>
           <div class="card c6">
-            <h3>🏷️ VLAN</h3>
+            <h3><img src="icons/network.svg" alt="" class="h3-icon"> VLAN</h3>
             <div class="frm" style="grid-template-columns:1fr 1fr auto;margin-bottom:12px">
               <select class="input" id="vlParent"></select>
               <input class="input" id="vlId" placeholder="VLAN ID (1-4094)" type="number" min="1" max="4094">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="vlCreate()">＋ Buat VLAN</button>
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="vlCreate()"><img src="icons/plus.svg" alt="" class="btn-icon"> Buat VLAN</button>
             </div>
             <div style="max-height:300px;overflow:auto">
               <table><thead><tr><th>Nama</th><th>ID</th><th>Parent</th><th>Aksi</th></tr></thead>
@@ -158,7 +166,7 @@
       <div class="page hidden" id="page-pihole">
         <div class="grid">
           <div class="card c12">
-            <h3>⚡ Kontrol Blocking
+            <h3><img src="icons/shield.svg" alt="" class="h3-icon"> Kontrol Blocking
               <span class="badge" id="phState">—</span>
               <span class="muted" id="phVer"></span>
             </h3>
@@ -174,25 +182,25 @@
                   <option value="60">1 menit</option><option value="300">5 menit</option>
                   <option value="3600">1 jam</option>
                 </select>
-                <button class="btn btn-ghost" onclick="phApplyTimer()">⏱ Terapkan</button>
+                <button class="btn btn-ghost" onclick="phApplyTimer()"><img src="icons/timer.svg" alt="" class="btn-icon"> Terapkan</button>
               </div>
             </div>
           </div>
 
           <div class="card c6">
-            <h3>🧬 Gravity <button class="btn btn-cyan" onclick="gravityUpdate()" id="gvBtn">🔄 Update Gravity</button></h3>
+            <h3><img src="icons/gravity.svg" alt="" class="h3-icon"> Gravity <button class="btn btn-cyan" onclick="gravityUpdate()" id="gvBtn"><img src="icons/refresh.svg" alt="" class="btn-icon"> Update Gravity</button></h3>
             <div class="stat green" id="gvCount">—</div>
             <span class="muted">domain terblokir aktif • update setelah menambah list/domain</span>
           </div>
           <div class="card c6">
-            <h3>🔀 Upstream DNS <button class="btn btn-cyan" onclick="saveUpstreams()">💾 Simpan</button></h3>
+            <h3><img src="icons/dns.svg" alt="" class="h3-icon"> Upstream DNS <button class="btn btn-cyan" onclick="saveUpstreams()"><img src="icons/save.svg" alt="" class="btn-icon"> Simpan</button></h3>
             <input class="input" id="upInput" placeholder="8.8.8.8, 1.1.1.1 (pisahkan koma)">
             <span class="muted">Menulis ke konfigurasi FTL (PUT /config/dns/upstreams)</span>
           </div>
 
-          <div class="card c4"><h3>🚫 Top Diblokir</h3><ul class="lst" id="topBlocked"></ul></div>
-          <div class="card c4"><h3>🔍 Top Domain Diizinkan</h3><ul class="lst" id="topPermitted"></ul></div>
-          <div class="card c4"><h3>💻 Top Klien</h3><ul class="lst" id="topClients"></ul></div>
+          <div class="card c4"><h3><img src="icons/blocked.svg" alt="" class="h3-icon"> Top Diblokir</h3><ul class="lst" id="topBlocked"></ul></div>
+          <div class="card c4"><h3><img src="icons/allowed.svg" alt="" class="h3-icon"> Top Domain Diizinkan</h3><ul class="lst" id="topPermitted"></ul></div>
+          <div class="card c4"><h3><img src="icons/clients.svg" alt="" class="h3-icon"> Top Klien</h3><ul class="lst" id="topClients"></ul></div>
         </div>
       </div>
 
@@ -200,29 +208,29 @@
       <div class="page hidden" id="page-fw">
         <div class="grid">
           <div class="card c12">
-            <h3>➕ Terapkan Aturan Domain</h3>
+            <h3><img src="icons/plus.svg" alt="" class="h3-icon"> Terapkan Aturan Domain</h3>
             <div class="frm" style="grid-template-columns:2fr 1fr 2fr auto">
               <input class="input" id="fwDomain" placeholder="domain (cth: iklan.example.com)">
               <select class="input" id="fwType"><option value="block">BLOCK (blacklist)</option><option value="allow">ALLOW (whitelist)</option></select>
               <input class="input" id="fwNote" placeholder="catatan (opsional)">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="addDomainRule()">＋ Terapkan</button>
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="addDomainRule()"><img src="icons/plus.svg" alt="" class="btn-icon"> Terapkan</button>
             </div>
             <span class="muted">Aturan dikirim ke FTL (/api/domains) lalu gravity di-reload otomatis agar langsung aktif.</span>
           </div>
-          <div class="card c6"><h3>⛔ Blacklist Custom</h3><ul class="lst" id="listBlock"></ul></div>
-          <div class="card c6"><h3>✅ Whitelist Custom</h3><ul class="lst" id="listAllow"></ul></div>
+          <div class="card c6"><h3><img src="icons/blocked.svg" alt="" class="h3-icon"> Blacklist Custom</h3><ul class="lst" id="listBlock"></ul></div>
+          <div class="card c6"><h3><img src="icons/allowed.svg" alt="" class="h3-icon"> Whitelist Custom</h3><ul class="lst" id="listAllow"></ul></div>
         </div>
       </div>
 
       <!-- ============ QUERY LOG ============ -->
       <div class="page hidden" id="page-qlog">
         <div class="card c12">
-          <h3>📜 Query Log
+          <h3><img src="icons/querylog.svg" alt="" class="h3-icon"> Query Log
             <select class="input" id="qRange" style="width:130px">
               <option value="3600">1 jam</option><option value="21600">6 jam</option><option value="86400">24 jam</option>
             </select>
             <input class="input" id="qFilter" placeholder="filter domain…" style="width:200px">
-            <button class="btn btn-ghost" onclick="loadQueries()">🔄 Refresh</button>
+            <button class="btn btn-ghost" onclick="loadQueries()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
             <label style="display:flex;gap:8px;align-items:center;font-size:12px" class="muted">
               Auto <label class="switch" style="width:38px;height:20px"><input type="checkbox" id="qAuto" checked><span class="slider"></span></label>
             </label>
@@ -238,7 +246,7 @@
       <div class="page hidden" id="page-diag">
         <div class="grid">
           <div class="card c12">
-            <h3>🧪 Uji Coba Sistem <button class="btn btn-cyan" onclick="runDiag()" id="diagBtn">▶️ Jalankan Diagnostik</button></h3>
+            <h3><img src="icons/diagnostic.svg" alt="" class="h3-icon"> Uji Coba Sistem <button class="btn btn-cyan" onclick="runDiag()" id="diagBtn"><img src="icons/play.svg" alt="" class="btn-icon"> Jalankan Diagnostik</button></h3>
             <div style="max-height:500px;overflow:auto">
               <table><thead><tr><th>Tes</th><th>Status</th><th>Waktu</th><th>Detail</th></tr></thead>
               <tbody id="dgBody"></tbody></table>
@@ -251,10 +259,10 @@
       <div class="page hidden" id="page-terminal">
         <div class="grid">
           <div class="card c12">
-            <h3>💻 Terminal
+            <h3><img src="icons/terminal.svg" alt="" class="h3-icon"> Terminal
               <span class="badge" id="termState">TERPUTUS</span>
-              <button class="btn btn-cyan" onclick="termConnect()" id="termConnBtn">🔌 Sambungkan</button>
-              <button class="btn btn-ghost" onclick="termDisconnect()" id="termDiscBtn" disabled>🔌 Putuskan</button>
+              <button class="btn btn-cyan" onclick="termConnect()" id="termConnBtn"><img src="icons/connect.svg" alt="" class="btn-icon"> Sambungkan</button>
+              <button class="btn btn-ghost" onclick="termDisconnect()" id="termDiscBtn" disabled><img src="icons/disconnect.svg" alt="" class="btn-icon"> Putuskan</button>
             </h3>
             <div id="termArea" style="height:400px;background:#02050a;border:1px solid var(--line);border-radius:12px;padding:12px;overflow:auto;font-family:'JetBrains Mono',Consolas,monospace;font-size:12px;line-height:1.5;color:#dbe7f3"></div>
           </div>
@@ -265,16 +273,16 @@
       <div class="page hidden" id="page-settings">
         <div class="grid">
           <div class="card c12">
-            <h3>🔑 Ganti Password Dashboard</h3>
+            <h3><img src="icons/lock.svg" alt="" class="h3-icon"> Ganti Password Dashboard</h3>
             <form class="frm" id="pwForm">
               <input class="input" name="oldPassword" type="password" placeholder="Password lama" required>
               <input class="input" name="newPassword" type="password" placeholder="Baru (min 10 karakter)" minlength="10" required>
-              <button class="btn btn-cyan" type="submit">💾 Simpan</button>
+              <button class="btn btn-cyan" type="submit"><img src="icons/save.svg" alt="" class="btn-icon"> Simpan</button>
             </form>
             <div class="muted" id="pwMsg" style="margin-top:8px"></div>
           </div>
           <div class="card c6">
-            <h3>ℹ️ Info Sistem</h3>
+            <h3><img src="icons/info.svg" alt="" class="h3-icon"> Info Sistem</h3>
             <div class="grid" id="sysInfo">
               <div class="card"><h4>Hostname</h4><span id="siHost" class="muted">—</span></div>
               <div class="card"><h4>Node.js</h4><span id="siNode" class="muted">—</span></div>
@@ -285,17 +293,17 @@
             </div>
           </div>
           <div class="card c6">
-            <h3>🔌 Koneksi Pi-hole (FTL API v6) <span class="badge" id="setPhBadge">—</span></h3>
+            <h3><img src="icons/connect.svg" alt="" class="h3-icon"> Koneksi Pi-hole (FTL API v6) <span class="badge" id="setPhBadge">—</span></h3>
             <div class="frm" style="grid-template-columns:2fr 1fr auto">
               <input class="input" id="phUrl" placeholder="Base URL (cth: http://127.0.0.1:8088)">
               <input class="input" id="phPass" type="password" placeholder="App Password (apppw_…)">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="savePhConfig()">🔗 Tes & Simpan</button>
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="savePhConfig()"><img src="icons/connect.svg" alt="" class="btn-icon"> Tes & Simpan</button>
             </div>
             <span class="muted">App Password: Pi-hole Web UI → Settings → API / Web Interface → <i>Generate new app password</i>. Disimpan di .env server, sesi FTL dikelola otomatis oleh proxy.</span>
           </div>
           <div class="card c6">
-            <h3>🧯 Zona Berbahaya</h3>
-            <button class="btn btn-red" onclick="rebootServer()">♻️ Reboot Server</button>
+            <h3><img src="icons/warning.svg" alt="" class="h3-icon"> Zona Berbahaya</h3>
+            <button class="btn btn-red" onclick="rebootServer()"><img src="icons/reboot.svg" alt="" class="btn-icon"> Reboot Server</button>
           </div>
         </div>
       </div>
@@ -305,10 +313,20 @@
 </div>
 <div id="toast" class="hidden"></div>
 
+<!-- Skip link for accessibility -->
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
 <!-- File upload hidden input -->
 <input type="file" id="fmFileInput" style="display:none" onchange="fmDoUpload()">
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="script.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+</script>
 </body>
 </html>
