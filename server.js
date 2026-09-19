@@ -244,6 +244,18 @@ app.post('/api/system/reboot', (req, res) => {
 const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;
 const VLAN_NAME_RE = /^[a-zA-Z0-9._-]{1,28}\.[0-9]{1,4}$/;
 
+
+app.get('/api/system/uptime', async (req, res) => {
+  try {
+    const uptimeSec = Math.round(process.uptime());
+    res.json({
+      uptime_seconds: uptimeSec,
+      uptime_human: Math.floor(uptimeSec / 3600) + ' jam ' + Math.floor((uptimeSec % 3600) / 60) + ' menit'
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+
 app.get('/api/network/vlans', async (req, res) => {
   let vlans = [];
   const r = await run('ip', ['-d', '-o', 'link', 'show', 'type', 'vlan']);
@@ -788,6 +800,29 @@ app.get('/api/logs/security', (req, res) => {
   res.json({ lines: fs.readFileSync(file, 'utf8').trim().split('\n').slice(-n).reverse() });
 });
 
+
+// ==========================================
+// 7. HEALTH CHECK
+// ==========================================
+app.get('/api/health', async (req, res) => {
+  try {
+    const dockerOk = await docker.ping().catch(() => false);
+    const phHealth = await api('/api/pihole/health').then(r => r.json()).catch(() => ({ ok: false }));
+    res.json({
+      status: 'ok',
+      uptime: Math.round(process.uptime()),
+      memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
+      node: process.version,
+      docker: dockerOk ? 'connected' : 'disconnected',
+      pihole: phHealth.ok ? phHealth.version : 'offline'
+    });
+  } catch (err) {
+    res.status(503).json({ status: 'error', error: err.message });
+  }
+});
+
+// ==========================================
+
 // ==========================================
 // ERROR HANDLER GLOBAL
 // ==========================================
@@ -834,6 +869,24 @@ server.on('upgrade', (request, socket, head) => {
     } else socket.destroy();
   } catch { socket.destroy(); }
 });
+
+
+// ==========================================
+// VALIDASI STARTUP
+// ==========================================
+const requiredEnv = ['PORT'];
+const missingEnv = requiredEnv.filter(k => !process.env[k]);
+if (missingEnv.length > 0) {
+  console.error('[STARTUP] Missing env:', missingEnv.join(', '));
+  process.exit(1);
+}
+
+// Validate ADMIN_HASH format
+if (!ADMIN_HASH || !ADMIN_HASH.startsWith('$2')) {
+  console.warn('[STARTUP] ADMIN_HASH tidak valid, gunakan .env');
+}
+
+// ==========================================
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('=================================');
