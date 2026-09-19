@@ -229,6 +229,11 @@ app.get('/api/system', async (req, res) => {
         used_percent: d.use, type: 'STORAGE', interface: 'Internal', vendor: '', model: ''
       }));
     }
+    const nets = await si.networkStats();
+    let totalRx = 0, totalTx = 0;
+    for (const n of nets) { if (n.iface !== 'lo') { totalRx += n.rx_bytes || 0; totalTx += n.tx_bytes || 0; } }
+    const fmt = b => { const u = ['B','KB','MB','GB','TB']; let i = 0; while (b >= 1024 && i < u.length-1) { b /= 1024; i++; } return b.toFixed(1) + ' ' + u[i]; };
+
     res.json({
       hostname: os.hostname() || 'Arugen OS Device',
       cpu_load: Math.round(cpu.currentLoad),
@@ -236,6 +241,11 @@ app.get('/api/system', async (req, res) => {
         used: (mem.active / 1073741824).toFixed(2),
         total: (mem.total / 1073741824).toFixed(2),
         percentage: Math.round((mem.active / mem.total) * 100)
+      },
+      network: {
+        total_rx_tx: fmt(totalRx) + ' / ' + fmt(totalTx),
+        total_rx_bytes: totalRx,
+        total_tx_bytes: totalTx
       },
       disks
     });
@@ -262,6 +272,44 @@ app.get('/api/system/uptime', async (req, res) => {
       uptime_seconds: uptimeSec,
       uptime_human: Math.floor(uptimeSec / 3600) + ' jam ' + Math.floor((uptimeSec % 3600) / 60) + ' menit'
     });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.get('/api/system/network', async (req, res) => {
+  try {
+    const nets = await si.networkStats();
+    const ifaces = await si.networkInterfaces();
+    const result = {
+      total_rx_bytes: 0,
+      total_tx_bytes: 0,
+      total_rx_tx: '0 B / 0 B',
+      interfaces: []
+    };
+    for (const net of nets) {
+      if (net.iface === 'lo') continue;
+      result.total_rx_bytes += net.rx_bytes || 0;
+      result.total_tx_bytes += net.tx_bytes || 0;
+    }
+    for (const iface of ifaces) {
+      if (iface.iface === 'lo') continue;
+      const stat = nets.find(n => n.iface === iface.iface);
+      result.interfaces.push({
+        iface: iface.iface,
+        ip: iface.ip4 || iface.ip6 || '—',
+        rx_bytes: stat?.rx_bytes || 0,
+        tx_bytes: stat?.tx_bytes || 0,
+        rx_sec: stat?.rx_sec || 0,
+        tx_sec: stat?.tx_sec || 0
+      });
+    }
+    const fmt = b => {
+      const u = ['B','KB','MB','GB','TB'];
+      let i = 0;
+      while (b >= 1024 && i < u.length-1) { b /= 1024; i++; }
+      return b.toFixed(1) + ' ' + u[i];
+    };
+    result.total_rx_tx = fmt(result.total_rx_bytes) + ' / ' + fmt(result.total_tx_bytes);
+    res.json({ success: true, ...result });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ARUGEN OS — Network Command Center</title>
-<link rel="stylesheet" href="theme-palette.css">
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#00E5FF">
@@ -37,6 +36,7 @@
     <div class="nav-section"><span class="section-title">MANAGEMENT</span></div>
     <div class="nav" data-p="files" aria-label="File Manager"><img src="icons/files.svg" alt="" class="nav-icon"> File Manager</div>
     <div class="nav" data-p="docker" aria-label="Docker & Apps"><img src="icons/docker.svg" alt="" class="nav-icon"> Docker & Apps</div>
+    <div class="nav" data-p="app-store" aria-label="App Store"><img src="icons/store.svg" alt="" class="nav-icon"> App Store</div>
     <div class="nav" data-p="network" aria-label="Network & VLAN"><img src="icons/network.svg" alt="" class="nav-icon"> Network & VLAN</div>
     
     <div class="nav-section"><span class="section-title">SERVICES</span></div>
@@ -66,6 +66,10 @@
       <div class="top-r">
         <span class="badge" id="phBadge">PI-HOLE: —</span>
         <span class="badge" id="hostBadge">—</span>
+        <button class="btn btn-ghost" id="themeToggle" aria-label="Toggle theme" title="Ganti tema">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon" id="themeIconSun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon hidden" id="themeIconMoon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        </button>
         <span class="badge" id="clock">--:--:--</span>
       </div>
     </header>
@@ -76,13 +80,12 @@
       <!-- ============ DASHBOARD ============ -->
       <div class="page" id="page-dashboard">
         <div class="grid">
-          <div class="card c4"><h3><img src="icons/cpu.svg" alt="" class="h3-icon"> CPU</h3><div class="stat" id="stCpu">—</div><span class="muted">persentase penggunaan</span></div>
-          <div class="card c4"><h3><img src="icons/ram.svg" alt="" class="h3-icon"> RAM</h3><div class="stat" id="stRam">—</div><span class="muted">persentase digunakan</span></div>
-          <div class="card c4"><h3><img src="icons/storage.svg" alt="" class="h3-icon"> STORAGE</h3><div class="stat" id="stStorage">—</div><span class="muted">persentase terpakai</span></div>
-          <div class="card c4"><h3><img src="icons/network.svg" alt="" class="h3-icon"> NETWORK</h3><div class="stat" id="stNet">—</div><span class="muted">total tx/rx</span></div>
+          <div class="card c4"><h3><img src="icons/cpu.svg" alt="" class="h3-icon"> CPU</h3><div class="stat" id="stCpu">—</div><span class="muted">persentase penggunaan</span><canvas id="sparkCpu" class="sparkline" width="200" height="60" style="width:100%;margin-top:8px"></canvas></div>
+          <div class="card c4"><h3><img src="icons/ram.svg" alt="" class="h3-icon"> RAM</h3><div class="stat" id="stRam">—</div><span class="muted">persentase digunakan</span><canvas id="sparkRam" class="sparkline" width="200" height="60" style="width:100%;margin-top:8px"></canvas></div>
+          <div class="card c4"><h3><img src="icons/storage.svg" alt="" class="h3-icon"> STORAGE</h3><div id="stStorage">—</div><span class="muted">persentase terpakai per disk fisik</span></div>
+          <div class="card c4"><h3><img src="icons/network.svg" alt="" class="h3-icon"> NETWORK</h3><div class="stat" id="stNet">—</div><span class="muted">total tx/rx</span><canvas id="sparkNetRx" class="sparkline" width="200" height="50" style="width:100%;margin-top:6px"></canvas><span class="muted" style="font-size:10px">RX (KB/s)</span><canvas id="sparkNetTx" class="sparkline" width="200" height="50" style="width:100%;margin-top:6px"></canvas><span class="muted" style="font-size:10px">TX (KB/s)</span></div>
           <div class="card c4"><h3><img src="icons/hostname.svg" alt="" class="h3-icon"> HOSTNAME</h3><div class="stat" id="stHost">—</div><span class="muted">nama host</span></div>
           <div class="card c4"><h3><img src="icons/uptime.svg" alt="" class="h3-icon"> UPTIME</h3><div class="stat" id="stUptime">—</div><span class="muted">waktu berjalan</span></div>
-          <div class="card c8"><h3><img src="icons/network.svg" alt="" class="h3-icon"> System Load — 24 Jam Terakhir</h3><div style="height:260px"><canvas id="sysChart"></canvas></div></div>
           <div class="card c4"><h3><img src="icons/pihole.svg" alt="" class="h3-icon"> Pi-hole <span class="badge" id="appPhState">—</span></h3>
             <div style="display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin-top:8px">
               <span id="appPhDetail" class="muted">memuat…</span>
@@ -138,12 +141,23 @@
               <input class="input" id="dkVol" placeholder="Volume Path (opsional, cth: /app/data)">
               <button class="btn btn-cyan" style="grid-column:auto" onclick="dkInstall()"><img src="icons/plus.svg" alt="" class="btn-icon"> Install</button>
             </div>
-            <span class="muted">Volume akan dibuat di /mnt/harddisk/app_data/<nama></span>
-          </div>
-        </div>
-      </div>
+<span class="muted">Volume akan dibuat di /mnt/harddisk/app_data/<nama></span>
+           </div>
+         </div>
+       </div>
 
-      <!-- ============ NETWORK & VLAN ============ -->
+       <!-- ============ APP STORE ============ -->
+       <div class="page hidden" id="page-app-store">
+         <div class="grid">
+           <div class="card c12">
+             <h3><img src="icons/store.svg" alt="" class="h3-icon"> App Store</h3>
+             <p class="muted" style="margin-bottom:16px">Katalog aplikasi terverifikasi untuk instalasi satu klik.</p>
+             <div id="appStoreGrid" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))"></div>
+           </div>
+         </div>
+       </div>
+
+       <!-- ============ NETWORK & VLAN ============ -->
       <div class="page hidden" id="page-network">
         <div class="grid">
           <div class="card c6">
@@ -338,7 +352,7 @@
 <!-- File upload hidden input -->
 <input type="file" id="fmFileInput"  onchange="fmDoUpload()">
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="js/charts.js"></script>
 <script src="js/utils.js"></script>
 <script src="js/api.js"></script>
 <script src="js/dialog.js"></script>
@@ -353,6 +367,7 @@
 <script src="js/pages/diagnostics.js"></script>
 <script src="js/pages/terminal.js"></script>
 <script src="js/pages/settings.js"></script>
+<script src="js/pages/app-store.js"></script>
 <script src="js/init.js"></script>
 <script>
 if ('serviceWorker' in navigator) {

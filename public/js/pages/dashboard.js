@@ -1,28 +1,36 @@
 /* ================== DASHBOARD ================== */
-let sysChart = null;
+let sparkCpu = null;
+let sparkRam = null;
+let sparkNetRx = null;
+let sparkNetTx = null;
 
 async function loadDashboard() {
   const container = $('page-dashboard');
   if (container && !container.dataset.loaded) showSkeleton(container.querySelector('.grid'), 8, 'card');
   try {
-    const [sys, upt] = await Promise.all([
+    const [sys, upt, net] = await Promise.all([
       api('/api/system').then(r => r.json()).catch(() => null),
-      api('/api/system/uptime').then(r => r.json()).catch(() => null)
+      api('/api/system/uptime').then(r => r.json()).catch(() => null),
+      api('/api/system/network').then(r => r.json()).catch(() => null)
     ]);
     if (container) container.dataset.loaded = '1';
     if (sys) {
       $('stCpu').innerText = (sys.cpu_load || 0) + '%';
       $('stRam').innerText = (sys.ram?.percentage || 0) + '%';
       $('stHost').innerText = sys.hostname || '—';
-      const totalUsed = (sys.disks || []).reduce((a, d) => a + (parseFloat(d.used_gb) || 0), 0);
-      const totalSize = (sys.disks || []).reduce((a, d) => a + (parseFloat(d.size_gb) || 0), 0);
-      $('stStorage').innerText = totalSize > 0 ? Math.round((totalUsed / totalSize) * 100) + '%' : '—';
-      $('stNet').innerText = (sys.network?.total_rx_tx || '—');
+      updateSparklines(sys.cpu_load, sys.ram?.percentage);
+
+      renderPhysicalDisks(sys.disks || []);
+
+      if (net) {
+        $('stNet').innerText = net.total_rx_tx || '—';
+        updateNetworkSparklines(net.interfaces || []);
+      } else if (sys.network) {
+        $('stNet').innerText = sys.network.total_rx_tx || '—';
+      }
     }
     if (upt) $('stUptime').innerText = upt.uptime_human || upt.uptime_seconds + 's';
-    paintSysChart();
 
-    // Load health in background (slow Pi-hole check) - non-blocking
     api('/api/health').then(r => r.json()).catch(() => null).then(health => {
       if (health) {
         const hb = $('hostBadge');
@@ -34,32 +42,78 @@ async function loadDashboard() {
   } catch (e) { console.warn(e); }
 }
 
-function paintSysChart() {
-  if (typeof Chart === 'undefined') return;
-  if (!sysChart) {
-    sysChart = new Chart($('sysChart'), {
-      type: 'line',
-      data: { labels: [], datasets: [
-        { label: 'CPU %', data: [], borderColor: '#00E5FF', backgroundColor: 'rgba(0,229,255,.08)', fill: true, tension: .35, pointRadius: 0, borderWidth: 2 },
-        { label: 'RAM %', data: [], borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,.08)', fill: true, tension: .35, pointRadius: 0, borderWidth: 2 }
-      ]},
-      options: { responsive: true, maintainAspectRatio: false, animation: false,
-        plugins: { legend: { labels: { color: '#7d8fa3', boxWidth: 12, font: { size: 11 } } } },
-        scales: { x: { grid: { display: false }, ticks: { color: '#7d8fa3', font: { size: 10 } } },
-                  y: { grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#7d8fa3', font: { size: 10 }, suggestedMin: 0, suggestedMax: 100 } } }
-      }
-    });
-  }
-  api('/api/system').then(r => r.json()).catch(() => null).then(sys => {
-    if (!sys) return;
-    const now = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-    const cpu = sys.cpu_load || 0;
-    const ram = sys.ram?.percentage || 0;
-    const maxPts = 24;
-    if (sysChart.data.labels.length >= maxPts) { sysChart.data.labels.shift(); sysChart.data.datasets.forEach(d => d.data.shift()); }
-    sysChart.data.labels.push(now);
-    sysChart.data.datasets[0].data.push(cpu);
-    sysChart.data.datasets[1].data.push(ram);
-    sysChart.update('none');
-  });
+function updateSparklines(cpu, ram) {
+  if (cpu !== undefined) ChartUtils.updateSparkline('sparkCpu', cpu, 'cpu');
+  if (ram !== undefined) ChartUtils.updateSparkline('sparkRam', ram, 'ram');
 }
+
+function updateNetworkSparklines(interfaces) {
+  let totalRxSec = 0, totalTxSec = 0;
+  for (const iface of interfaces) {
+    totalRxSec += iface.rx_sec || 0;
+    totalTxSec += iface.tx_sec || 0;
+  }
+  ChartUtils.updateSparkline('sparkNetRx', totalRxSec / 1024, 'netRx');
+  ChartUtils.updateSparkline('sparkNetTx', totalTxSec / 1024, 'netTx');
+}
+
+function renderPhysicalDisks(disks) {
+  const container = $('stStorage');
+  if (!container) return;
+
+  if (!disks.length) {
+    container.innerHTML = '<span class="stat">—</span><span class="muted">tidak ada disk</span>';
+    return;
+  }
+
+  const byPhysical = {};
+  for (const d of disks) {
+    const key = d.name.replace(/p\d+$/, '').replace(/\d+$/, '');
+    if (!byPhysical[key]) byPhysical[key] = { name: d.type + ' ' + key, disks: [], totalSize: 0, totalUsed: 0 };
+    byPhysical[key].disks.push(d);
+    byPhysical[key].totalSize += parseFloat(d.size_gb) || 0;
+    byPhysical[key].totalUsed += parseFloat(d.used_gb) || 0;
+  }
+
+  container.innerHTML = Object.values(byPhysical).map(p => {
+    const pct = p.totalSize > 0 ? Math.round((p.totalUsed / p.totalSize) * 100) : 0;
+    return `
+      <div class="storage-disk" style="margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+          <strong>${esc(p.name)}</strong>
+          <span class="muted">${p.totalUsed.toFixed(1)} / ${p.totalSize.toFixed(1)} GB (${pct}%)</span>
+        </div>
+        <div class="storage-bar" data-disk="${esc(p.name)}" data-pct="${pct}" style="height:8px;background:var(--line);border-radius:4px;overflow:hidden">
+          <div class="storage-fill" style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--cyan),var(--green));transition:width .3s"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  ChartUtils.initStorageBars();
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":"'"}[c])); }
+
+function startDashboardPolling() {
+  if (window.dashboardPollInterval) clearInterval(window.dashboardPollInterval);
+  window.dashboardPollInterval = setInterval(async () => {
+    if (document.hidden) return;
+    const [sys, net] = await Promise.all([
+      api('/api/system').then(r => r.json()).catch(() => null),
+      api('/api/system/network').then(r => r.json()).catch(() => null)
+    ]);
+    if (sys) {
+      $('stCpu').innerText = (sys.cpu_load || 0) + '%';
+      $('stRam').innerText = (sys.ram?.percentage || 0) + '%';
+      updateSparklines(sys.cpu_load, sys.ram?.percentage);
+      if (net) {
+        $('stNet').innerText = net.total_rx_tx || '—';
+        updateNetworkSparklines(net.interfaces || []);
+      }
+    }
+  }, 5000);
+}
+
+window.loadDashboard = loadDashboard;
+window.startDashboardPolling = startDashboardPolling;

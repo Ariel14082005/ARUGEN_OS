@@ -5,6 +5,7 @@ const META = {
   dashboard:  ['DASHBOARD',    'Ringkasan sistem (CPU, RAM, Storage, Network)'],
   files:      ['FILE MANAGER', 'Kelola file di /mnt/harddisk'],
   docker:     ['DOCKER & APPS', 'Container & install aplikasi'],
+  'app-store': ['APP STORE',    'Katalog aplikasi terverifikasi'],
   network:    ['NETWORK & VLAN', 'Interface & VLAN management'],
   pihole:     ['PI-HOLE',      'DNS & ad-blocking control'],
   fw:         ['FIREWALL & DOMAINS', 'Blacklist / whitelist domain'],
@@ -60,6 +61,7 @@ function go(page) {
   if (page === 'dashboard')   { loadDashboard(); }
   if (page === 'files')       loadFiles();
   if (page === 'docker')      { loadContainers(); }
+  if (page === 'app-store')   { loadAppStore(); }
   if (page === 'network')     { loadNetwork(); }
   if (page === 'pihole')      { loadPihole(); loadPhApp(); }
   if (page === 'fw')          loadDomains();
@@ -159,6 +161,42 @@ function initDrawer() {
   if (overlay) overlay.onclick = closeDrawer;
 }
 
+/* ================== THEME TOGGLE ================== */
+function initTheme() {
+  const saved = localStorage.getItem('arugen-theme');
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const theme = saved || (prefersDark ? 'dark' : 'light');
+  document.documentElement.dataset.theme = theme;
+  updateThemeIcons(theme);
+}
+
+function toggleTheme() {
+  const current = document.documentElement.dataset.theme;
+  const next = current === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('arugen-theme', next);
+  updateThemeIcons(next);
+  ChartUtils.resizeCanvases();
+}
+
+function updateThemeIcons(theme) {
+  const sun = $('themeIconSun');
+  const moon = $('themeIconMoon');
+  if (theme === 'dark') {
+    if (sun) sun.classList.remove('hidden');
+    if (moon) moon.classList.add('hidden');
+  } else {
+    if (sun) sun.classList.add('hidden');
+    if (moon) moon.classList.remove('hidden');
+  }
+}
+
+/* ================== THEME TOGGLE EVENT ================== */
+document.addEventListener('click', e => {
+  const btn = e.target.closest('#themeToggle');
+  if (btn) toggleTheme();
+});
+
 function schedulePage(page) {
   if (!AT) return;
   Object.keys(timers).forEach(k => { clearInterval(timers[k]); delete timers[k]; });
@@ -174,6 +212,7 @@ function schedulePage(page) {
 /* ================== GLOBAL START ================== */
 function startGlobal() {
   initDrawer();
+  initTheme();
   const clockTimer = setInterval(() => { if (!document.hidden) $('clock').innerText = new Date().toLocaleTimeString('id-ID'); }, 1000);
   updateOnlineStatus();
   checkBackendHealth();
