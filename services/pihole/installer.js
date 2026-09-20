@@ -27,12 +27,14 @@ async function containerInfo(docker) {
 
 async function createContainer(docker) {
   const hostPath = C.HOST_PATH;
+  // resolve password: jika kosong, generate acak & persist ke .env
+  const webPassword = C.PIHOLE_PASSWORD || C.resolvePassword();
   const c = await docker.createContainer({
     Image: IMAGE,
     name: CONTAINER,
     Env: [
       'TZ=' + (process.env.TZ || 'Etc/UTC'),
-      'WEBPASSWORD=' + C.PIHOLE_PASSWORD
+      'WEBPASSWORD=' + webPassword
     ],
     HostConfig: {
       PortBindings: {

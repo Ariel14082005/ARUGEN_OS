@@ -1,12 +1,35 @@
 'use strict';
 
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 
 const HOST_PATH = process.env.PIHOLE_APP_DATA || '/mnt/harddisk/app_data/pihole';
 const ETC_PIHOLE = path.join(HOST_PATH, 'etc-pihole');
 
 const PIHOLE_URL = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';
-const PIHOLE_PASSWORD = process.env.PIHOLE_PASSWORD || 'admin';
+// TIDAK ada password default statis. Jika kosong, installer akan generate
+// password acak & persist ke .env (lihat resolvePassword di bawah).
+const PIHOLE_PASSWORD = process.env.PIHOLE_PASSWORD || '';
+
+const ENV_PATH = path.join(__dirname, '..', '..', '.env');
+
+// Pastikan selalu ada password Pi-hole:
+// - gunakan nilai dari .env jika tersedia,
+// - jika kosong, generate acak 24 karakter dan tulis ke .env (0600).
+function resolvePassword() {
+  if (process.env.PIHOLE_PASSWORD) return process.env.PIHOLE_PASSWORD;
+  const pw = crypto.randomBytes(18).toString('base64url');
+  try {
+    let env = fs.existsSync(ENV_PATH) ? fs.readFileSync(ENV_PATH, 'utf8') : '';
+    env = env.includes('PIHOLE_PASSWORD=')
+      ? env.replace(/^PIHOLE_PASSWORD=.*$/m, 'PIHOLE_PASSWORD=' + pw)
+      : env + '\nPIHOLE_PASSWORD=' + pw;
+    fs.writeFileSync(ENV_PATH, env, { mode: 0o600 });
+    process.env.PIHOLE_PASSWORD = pw;
+  } catch (e) { console.error('[pihole] Tidak bisa tulis password ke .env:', e.message); }
+  return pw;
+}
 
 const ADLIST_URL = 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts';
 const ADLIST_FILE = path.join(ETC_PIHOLE, 'adlists', 'stevenblack.hosts');
@@ -18,6 +41,7 @@ module.exports = {
   ETC_PIHOLE,
   PIHOLE_URL,
   PIHOLE_PASSWORD,
+  resolvePassword,
   ADLIST_URL,
   ADLIST_FILE,
   ADLIST_LIST,

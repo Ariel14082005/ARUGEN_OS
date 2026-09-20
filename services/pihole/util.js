@@ -127,9 +127,11 @@ async function seedAdlistDb(docker) {
 
 // ---------- API auth + konfigurasi upstream ----------
 async function api(opts = {}) {
+  // pastikan password tersedia (generate jika kosong)
+  const password = C.PIHOLE_PASSWORD || C.resolvePassword();
   const res = await fetch(C.PIHOLE_URL.replace(/\/$/, '') + '/api/auth', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: C.PIHOLE_PASSWORD }),
+    body: JSON.stringify({ password }),
     signal: AbortSignal.timeout(8000)
   });
   const j = await res.json().catch(() => ({}));
@@ -150,8 +152,9 @@ async function ensureUpstream(docker, nameserver) {
 async function ensurePassword(docker) {
   const ok = await api().then(() => true).catch(() => false);
   if (!ok) {
+    const password = C.PIHOLE_PASSWORD || C.resolvePassword();
     await hexec(docker.getContainer('pihole'),
-      ['sh', '-c', `pihole setpassword '${C.PIHOLE_PASSWORD}'`], 30000);
+      ['sh', '-c', `pihole setpassword '${password}'`], 30000);
     return true;
   }
   return false;
