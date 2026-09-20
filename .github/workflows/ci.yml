@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # Baseline Node 20 (stabil untuk ARUGEN). Tidak memaksa matrix Node 18/22
+    # yang bisa bikin CI tidak stabil tanpa manfaat nyata.
+    strategy:
+      matrix:
+        node-version: [20]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Syntax check
+        run: node --check server.js
+
+      - name: Validate all app manifests
+        run: node -e "const {loadAll}=require('./services/appstore/manifest');const m=loadAll();if(m.size<1)process.exit(1);console.log('manifests OK:',m.size)"
+
+      - name: Unit tests (pure, no server)
+        run: node --test test/pihole-health.test.js test/manifest.test.js test/security2.test.js
+
+      - name: Dependency scan (audit)
+        run: npm audit --omit=dev --audit-level=high --json || true
+        continue-on-error: true
+
+      - name: Secret scan
+        run: |
+          if grep -rInE "ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}" --exclude-dir=node_modules --exclude-dir=.git .; then
+            echo "::error::Secret/credential ditemukan di source"
+            exit 1
+          else
+            echo "No secrets found in source."
+          fi
