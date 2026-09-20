@@ -212,8 +212,9 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   const lockMsg = checkLock(uname || 'admin');
   if (lockMsg) { secLog('LOGIN_BLOCKED', uname, req.ip); return res.status(423).json({ error: lockMsg }); }
   if (!password || typeof password !== 'string') return res.status(400).json({ error: 'Password wajib diisi.' });
-  // RBAC multi-user: verifikasi dari store users (bcrypt, timing-safe)
-  const v = usersMgr.verifyPassword(uname, password);
+  // RBAC multi-user: verifikasi dari store users (bcrypt; constant-time utk
+  // user tak dikenal melalui DUMMY_HASH — anti username enumeration).
+  const v = usersMgr.verifyPassword(uname, password, DUMMY_HASH);
   if (!v.ok) {
     registerFail(uname || 'admin');
     secLog('LOGIN_FAIL', `"${uname}"`, req.ip);

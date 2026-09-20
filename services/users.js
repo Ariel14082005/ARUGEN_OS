@@ -58,13 +58,26 @@ function findByUsername(username) {
   return (raw && raw.users || []).find(u => u.username === username) || null;
 }
 
-function verifyPassword(username, password) {
+// Verify password. Bila username tidak ditemukan, tetap jalankan bcrypt compare
+// terhadap dummyHash (precomputed, diberikan oleh caller) supaya waktu diketahui
+// konsisten (anti username-enumeration via timing). Response generik untuk
+// username-invalid maupun password-invalid — tidak membedakan alasan kegagalan.
+function verifyPassword(username, password, dummyHash) {
   const user = findByUsername(username);
-  if (!user) return { ok: false, reason: 'User tidak ada' };
+  if (!user) {
+    // constant-time: tetap lakukan perbandingan hashing terhadap dummy hash
+    const dummyHashToUse = dummyHash || createDummy();
+    bcrypt.compareSync(String(password || ''), dummyHashToUse);
+    return { ok: false, reason: 'invalid' };
+  }
   const valid = bcrypt.compareSync(String(password || ''), user.hash);
-  if (!valid) return { ok: false, reason: 'Password salah' };
+  if (!valid) return { ok: false, reason: 'invalid' };
   return { ok: true, user: { username: user.username, role: user.role } };
 }
+
+// Precomputed dummy hash utk jalur constant-time (dibuat sekali, bukan tiap request).
+const _cachedDummy = createHash();
+function createDummy() { return _cachedDummy; }
 
 // Tambah user baru (role harus diberikan oleh admin yang sudah login)
 function addUser(username, password, role) {
