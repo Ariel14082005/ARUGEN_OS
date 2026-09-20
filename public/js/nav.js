@@ -58,6 +58,7 @@ function go(page) {
   closeDrawer();
 
   schedulePage(page);
+  healthFailCount = 0;
   if (page === 'dashboard')   { loadDashboard(); }
   if (page === 'files')       loadFiles();
   if (page === 'docker')      { loadContainers(); }
@@ -84,18 +85,29 @@ function shouldPoll() {
 }
 
 /* ================== BACKEND HEALTH CHECK ================== */
-let backendHealthy = false;
+let backendHealthy = true;
+let healthFailCount = 0;
+const HEALTH_FAIL_THRESHOLD = 3;
+
 async function checkBackendHealth() {
   try {
-    const r = await fetchWithTimeout('/api/health', { method: 'GET' });
+    const r = await fetchWithTimeout('/api/health', { method: 'GET', headers: {} });
     if (r.ok) {
       const d = await r.json().catch(() => ({}));
-      backendHealthy = d.status === 'ok';
+      if (d.status === 'ok') {
+        backendHealthy = true;
+        healthFailCount = 0;
+      } else {
+        healthFailCount++;
+        if (healthFailCount >= HEALTH_FAIL_THRESHOLD) backendHealthy = false;
+      }
     } else {
-      backendHealthy = false;
+      healthFailCount++;
+      if (healthFailCount >= HEALTH_FAIL_THRESHOLD) backendHealthy = false;
     }
   } catch (_) {
-    backendHealthy = false;
+    healthFailCount++;
+    if (healthFailCount >= HEALTH_FAIL_THRESHOLD) backendHealthy = false;
   }
   updateOnlineIndicator();
 }
@@ -105,8 +117,10 @@ function updateOnlineIndicator() {
   if (!indicator) return;
   if (backendHealthy) {
     indicator.classList.remove('show');
+    indicator.style.transform = 'translateY(-100%)';
   } else {
     indicator.classList.add('show');
+    indicator.style.transform = 'translateY(0)';
   }
 }
 
@@ -213,8 +227,10 @@ function schedulePage(page) {
 function startGlobal() {
   initDrawer();
   initTheme();
+  backendHealthy = true;
+  healthFailCount = 0;
+  updateOnlineIndicator();
   const clockTimer = setInterval(() => { if (!document.hidden) $('clock').innerText = new Date().toLocaleTimeString('id-ID'); }, 1000);
-  updateOnlineStatus();
   checkBackendHealth();
   timers.health = setInterval(checkBackendHealth, 30000);
   document.addEventListener('visibilitychange', () => {
@@ -222,6 +238,8 @@ function startGlobal() {
       abortAll();
       Object.keys(timers).forEach(k => { clearInterval(timers[k]); delete timers[k]; });
     } else {
+      healthFailCount = 0;
+      checkBackendHealth();
       schedulePage(currentPage());
     }
   });

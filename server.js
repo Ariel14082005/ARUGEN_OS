@@ -76,8 +76,13 @@ async function run(cmd, args, timeoutMs = 5000) {
 // 0. KEAMANAN
 // ==========================================
 const ADMIN_USER = 'admin';
-let ADMIN_HASH = process.env.ADMIN_HASH ||
-  '$2a$12$LJ3m4ys3uz0vKtpXr2zMF.zNwBPIThfhS0KqgHcTeWlqzTqDuVm8i';
+const ADMIN_HASH_RAW = process.env.ADMIN_HASH || '';
+if (!ADMIN_HASH_RAW || !ADMIN_HASH_RAW.startsWith('$2')) {
+  console.error('[FATAL] ADMIN_HASH tidak ditemukan atau format invalid di .env');
+  console.error('[FATAL] Generate hash: node -e "console.log(require(\'bcryptjs\').hashSync(\'passwordanda\', 12))"');
+  process.exit(1);
+}
+const ADMIN_HASH = ADMIN_HASH_RAW;
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 
 const ACCESS_TOKEN_EXPIRY = 15 * 60 * 1000;
@@ -101,7 +106,11 @@ setInterval(() => {
 function secLog(event, detail, ip) {
   const line = `${new Date().toISOString()} [${event}] ip=${ip || '-'} ${detail}`;
   console.log(line);
-  fs.appendFile(path.join(__dirname, 'security.log'), line + '\n', () => {});
+  try {
+    const logPath = path.join(__dirname, 'security.log');
+    if (!fs.existsSync(logPath)) fs.writeFileSync(logPath, '', { mode: 0o600 });
+    fs.appendFileSync(logPath, line + '\n', { mode: 0o600 });
+  } catch {}
 }
 
 const loginLimiter = rateLimit({
@@ -189,45 +198,84 @@ app.post('/api/logout', (req, res) => {
 app.get('/api/system', async (req, res) => {
   try {
     const [mem, cpu, fsList] = await Promise.all([si.mem(), si.currentLoad(), si.fsSize()]);
+    // Agregasi physical disk: setiap partition/mount ditimbang ke parent disk.
+    // zram/loop/swap TIDAK dihitung sebagai physical disk.
     let disks = [];
-    const lsblk = await run('lsblk', ['-b', '-o', 'NAME,MOUNTPOINT,SIZE,ROTA,TRAN,VENDOR,MODEL,TYPE', '-J']);
+    const lsblk = await run('lsblk', ['-b', '-o', 'NAME,MOUNTPOINT,SIZE,ROTA,TRAN,VENDOR,MODEL,TYPE,PKNAME', '-J']);
     if (lsblk.ok) {
       try {
         const parsed = JSON.parse(lsblk.stdout);
-        const walk = (devices, parent = {}) => {
-          devices.forEach(d => {
-            const vendor = (d.vendor || parent.vendor || '').trim();
-            const model = (d.model || parent.model || '').trim();
-            const tran = d.tran || parent.tran || 'Internal';
-            const rota = d.rota !== undefined ? d.rota : parent.rota;
-            if (d.mountpoint) {
-              const m = fsList.find(f => f.mount === d.mountpoint);
-              let type = 'SSD/NVMe';
-              if (rota === '1' || rota === 1 || rota === true) type = 'HDD';
-              if (tran === 'usb') type = 'Flashdisk / USB';
-              if (String(d.name).startsWith('mmcblk')) type = 'MMC / eMMC';
-              const sizeGb = m ? m.size / 1073741824 : (parseInt(d.size, 10) || 0) / 1073741824;
-              disks.push({
-                name: d.name, mount: d.mountpoint,
-                size_gb: sizeGb.toFixed(1),
-                used_gb: (m ? m.used / 1073741824 : 0).toFixed(1),
-                used_percent: m ? m.use : 0, type,
-                interface: String(tran).toUpperCase(), vendor, model
-              });
-            }
-            if (d.children) walk(d.children, { vendor, model, tran, rota });
+        // Map seluruh device (termasuk parent disk) berdasarkan nama untuk lookup
+        const all = [];
+        const collect = (devs, parent = {}) => {
+          devs.forEach(d => {
+            all.push({ ...d, parent });
+            if (d.children) collect(d.children, { vendor: d.vendor || parent.vendor, model: d.model || parent.model, tran: d.tran || parent.tran, rota: d.rota !== undefined ? d.rota : parent.rota, ptype: d.type });
           });
         };
-        if (parsed.blockdevices) walk(parsed.blockdevices);
+        if (parsed.blockdevices) collect(parsed.blockdevices);
+
+        // Physical disk parent = device dengan type 'disk' dan bukan zram/loop
+        const isVirtual = n => /^zram\d*$|^loop\d*$/.test(n || '');
+        const agg = new Map(); // parentName -> physical disk data
+
+        all.forEach(dev => {
+          if (!dev.mountpoint || isVirtual(dev.name)) return; // skip unmounted & zram/loop
+          if (String(dev.mountpoint).startsWith('[')) return; // skip swap/[SWAP] pseudo-mount
+          // Cari physical parent: naik ke device ber-type 'disk'
+          let parentName = dev.pkname || dev.name;
+          const parentDev = all.find(x => x.name === parentName && x.type === 'disk');
+          const diskName = parentDev ? parentDev.name : dev.name;
+          if (isVirtual(diskName)) return;
+
+          const m = fsList.find(f => f.mount === dev.mountpoint);
+          let type = 'SSD/NVMe';
+          const ptype = parentDev ? parentDev.type : dev.type;
+          const ptran = parentDev ? (parentDev.tran || 'Internal') : (dev.tran || 'Internal');
+          const prota = parentDev ? parentDev.rota : dev.rota;
+          if (prota === '1' || prota === 1 || prota === true) type = 'HDD';
+          if (ptran === 'usb') type = 'Flashdisk / USB';
+          if (String(diskName).startsWith('mmcblk')) type = 'MMC / eMMC';
+
+          const sizeGb = m ? m.size / 1073741824 : 0;
+          const usedGb = m ? m.used / 1073741824 : 0;
+
+          const key = diskName;
+          if (!agg.has(key)) {
+            agg.set(key, {
+              name: diskName, type, interface: String(ptran).toUpperCase(),
+              size_gb: 0, used_gb: 0, mountpoints: [],
+              vendor: parentDev?.vendor || '', model: parentDev?.model || ''
+            });
+          }
+          const e = agg.get(key);
+          e.size_gb += sizeGb;
+          e.used_gb += usedGb;
+          e.mountpoints.push(dev.mountpoint);
+        });
+
+        // Konversi Map ke array, bulatkan, hitung used_percent
+        disks = Array.from(agg.values()).map(e => ({
+          name: e.name,
+          mount: e.mountpoints[0] || '',
+          type: e.type,
+          interface: e.interface,
+          size_gb: e.size_gb.toFixed(1),
+          used_gb: e.used_gb.toFixed(1),
+          used_percent: e.size_gb > 0 ? Math.round((e.used_gb / e.size_gb) * 100) : 0,
+          vendor: e.vendor, model: e.model,
+          partitions: e.mountpoints
+        }));
       } catch (e) { console.error('Parse lsblk gagal:', e.message); }
     }
     if (disks.length === 0) {
-      disks = fsList.map(d => ({
-        name: d.fs, mount: d.mount,
-        size_gb: (d.size / 1073741824).toFixed(1),
-        used_gb: (d.used / 1073741824).toFixed(1),
-        used_percent: d.use, type: 'STORAGE', interface: 'Internal', vendor: '', model: ''
-      }));
+      disks = fsList.filter(f => !/^\/(dev|proc|sys|tmp)/.test(f.mount) && f.fs !== 'zram' && !/^\/dev\/zram/.test(f.fs))
+        .map(d => ({
+          name: d.fs, mount: d.mount,
+          size_gb: (d.size / 1073741824).toFixed(1),
+          used_gb: (d.used / 1073741824).toFixed(1),
+          used_percent: d.use, type: 'STORAGE', interface: 'Internal', vendor: '', model: ''
+        }));
     }
     const nets = await si.networkStats();
     let totalRx = 0, totalTx = 0;
@@ -372,6 +420,19 @@ app.delete('/api/network/vlan', async (req, res) => {
 // ==========================================
 // 2. DOCKER & APP STORE
 // ==========================================
+const APP_CATALOG = {
+  jellyfin: { image: 'jellyfin/jellyfin:latest', ports: ['8096:8096/tcp'], volumes: ['/config:/config'] },
+  nextcloud: { image: 'nextcloud:latest', ports: ['8080:80/tcp'], volumes: ['/data:/var/www/html/data'] },
+  homeassistant: { image: 'ghcr.io/home-assistant/home-assistant:stable', ports: ['8123:8123/tcp'], volumes: ['/config:/config'] },
+  portainer: { image: 'portainer/portainer-ce:latest', ports: ['9000:9000/tcp', '9443:9443/tcp'], volumes: ['/var/run/docker.sock:/var/run/docker.sock'] },
+  filebrowser: { image: 'filebrowser/filebrowser:latest', ports: ['8081:80/tcp'], volumes: ['/srv:/srv'] },
+  nginxproxymanager: { image: 'jc21/nginx-proxy-manager:latest', ports: ['80:80/tcp', '443:443/tcp', '81:81/tcp'], volumes: ['/data:/data'] },
+  adguardhome: { image: 'adguard/adguardhome:latest', ports: ['53:53/tcp', '53:53/udp', '3000:3000/tcp'], volumes: ['/work:/opt/adguardhome/work'] },
+  pihole: { image: 'pihole/pihole:latest', ports: ['8088:80/tcp', '53:53/tcp', '53:53/udp'], volumes: [] }
+};
+
+const CONTAINER_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
+
 app.get('/api/containers', async (req, res) => {
   try {
     const cs = await docker.listContainers({ all: true });
@@ -398,12 +459,18 @@ app.post('/api/containers/:id/:action', async (req, res) => {
 });
 
 app.post('/api/apps/install', async (req, res) => {
-  const { imageName, containerName, portBinding, containerPort = '80/tcp', volumePath } = req.body || {};
-  if (!imageName || !containerName) return res.status(400).json({ error: 'imageName dan containerName wajib diisi' });
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(containerName)) return res.status(400).json({ error: 'Nama container tidak valid.' });
-  if (!/^[a-zA-Z0-9._\-/]+(:[a-zA-Z0-9._\-]+)?$/.test(imageName)) return res.status(400).json({ error: 'Nama image tidak valid.' });
-  if (portBinding && (!/^\d+$/.test(String(portBinding)) || +portBinding < 1 || +portBinding > 65535)) return res.status(400).json({ error: 'Port tidak valid.' });
-  if (volumePath && (!volumePath.startsWith('/') || volumePath.includes('..'))) return res.status(400).json({ error: 'volumePath harus absolut tanpa ".."' });
+  const { appId } = req.body || {};
+  if (!appId || typeof appId !== 'string') return res.status(400).json({ error: 'appId wajib diisi' });
+  const catalog = APP_CATALOG[appId];
+  if (!catalog) return res.status(400).json({ error: 'Aplikasi tidak dikenal: ' + appId });
+  const containerName = 'arugen-' + appId;
+  if (!CONTAINER_NAME_RE.test(containerName)) return res.status(400).json({ error: 'Nama container tidak valid.' });
+  const imageName = catalog.image;
+  if (!/^[a-zA-Z0-9._\-/]+(:[a-zA-Z0-9._\-]+)?$/.test(imageName)) return res.status(400).json({ error: 'Image tidak valid.' });
+  const portBinding = catalog.ports[0]?.split(':')[0] || null;
+  const containerPort = catalog.ports[0]?.split(':')[1] || '80/tcp';
+  if (portBinding && (+portBinding < 1 || +portBinding > 65535)) return res.status(400).json({ error: 'Port tidak valid.' });
+  const volumePath = catalog.volumes[0]?.split(':')[1] || null;
   try {
     docker.pull(imageName, (err, stream) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -429,14 +496,30 @@ app.post('/api/apps/install', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+app.get('/api/apps/catalog', (req, res) => {
+  const catalog = Object.entries(APP_CATALOG).map(([id, app]) => ({
+    id, image: app.image, ports: app.ports, volumes: app.volumes
+  }));
+  res.json({ success: true, catalog });
+});
+
 // ==========================================
-// 3. FILE MANAGER (PATH JAIL)
+// 3. FILE MANAGER (PATH JAIL — SYMLINK SAFE)
 // ==========================================
 const ALLOWED_ROOTS = ['/mnt/harddisk', '/mnt/harddisk/ARUGEN_OS'];
+
+function safeRealpath(p) {
+  try { return fs.realpathSync(p); } catch { return path.resolve(p); }
+}
+
 function isPathAllowed(p) {
-  if (typeof p !== 'string') return false;
-  const r = path.resolve(p);
-  return ALLOWED_ROOTS.some(root => r === root || r.startsWith(root + path.sep));
+  if (typeof p !== 'string' || !p) return false;
+  const resolved = path.resolve(p);
+  const real = safeRealpath(resolved);
+  return ALLOWED_ROOTS.some(root => {
+    const rootReal = safeRealpath(root);
+    return real === rootReal || real.startsWith(rootReal + path.sep);
+  });
 }
 
 app.post('/api/folder', (req, res) => {
@@ -540,7 +623,7 @@ app.post('/api/change-password', changePwLimiter, async (req, res) => {
   const envPath = path.join(__dirname, '.env');
   let env = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
   env = env.includes('ADMIN_HASH=') ? env.replace(/^ADMIN_HASH=.*$/m, 'ADMIN_HASH=' + newHash) : env + '\nADMIN_HASH=' + newHash;
-  fs.writeFileSync(envPath, env);
+  fs.writeFileSync(envPath, env, { mode: 0o600 });
   ADMIN_HASH = newHash; // langsung aktif tanpa restart
   validAccessTokens.clear(); validRefreshTokens.clear();
   secLog('CHANGE_PW_OK', 'Password diganti & aktif', req.ip);
@@ -562,7 +645,7 @@ function phSaveEnv(url, pass) {
       : env + '\n' + k + '=' + v;
   };
   set('PIHOLE_URL', url); set('PIHOLE_PASSWORD', pass);
-  fs.writeFileSync(PH_ENV, env);
+  fs.writeFileSync(PH_ENV, env, { mode: 0o600 });
 }
 
 const PH = {
@@ -1004,10 +1087,15 @@ if (missingEnv.length > 0) {
   process.exit(1);
 }
 
-// Validate ADMIN_HASH format
-if (!ADMIN_HASH || !ADMIN_HASH.startsWith('$2')) {
-  console.warn('[STARTUP] ADMIN_HASH tidak valid, gunakan .env');
-}
+// ADMIN_HASH already validated at top — fail closed
+
+// Harden file permissions
+try {
+  const envPath = path.join(__dirname, '.env');
+  if (fs.existsSync(envPath)) fs.chmodSync(envPath, 0o600);
+  const logPath = path.join(__dirname, 'security.log');
+  if (fs.existsSync(logPath)) fs.chmodSync(logPath, 0o600);
+} catch {}
 
 // ==========================================
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arugen-os-v6';
+const CACHE_NAME = 'arugen-os-v7';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

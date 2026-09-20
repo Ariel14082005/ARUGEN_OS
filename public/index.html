@@ -270,6 +270,20 @@
             </div>
           </div>
 
+          <!-- Groups Management -->
+          <div class="card c12">
+            <h3><img src="icons/clients.svg" alt="" class="h3-icon"> Groups <button class="btn btn-ghost" onclick="loadGroups()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
+            <div style="max-height:300px;overflow:auto">
+              <table><thead><tr><th>Nama</th><th>Komentar</th><th>Status</th><th>ID</th></tr></thead>
+              <tbody id="groupsBody"></tbody></table>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+              <input class="input" id="groupName" placeholder="Nama group baru" style="flex:1;min-width:250px">
+              <input class="input" id="groupComment" placeholder="Komentar (opsional)" style="flex:1;min-width:250px">
+              <button class="btn btn-cyan" onclick="addGroup()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah Group</button>
+            </div>
+          </div>
+
           <!-- DNS Settings -->
           <div class="card c6">
             <h3><img src="icons/dns.svg" alt="" class="h3-icon"> DNS Settings</h3>
@@ -280,7 +294,12 @@
               </div>
               <div>
                 <label class="muted" style="font-size:11px">Listening Mode</label>
-                <select class="input" id="dnsListeningMode"><option value="single">Single</option><option value="all">All Interfaces</option></select>
+                <select class="input" id="dnsListeningMode">
+                  <option value="LOCAL">Local Only</option>
+                  <option value="ALL">All Interfaces</option>
+                  <option value="SINGLE">Single Interface</option>
+                  <option value="DISABLED">Disabled</option>
+                </select>
               </div>
               <div>
                 <label class="muted" style="font-size:11px">Blocking Mode</label>

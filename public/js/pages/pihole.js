@@ -7,6 +7,7 @@ const PHAPP_LBL = {
 
 function phAppBadge(cls) {
   const b = $('appPhState');
+  if (!b) return;
   b.className = 'badge ' + (cls === 'RUNNING' ? 'on' : cls === 'INSTALLING' ? 'warn' : 'off');
   b.innerText = 'PI-HOLE: ' + (PHAPP_LBL[cls] || cls);
 }
@@ -17,81 +18,79 @@ async function loadPhApp() {
     const st = $('appPhDetail'), q = $('appPhQ');
     if (!r?.status) {
       phAppBadge('UNKNOWN');
-      st.innerText = 'Server tidak merespons status aplikasi.';
-      q.innerText = '';
+      if (st) st.innerText = 'Server tidak merespons status aplikasi.';
+      if (q) q.innerText = '';
       return;
     }
     phAppBadge(r.status.code);
-    st.innerText = r.status.detail || '';
+    if (st) st.innerText = r.status.detail || '';
     const s = r.snapshot || {}, qp = s.queries || {};
-    q.innerText = ['Gravity: ' + fmt(s.gravity?.domains),
+    if (q) q.innerText = ['Gravity: ' + fmt(s.gravity?.domains),
       'Blokir: ' + fmt(qp.blocked) + '/' + fmt(qp.total),
       'Blocking: ' + (s.blocking || '—')].join('  •  ');
-    $('btnPhInstall').disabled = r.status.code === 'INSTALLING';
-    $('btnPhInstall').innerText = r.status.code === 'INSTALLING' ? '⏳ Menginstal…' : '⚙️ Instal/Perbaiki';
+    const btn = $('btnPhInstall');
+    if (btn) {
+      btn.disabled = r.status.code === 'INSTALLING';
+      btn.innerText = r.status.code === 'INSTALLING' ? '⏳ Menginstal…' : '⚙️ Instal/Perbaiki';
+    }
   } catch (e) { console.warn(e); }
 }
 
 async function phAppAction(action) {
-  const btn = { install: 'btnPhInstall' }[action];
-  if (btn) {
-    const el = $(btn);
-    if (el && el.disabled) return;
-    if (el) { setLoading(el, true); }
-  }
+  const btnId = { install: 'btnPhInstall' }[action];
+  const el = btnId ? $(btnId) : null;
+  if (el?.disabled) return;
+  if (el) setLoading(el, true);
   try {
     const d = await api('/api/apps/pihole/' + action, { method: 'POST' }).then(r => r.json().catch(() => ({})));
-    if (!d?.success) { const x = new Error(d?.error || 'Gagal'); throw x; }
+    if (!d?.success) throw new Error(d?.error || 'Gagal');
     toast('✅ Pi-hole: ' + (d.action ? d.action : 'proses selesai'));
   } catch (e) {
     toast('❌ Gagal: ' + e.message);
   } finally {
-    if (btn && $(btn)) { setLoading($(btn), false); }
+    if (el) setLoading(el, false);
     setTimeout(loadPhApp, action === 'install' ? 2500 : 1200);
   }
 }
 
 /* ================== PI-HOLE PAGE ================== */
 async function loadPihole() {
-  // Show skeletons for new elements
-  ['phStatTotal', 'phStatBlocked', 'phStatPct', 'phStatDomains'].forEach(id => {
-    const el = $(id);
-    if (el) el.innerHTML = '<div class="skeleton skeleton-stat"></div>';
-  });
-  ['queryTypes', 'forwardDestinations', 'topBlocked', 'topPermitted', 'topClients', 'adlistBody', 'clientsBody'].forEach(id => {
-    const el = $(id);
-    if (el) showSkeleton(el, 4, 'text');
-  });
+  const skelIds = ['phStatTotal', 'phStatBlocked', 'phStatPct', 'phStatDomains'];
+  skelIds.forEach(id => { const el = $(id); if (el) el.innerHTML = '<div class="skeleton skeleton-stat"></div>'; });
+  const listIds = ['queryTypes', 'topBlocked', 'topPermitted', 'topClients'];
+  listIds.forEach(id => { const el = $(id); if (el) showSkeleton(el, 4, 'text'); });
 
   try {
-    const [blk, sum, tb, tp, tc, cfg, qtypes, fwds, adlists, clients, dnsSettings, version, history] = await Promise.all([
+    const [blk, sum, tb, tp, tc, version, history, queryTypes, clients, lists, dnsCfg, upstreams] = await Promise.all([
       phJ('dns/blocking').catch(() => null),
       phJ('stats/summary').catch(() => null),
       phJ('stats/top_domains?blocked=true&count=8').catch(() => null),
       phJ('stats/top_domains?blocked=false&count=8').catch(() => null),
       phJ('stats/top_clients?count=8').catch(() => null),
-      phJ('config/dns/upstreams').catch(() => null),
-      phJ('stats/querytypes').catch(() => null),
-      phJ('stats/forward_destinations').catch(() => null),
-      phJ('adlists').catch(() => null),
-      phJ('clients').catch(() => null),
-      phJ('config/dns').catch(() => null),
       phJ('info/version').catch(() => null),
-      phJ('history?interval=3600').catch(() => null)
+      phJ('history?interval=86400').catch(() => null),
+      phJ('stats/query_types').catch(() => null),
+      phJ('clients').catch(() => null),
+      phJ('lists').catch(() => null),
+      phJ('config/dns').catch(() => null),
+      phJ('config/dns/upstreams').catch(() => null)
     ]);
 
-    // Blocking status
+    /* Blocking status */
     const st = $('phState');
     if (!blk) {
-      st.className = 'badge off'; st.innerText = 'FTL OFFLINE'; $('phToggle').checked = false;
+      if (st) { st.className = 'badge off'; st.innerText = 'FTL OFFLINE'; }
+      const tog = $('phToggle'); if (tog) tog.checked = false;
     } else {
       const enabled = blk.blocking === 'enabled' || blk.blocking?.status === 'enabled' || blk.blocking?.enabled === true;
-      $('phToggle').checked = !!enabled;
-      st.className = 'badge ' + (enabled ? 'on' : 'off');
-      st.innerText = enabled ? 'BLOCKING AKTIF' : 'BLOCKING NONAKTIF';
+      const tog = $('phToggle'); if (tog) tog.checked = !!enabled;
+      if (st) {
+        st.className = 'badge ' + (enabled ? 'on' : 'off');
+        st.innerText = enabled ? 'BLOCKING AKTIF' : 'BLOCKING NONAKTIF';
+      }
     }
 
-    // Summary stats
+    /* Summary stats */
     if (sum) {
       const q = sum.queries || {};
       $('phStatTotal').innerText = fmt(q.total);
@@ -100,54 +99,37 @@ async function loadPihole() {
       $('phStatDomains').innerText = fmt(sum.gravity?.domains_being_blocked);
       $('gvCount').innerText = fmt(sum.gravity?.domains_being_blocked);
       phBadgeSum(sum);
+      if (sum.gravity?.last_update) {
+        const d = new Date(sum.gravity.last_update * 1000);
+        $('gvLastUpdate').innerText = 'Last update: ' + d.toLocaleString('id-ID');
+      }
     }
 
-    // Top lists
-    fillList('topBlocked',   tb?.domains || tb?.top_domains || [], 'name');
-    fillList('topPermitted', tp?.domains || tp?.top_domains || [], 'name');
-    fillList('topClients',   tc?.clients || [], x => x.name || x.ip);
+    /* Version */
+    if (version) { const v = $('phVer'); if (v) v.innerText = 'FTL ' + (version?.version?.ftl?.string || ''); }
 
-    // Query Types (handle 404)
-    if (qtypes?.types || qtypes?.querytypes) {
-      renderQueryTypes(qtypes);
+    /* Query Types */
+    if (queryTypes?.query_types || queryTypes?.types) {
+      renderQueryTypes(queryTypes);
     } else {
       const el = $('queryTypes');
-      if (el) el.innerHTML = '<li class="muted">Tidak tersedia di versi API ini</li>';
+      if (el) el.innerHTML = '<li class="muted">Tidak tersedia di API v6 ini</li>';
     }
 
-    // Forward Destinations (handle 404)
-    if (fwds?.forward_destinations || fwds?.destinations) {
-      renderForwardDestinations(fwds);
-    } else {
-      const el = $('forwardDestinations');
-      if (el) el.innerHTML = '<li class="muted">Tidak tersedia di versi API ini</li>';
-    }
+    /* Top lists */
+    fillList('topBlocked', tb?.domains || [], 'domain');
+    fillList('topPermitted', tp?.domains || [], 'domain');
+    fillList('topClients', tc?.clients || [], x => x.name || x.ip);
 
-    // Upstreams
-    const ups = Array.isArray(cfg) ? cfg : (cfg?.upstreams || cfg?.dns?.upstreams || []);
-    if (ups.length && !$('upInput').dataset.loaded) {
-      $('upInput').value = ups.filter(u => typeof u === 'string').join(', ');
-    }
-    $('upInput').dataset.loaded = '1';
-
-    // Version
-    if (version) { $('phVer').innerText = 'FTL ' + (version?.version?.ftl?.string || ''); }
-
-    // Gravity last update
-    if (sum?.gravity?.last_update) {
-      const d = new Date(sum.gravity.last_update * 1000);
-      $('gvLastUpdate').innerText = 'Last update: ' + d.toLocaleString('id-ID');
-    }
-
-    // Adlists (handle 404)
-    if (adlists?.adlists || adlists?.lists) {
-      renderAdlists(adlists);
+    /* Adlists (from lists endpoint) */
+    if (lists?.lists) {
+      renderAdlists(lists);
     } else {
       const tbody = $('adlistBody');
-      if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="muted">Tidak tersedia di versi API ini</td></tr>';
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="muted">Tidak tersedia di API v6 ini</td></tr>';
     }
 
-    // Clients table (handle empty)
+    /* Clients table */
     if (clients?.clients?.length) {
       renderClientsTable(clients);
     } else {
@@ -155,202 +137,238 @@ async function loadPihole() {
       if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="muted">Tidak ada data client</td></tr>';
     }
 
-    // DNS Settings from config/dns
-    populateDnsSettings(dnsSettings);
+    /* Upstreams */
+    const ups = Array.isArray(upstreams) ? upstreams : (upstreams?.upstreams || upstreams?.dns?.upstreams || []);
+    const upInput = $('upInput');
+    if (ups.length && upInput && !upInput.dataset.loaded) {
+      upInput.value = ups.filter(u => typeof u === 'string').join(', ');
+    }
+    if (upInput) upInput.dataset.loaded = '1';
 
-    // Long-term data chart
+    /* DNS Settings */
+    populateDnsSettings(dnsCfg);
+
+    /* Long-term data chart */
     renderLongTermChart(history);
 
-  } catch (e) { console.warn(e); }
+    /* Groups (standalone fetch) */
+    loadGroups();
+
+  } catch (e) { console.warn('loadPihole:', e); }
 }
 
 function fillList(id, arr, key) {
-  $(id).innerHTML = (arr || []).map(x => {
-    const nm = typeof key === 'function' ? key(x) : x[key];
-    return `<li><span class="nm">${esc(nm || x.ip || '-')}</span><span class="ct">${fmt(x.count)}</span></li>`;
+  const el = $(id);
+  if (!el) return;
+  el.innerHTML = (arr || []).map(x => {
+    const nm = (typeof key === 'function' ? key(x) : x[key]) || x.domain || x.name || x.ip || '-';
+    return '<li><span class="nm">' + esc(nm) + '</span><span class="ct">' + fmt(x.count) + '</span></li>';
   }).join('') || '<li class="muted">Tidak ada data.</li>';
 }
 
 function renderQueryTypes(data) {
   const container = $('queryTypes');
   if (!container) return;
-  const types = data?.types || data?.querytypes || {};
-  const entries = Object.entries(types).sort((a,b) => b[1] - a[1]);
-  container.innerHTML = entries.map(([type, count]) => `
-    <li><span class="nm">${esc(type)}</span><span class="ct">${fmt(count)}</span></li>
-  `).join('') || '<li class="muted">Tidak ada data.</li>';
-}
-
-function renderForwardDestinations(data) {
-  const container = $('forwardDestinations');
-  if (!container) return;
-  const fwds = data?.forward_destinations || data?.destinations || {};
-  const entries = Object.entries(fwds).sort((a,b) => b[1] - a[1]);
-  container.innerHTML = entries.map(([dest, count]) => `
-    <li><span class="nm">${esc(dest)}</span><span class="ct">${fmt(count)}</span></li>
-  `).join('') || '<li class="muted">Tidak ada data.</li>';
+  const types = data?.query_types || data?.types || {};
+  const entries = Object.entries(types).sort((a, b) => b[1] - a[1]);
+  container.innerHTML = entries.map(([type, count]) =>
+    '<li><span class="nm">' + esc(type) + '</span><span class="ct">' + fmt(count) + '</span></li>'
+  ).join('') || '<li class="muted">Tidak ada data.</li>';
 }
 
 function renderAdlists(data) {
   const tbody = $('adlistBody');
   if (!tbody) return;
-  const lists = data?.adlists || data?.lists || [];
-  tbody.innerHTML = lists.map(a => `
-    <tr>
-      <td class="mono">${esc(a.id)}</td>
-      <td><span class="badge ${a.enabled ? 'on' : 'off'}">${a.enabled ? 'Enabled' : 'Disabled'}</span></td>
-      <td class="mono muted" style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.address)}</td>
-      <td class="mono">${fmt(a.domains || a.domain_count || 0)}</td>
-      <td class="muted">${esc(a.comment || '-')}</td>
-      <td>
-        <button class="btn btn-ghost" onclick="toggleAdlist('${esc(a.id)}', ${!a.enabled})" style="padding:4px 8px;font-size:11px">
-          <img src="icons/${a.enabled ? 'pause' : 'play'}.svg" alt="" class="btn-icon"> ${a.enabled ? 'Disable' : 'Enable'}
-        </button>
-        <button class="btn btn-red" onclick="deleteAdlist('${esc(a.id)}')" style="padding:4px 8px;font-size:11px">
-          <img src="icons/delete.svg" alt="" class="btn-icon">
-        </button>
-      </td>
-    </tr>
-  `).join('') || '<tr><td colspan="6" class="muted">Tidak ada adlist.</td></tr>';
+  const lists = data?.lists || [];
+  tbody.innerHTML = lists.map(a =>
+    '<tr>' +
+    '<td class="mono">' + fmt(a.id) + '</td>' +
+    '<td><span class="badge ' + (a.enabled ? 'on' : 'off') + '">' + (a.enabled ? 'Enabled' : 'Disabled') + '</span></td>' +
+    '<td class="mono muted" style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.address) + '</td>' +
+    '<td class="mono">' + fmt(a.number || 0) + '</td>' +
+    '<td class="muted">' + esc(a.comment || '-') + '</td>' +
+    '<td>' +
+    '<button class="btn btn-ghost" onclick="toggleAdlist(' + a.id + ',' + (!a.enabled) + ')" style="padding:4px 8px;font-size:11px">' + (a.enabled ? 'Disable' : 'Enable') + '</button> ' +
+    '<button class="btn btn-red" onclick="deleteAdlist(' + a.id + ')" style="padding:4px 8px;font-size:11px">Hapus</button>' +
+    '</td></tr>'
+  ).join('') || '<tr><td colspan="6" class="muted">Tidak ada adlist.</td></tr>';
 }
 
 function renderClientsTable(data) {
   const tbody = $('clientsBody');
   if (!tbody) return;
   const clients = data?.clients || [];
-  tbody.innerHTML = clients.map(c => `
-    <tr>
-      <td class="mono">${esc(c.ip || c.name || '-')}</td>
-      <td>${esc(c.name || c.hostname || '-')}</td>
-      <td class="mono">${fmt(c.queries || c.count || 0)}</td>
-      <td class="mono t-blk">${fmt(c.blocked || 0)}</td>
-      <td class="mono">${c.total ? ((c.blocked / c.total * 100).toFixed(1) + '%') : '—'}</td>
-      <td><span class="badge ${c.active !== false ? 'on' : 'off'}">${c.active !== false ? 'Active' : 'Inactive'}</span></td>
-    </tr>
-  `).join('') || '<tr><td colspan="6" class="muted">Tidak ada data client.</td></tr>';
+  tbody.innerHTML = clients.map(c => {
+    const total = c.queries || c.count || 0;
+    const blocked = c.blocked || 0;
+    const pct = total > 0 ? ((blocked / total) * 100).toFixed(1) + '%' : '—';
+    return '<tr>' +
+      '<td class="mono">' + esc(c.ip || c.name || '-') + '</td>' +
+      '<td>' + esc(c.name || c.hostname || '-') + '</td>' +
+      '<td class="mono">' + fmt(total) + '</td>' +
+      '<td class="mono t-blk">' + fmt(blocked) + '</td>' +
+      '<td class="mono">' + pct + '</td>' +
+      '<td><span class="badge on">Active</span></td>' +
+      '</tr>';
+  }).join('') || '<tr><td colspan="6" class="muted">Tidak ada data client.</td></tr>';
 }
 
 function populateDnsSettings(cfg) {
   if (!cfg) return;
-  const dns = cfg?.dns || cfg;
-  if (dns.interface && $('dnsInterface')) {
-    const opts = Array.from($('dnsInterface').options).map(o => o.value);
+  // Pi-hole v6: config/dns mengembalikan { config: { dns: {...} } }
+  const dns = cfg?.config?.dns || cfg?.dns || cfg;
+  if (dns.interface !== undefined && $('dnsInterface')) {
+    const sel = $('dnsInterface');
+    const opts = Array.from(sel.options).map(o => o.value);
     if (!opts.includes(dns.interface)) {
       const opt = document.createElement('option');
-      opt.value = dns.interface;
-      opt.textContent = dns.interface;
-      $('dnsInterface').appendChild(opt);
+      opt.value = dns.interface; opt.textContent = dns.interface;
+      sel.appendChild(opt);
     }
-    $('dnsInterface').value = dns.interface;
+    sel.value = dns.interface;
   }
   if (dns.listeningMode && $('dnsListeningMode')) $('dnsListeningMode').value = dns.listeningMode;
   if (dns.blockingMode && $('dnsBlockingMode')) $('dnsBlockingMode').value = dns.blockingMode;
   if (dns.edns0 !== undefined && $('dnsEdns0')) $('dnsEdns0').value = dns.edns0 ? 'true' : 'false';
+  // Blocking mode berada di config.dns.blocking.mode
+  if (dns.blocking && dns.blocking.mode && $('dnsBlockingMode')) {
+    $('dnsBlockingMode').value = dns.blocking.mode === 'NULL' ? 'null' : String(dns.blocking.mode).toLowerCase();
+  }
 }
 
-let ltChart = null;
 function renderLongTermChart(history) {
   const canvas = $('ltChart');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const h = history?.history || [];
+
+  canvas.width = canvas.parentElement.clientWidth;
+  const w = canvas.width;
+  const hC = canvas.height = 150;
+
   if (!h.length) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, w, hC);
     ctx.font = '14px system-ui';
-    ctx.fillStyle = 'var(--muted)';
+    ctx.fillStyle = '#9AA7B0';
     ctx.textAlign = 'center';
-    ctx.fillText('Tidak ada data history', canvas.width/2, canvas.height/2);
+    ctx.fillText('Tidak ada data history', w / 2, hC / 2);
     return;
   }
-  const labels = h.map(x => new Date(x.timestamp * 1000).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'}));
+
+  const pad = 40;
+  const plotW = w - pad * 2;
+  const plotH = hC - pad * 2;
+
+  const labels = h.map(x => new Date(x.timestamp * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
   const total = h.map(x => x.total || 0);
   const blocked = h.map(x => x.blocked || 0);
-  const w = canvas.width = canvas.parentElement.clientWidth;
-  const hCanvas = canvas.height = 150;
-  const padding = 40;
-  const plotW = w - padding * 2;
-  const plotH = hCanvas - padding * 2;
   const maxVal = Math.max(...total, ...blocked, 1);
 
-  ctx.clearRect(0, 0, w, hCanvas);
-  // Grid
-  ctx.strokeStyle = 'var(--chart-grid)';
+  ctx.clearRect(0, 0, w, hC);
+  ctx.strokeStyle = 'rgba(255,255,255,.05)';
   ctx.lineWidth = 1;
   for (let i = 0; i <= 5; i++) {
-    const y = padding + (i/5) * plotH;
-    ctx.beginPath(); ctx.moveTo(padding, y); ctx.lineTo(w - padding, y); ctx.stroke();
+    const y = pad + (i / 5) * plotH;
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
   }
-  // Labels
-  ctx.fillStyle = 'var(--chart-text)';
+  ctx.fillStyle = '#7d8fa3';
   ctx.font = '10px system-ui';
   ctx.textAlign = 'center';
+  const step = Math.max(1, Math.floor(labels.length / 8));
   labels.forEach((l, i) => {
-    const x = padding + (i / (labels.length-1 || 1)) * plotW;
-    ctx.fillText(l, x, hCanvas - 8);
+    if (i % step === 0) {
+      const x = pad + (i / (labels.length - 1 || 1)) * plotW;
+      ctx.fillText(l, x, hC - 8);
+    }
   });
-  // Y axis labels
   ctx.textAlign = 'right';
   for (let i = 0; i <= 5; i++) {
-    const y = padding + (i/5) * plotH;
-    const val = Math.round(maxVal * (1 - i/5));
-    ctx.fillText(fmt(val), padding - 8, y + 4);
+    const y = pad + (i / 5) * plotH;
+    ctx.fillText(fmt(Math.round(maxVal * (1 - i / 5))), pad - 8, y + 4);
   }
-  // Total line
   ctx.beginPath();
-  ctx.strokeStyle = 'var(--cyan)';
+  ctx.strokeStyle = '#00BCD4';
   ctx.lineWidth = 2;
   total.forEach((v, i) => {
-    const x = padding + (i / (total.length-1 || 1)) * plotW;
-    const y = padding + plotH - (v / maxVal) * plotH;
+    const x = pad + (i / (total.length - 1 || 1)) * plotW;
+    const y = pad + plotH - (v / maxVal) * plotH;
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
-  // Blocked area
   ctx.beginPath();
   ctx.fillStyle = 'rgba(230,57,70,0.2)';
   blocked.forEach((v, i) => {
-    const x = padding + (i / (blocked.length-1 || 1)) * plotW;
-    const y = padding + plotH - (v / maxVal) * plotH;
-    if (i === 0) { ctx.moveTo(x, y); ctx.lineTo(x, padding + plotH); }
-    else ctx.lineTo(x, y);
+    const x = pad + (i / (blocked.length - 1 || 1)) * plotW;
+    const y = pad + plotH - (v / maxVal) * plotH;
+    if (i === 0) { ctx.moveTo(x, y); ctx.lineTo(x, pad + plotH); } else ctx.lineTo(x, y);
   });
-  ctx.lineTo(padding + plotH, padding + plotH);
+  ctx.lineTo(pad + plotW, pad + plotH);
   ctx.closePath();
   ctx.fill();
-  // Legend
-  ctx.fillStyle = 'var(--cyan)';
-  ctx.fillRect(10, 10, 12, 12);
-  ctx.fillStyle = 'var(--txt)';
-  ctx.font = '11px system-ui';
-  ctx.fillText('Total', 26, 20);
-  ctx.fillStyle = 'rgba(230,57,70,0.6)';
-  ctx.fillRect(80, 10, 12, 12);
-  ctx.fillStyle = 'var(--txt)';
-  ctx.fillText('Blocked', 96, 20);
+  ctx.fillStyle = '#00BCD4'; ctx.fillRect(10, 10, 12, 12);
+  ctx.fillStyle = '#ECEFF1'; ctx.font = '11px system-ui'; ctx.fillText('Total', 26, 20);
+  ctx.fillStyle = 'rgba(230,57,70,0.6)'; ctx.fillRect(80, 10, 12, 12);
+  ctx.fillStyle = '#ECEFF1'; ctx.fillText('Blocked', 96, 20);
 }
 
-function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":"'"}[c])); }
+/* ================== GROUPS ================== */
+async function loadGroups() {
+  const tbody = $('groupsBody');
+  if (!tbody) return;
+  showSkeleton(tbody, 4, 'text');
+  try {
+    const d = await phJ('groups').catch(() => null);
+    if (!d?.groups) {
+      tbody.innerHTML = '<tr><td colspan="4" class="muted">Tidak tersedia di API v6 ini</td></tr>';
+      return;
+    }
+    tbody.innerHTML = d.groups.map(g =>
+      '<tr>' +
+      '<td>' + esc(g.name || '-') + '</td>' +
+      '<td class="muted">' + esc(g.comment || '-') + '</td>' +
+      '<td><span class="badge ' + (g.enabled !== false ? 'on' : 'off') + '">' + (g.enabled !== false ? 'Enabled' : 'Disabled') + '</span></td>' +
+      '<td class="mono muted">' + fmt(g.id) + '</td>' +
+      '</tr>'
+    ).join('') || '<tr><td colspan="4" class="muted">Tidak ada group.</td></tr>';
+  } catch (e) { console.warn(e); tbody.innerHTML = '<tr><td colspan="4" class="muted">Gagal memuat groups</td></tr>'; }
+}
+
+async function addGroup() {
+  const name = $('groupName')?.value?.trim();
+  const comment = $('groupComment')?.value?.trim();
+  if (!name) return toast('Nama group wajib diisi');
+  const btn = $('groupName')?.parentElement?.querySelector('.btn-cyan');
+  setLoading(btn, true);
+  try {
+    const r = await ph('groups', { method: 'POST', body: JSON.stringify({ name, comment: comment || '' }) });
+    if (!r.ok) throw new Error(await phErr(r));
+    toast('✅ Group dibuat');
+    $('groupName').value = ''; $('groupComment').value = '';
+    loadGroups();
+  } catch (e) { toast('Gagal: ' + e.message); }
+  finally { setLoading(btn, false); }
+}
 
 /* ================== EVENTS ================== */
 $('phToggle').onchange = async e => {
   const enable = e.target.checked;
   try {
     await phSetBlocking(enable, 0);
-    toast(enable ? '🛡️ Blocking DIAKTIFKAN di FTL' : '⏸️ Blocking DINONAKTIFKAN');
+    toast(enable ? '🛡️ Blocking DIAKTIFKAN' : '⏸️ Blocking DINONAKTIFKAN');
     loadPihole();
   } catch (err) { e.target.checked = !enable; toast('Gagal: ' + err.message); }
 };
 
 async function phApplyTimer() {
-  const b = $('phTimer').nextElementSibling;
-  setLoading(b, true);
+  const btn = $('phTimer')?.nextElementSibling;
+  setLoading(btn, true);
   const sec = +$('phTimer').value;
   try {
     await phSetBlocking(false, sec);
-    toast(sec ? `⏱ Blocking mati ${sec} detik (timer FTL)` : '⏸ Blocking mati permanen');
+    toast(sec ? '⏱ Blocking mati ' + sec + ' detik' : '⏸ Blocking mati permanen');
     loadPihole();
   } catch (e) { toast('Gagal: ' + e.message); }
-  finally { setLoading(b, false); }
+  finally { setLoading(btn, false); }
 }
 
 async function gravityUpdate() {
@@ -365,43 +383,43 @@ async function gravityUpdate() {
 }
 
 async function saveUpstreams() {
-  const b = $('upInput').nextElementSibling.nextElementSibling;
-  setLoading(b, true);
+  const btn = $('upInput')?.parentElement?.querySelector('.btn-cyan');
+  setLoading(btn, true);
   const list = $('upInput').value.split(',').map(s => s.trim()).filter(Boolean);
-  if (!list.length) { setLoading(b, false); return toast('Isi minimal satu upstream'); }
+  if (!list.length) { setLoading(btn, false); return toast('Isi minimal satu upstream'); }
   const shapes = [['PUT', list], ['PATCH', { value: list }], ['PATCH', { upstreams: list }], ['PUT', { upstreams: list }]];
   let lastErr = '';
-  for (const [m, b2] of shapes) {
-    const r = await ph('config/dns/upstreams', { method: m, body: JSON.stringify(b2) });
-    if (r.ok) { toast('🔀 Upstream DNS disimpan & diterapkan FTL'); setLoading(b, false); return; }
+  for (const [m, body] of shapes) {
+    const r = await ph('config/dns/upstreams', { method: m, body: JSON.stringify(body) });
+    if (r.ok) { toast('🔀 Upstream DNS disimpan'); setLoading(btn, false); return; }
     lastErr = await phErr(r);
     if (![400, 404, 405].includes(r.status)) break;
   }
   toast('Gagal upstream: ' + lastErr);
-  setLoading(b, false);
+  setLoading(btn, false);
 }
 
 async function loadAdlists() { loadPihole(); }
 
 async function addAdlist() {
-  const url = $('adlistUrl').value.trim();
-  const comment = $('adlistComment').value.trim();
+  const url = $('adlistUrl')?.value?.trim();
+  const comment = $('adlistComment')?.value?.trim();
   if (!url) return toast('URL adlist wajib diisi');
-  const b = $('adlistUrl').parentElement.querySelector('.btn-cyan');
-  setLoading(b, true);
+  const btn = $('adlistUrl')?.parentElement?.querySelector('.btn-cyan');
+  setLoading(btn, true);
   try {
-    const r = await ph('adlists', { method: 'POST', body: JSON.stringify({ address: url, comment: comment || 'via ARUGEN', enabled: true }) });
+    const r = await ph('lists', { method: 'POST', body: JSON.stringify({ address: url, comment: comment || 'via ARUGEN', enabled: true }) });
     if (!r.ok) throw new Error(await phErr(r));
     toast('✅ Adlist ditambahkan');
     $('adlistUrl').value = ''; $('adlistComment').value = '';
     loadPihole();
   } catch (e) { toast('Gagal: ' + e.message); }
-  finally { setLoading(b, false); }
+  finally { setLoading(btn, false); }
 }
 
 async function toggleAdlist(id, enable) {
   try {
-    const r = await ph(`adlists/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ enabled: enable }) });
+    const r = await ph('lists/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ enabled: enable }) });
     if (!r.ok) throw new Error(await phErr(r));
     toast(enable ? '▶️ Adlist diaktifkan' : '⏸️ Adlist dinonaktifkan');
     loadPihole();
@@ -412,7 +430,7 @@ async function deleteAdlist(id) {
   const ok = await openDialog({ title: 'Hapus Adlist', message: 'Hapus adlist ini?', destructive: true, okText: 'Hapus' });
   if (!ok) return;
   try {
-    const r = await ph(`adlists/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const r = await ph('lists/' + encodeURIComponent(id), { method: 'DELETE' });
     if (!r.ok && r.status !== 404) throw new Error(await phErr(r));
     toast('🗑 Adlist dihapus');
     loadPihole();
@@ -422,25 +440,30 @@ async function deleteAdlist(id) {
 async function loadClientsTable() { loadPihole(); }
 
 async function saveDnsSettings() {
-  const b = document.querySelector('#page-pihole .btn-cyan:last-of-type');
-  setLoading(b, true);
+  const btn = document.querySelector('#page-pihole .btn-cyan:last-of-type');
+  setLoading(btn, true);
   const settings = {
-    interface: $('dnsInterface').value || undefined,
-    listeningMode: $('dnsListeningMode').value,
-    blockingMode: $('dnsBlockingMode').value || undefined,
-    edns0: $('dnsEdns0').value === 'true'
+    interface: $('dnsInterface')?.value || '',
+    listeningMode: $('dnsListeningMode')?.value || undefined,
+    port: 53
   };
+  // Blocking mode dipetakan ke nilai v6
+  const bm = $('dnsBlockingMode')?.value;
+  if (bm) settings.blocking = { mode: bm === 'null' ? 'NULL' : String(bm).toUpperCase(), active: true };
+  if ($('dnsEdns0')?.value !== undefined) settings.EDNS0ECS = $('dnsEdns0').value === 'true';
   try {
-    const r = await ph('config/dns', { method: 'PUT', body: JSON.stringify({ dns: settings }) });
+    // Pi-hole v6: config/dns menerima { config: { dns: {...} } }
+    const r = await ph('config/dns', { method: 'PUT', body: JSON.stringify({ config: { dns: settings } }) });
     if (!r.ok) throw new Error(await phErr(r));
     toast('🔀 DNS Settings disimpan');
     loadPihole();
   } catch (e) { toast('Gagal: ' + e.message); }
-  finally { setLoading(b, false); }
+  finally { setLoading(btn, false); }
 }
 
 function phBadgeSum(sum) {
   const b = $('phBadge');
+  if (!b) return;
   if (!sum) { b.className = 'badge off'; b.innerText = 'PI-HOLE: OFFLINE'; return; }
   b.className = 'badge on'; b.innerText = 'PI-HOLE: ONLINE';
 }
@@ -457,3 +480,5 @@ window.toggleAdlist = toggleAdlist;
 window.deleteAdlist = deleteAdlist;
 window.loadClientsTable = loadClientsTable;
 window.saveDnsSettings = saveDnsSettings;
+window.loadGroups = loadGroups;
+window.addGroup = addGroup;

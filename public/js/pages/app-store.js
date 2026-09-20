@@ -131,18 +131,9 @@ async function installApp(appId) {
   setLoading(btn, true);
   
   try {
-    const containerName = 'arugen-' + app.id;
-    const portBinding = app.ports[0]?.split(':')[0] || null;
-    const volumePath = app.volumes[0]?.split(':')[1] || null;
-    
     const r = await api('/api/apps/install', {
       method: 'POST',
-      body: JSON.stringify({
-        imageName: app.image,
-        containerName,
-        portBinding: portBinding ? parseInt(portBinding, 10) : null,
-        volumePath
-      })
+      body: JSON.stringify({ appId })
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
