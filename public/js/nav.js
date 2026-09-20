@@ -178,8 +178,9 @@ function initDrawer() {
 /* ================== THEME TOGGLE ================== */
 function initTheme() {
   const saved = localStorage.getItem('arugen-theme');
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const theme = saved || (prefersDark ? 'dark' : 'light');
+  // Dark default (instruksi). Hormati pilihan tersimpan user; abaikan prefers-color-scheme
+  // untuk menjamin tampilan konsisten "dark by default" di semua perangkat.
+  const theme = saved === 'light' ? 'light' : (saved || 'dark');
   document.documentElement.dataset.theme = theme;
   updateThemeIcons(theme);
 }
