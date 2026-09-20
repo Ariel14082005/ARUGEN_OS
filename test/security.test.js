@@ -191,6 +191,21 @@ test('[FW] Self-lock guard: DENY port server (8080) → 400', async () => {
   assert.match(data.error, /kunci|mengunci/i);
 });
 
+test('[UPDATE] Status update → 200 + repo info (remote ter-redact)', async () => {
+  const { status, data } = await jreq('GET', '/api/update/status');
+  assert.strictEqual(status, 200);
+  assert.ok(data.hasRepo === true);
+  assert.ok(data.branch);
+  // remote MURAL: tidak boleh memuat token/PAT
+  assert.ok(!/@ghp_/.test(data.remote || ''), 'remote tidak memuat PAT: ' + data.remote);
+});
+
+test('[PROXY] Status reverse proxy → 200 + running boolean', async () => {
+  const { status, data } = await jreq('GET', '/api/proxy/status');
+  assert.strictEqual(status, 200);
+  assert.strictEqual(typeof data.running, 'boolean');
+});
+
 test('[PI-HOLE] Endpoint public → 200', async () => {
   for (const p of ['/api/health', '/api/pihole/health']) {
     const { status } = await jreq('GET', p, { auth: false });

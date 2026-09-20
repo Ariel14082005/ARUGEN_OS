@@ -9,6 +9,7 @@ const META = {
   network:    ['NETWORK & VLAN', 'Interface & VLAN management'],
   storage:    ['STORAGE',        'Disk, partisi & mount detail'],
   backup:     ['BACKUP',         'Arsip data penting & restore'],
+  updates:    ['UPDATES',        'Update OS & reverse proxy status'],
   pihole:     ['PI-HOLE',      'DNS & ad-blocking control'],
   fw:         ['FIREWALL & DOMAINS', 'Blacklist / whitelist domain'],
   qlog:       ['QUERY LOG',    'Seluruh permintaan DNS'],
@@ -68,6 +69,7 @@ function go(page) {
   if (page === 'network')     { loadNetwork(); }
   if (page === 'storage')     { loadStorage(); }
   if (page === 'backup')      { loadBackup(); }
+  if (page === 'updates')     { loadUpdates(); }
   if (page === 'pihole')      { loadPihole(); loadPhApp(); }
   if (page === 'fw')          loadDomains();
   if (page === 'qlog')        { loadQueries(); }
@@ -224,6 +226,7 @@ function schedulePage(page) {
   if (page === 'docker')      timers.dk = setInterval(() => loadContainers(), 15000);
   if (page === 'network')     timers.net = setInterval(() => loadNetwork(), 30000);
   if (page === 'storage')     timers.st = setInterval(() => loadStorage(), 30000);
+  if (page === 'updates')     timers.up = setInterval(() => loadUpdates(), 60000);
   if (page === 'pihole')      timers.ph = setInterval(() => { loadPihole(); loadPhApp(); }, 10000);
   if (page === 'qlog')        timers.q = setInterval(() => { if ($('qAuto').checked) loadQueries(); }, 10000);
   checkBackendHealth();

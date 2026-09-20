@@ -40,6 +40,7 @@
     <div class="nav" data-p="network" aria-label="Network & VLAN"><img src="icons/network.svg" alt="" class="nav-icon"> Network & VLAN</div>
     <div class="nav" data-p="storage" aria-label="Storage Manager"><img src="icons/storage.svg" alt="" class="nav-icon"> Storage</div>
     <div class="nav" data-p="backup" aria-label="Backup & Restore"><img src="icons/storage.svg" alt="" class="nav-icon"> Backup</div>
+    <div class="nav" data-p="updates" aria-label="Update Manager"><img src="icons/refresh.svg" alt="" class="nav-icon"> Updates</div>
     
     <div class="nav-section"><span class="section-title">SERVICES</span></div>
     <div class="nav" data-p="pihole" aria-label="Pi-hole"><img src="icons/pihole.svg" alt="" class="nav-icon"> Pi-hole</div>
@@ -257,6 +258,35 @@
             <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Daftar Backup</h3>
             <div class="muted" style="font-size:11px;margin-bottom:8px">Retensi: <span id="bkRet">7</span> backup terakhir otomatis dipertahankan.</div>
             <div style="max-height:420px;overflow:auto"><table><thead><tr><th>Nama</th><th>Tanggal</th><th>Ukuran</th><th>Aksi</th></tr></thead><tbody id="bkList"><tr><td colspan="4" class="muted">Memuat…</td></tr></tbody></table></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ UPDATES & REVERSE PROXY ============ -->
+      <div class="page hidden" id="page-updates">
+        <div class="grid">
+          <div class="card c12">
+            <h3><img src="icons/shield.svg" alt="" class="h3-icon"> Reverse Proxy (Nginx Proxy Manager)</h3>
+            <div class="infoline" id="pxDetail">
+              <span class="badge off" id="pxStatus">—</span>
+              <span id="pxInfo" class="muted">Memuat…</span>
+              <div style="margin-top:10px"><a class="btn btn-cyan" href="#app-store" onclick="go('app-store')">Instal dari App Store</a></div>
+            </div>
+          </div>
+
+          <div class="card c12">
+            <h3><img src="icons/refresh.svg" alt="" class="h3-icon"> Update Manager &nbsp;<span class="badge" id="upBadge">—</span></h3>
+            <div class="infoline">
+              <div><span class="muted">Branch:</span> <b class="mono" id="upBranch">—</b></div>
+              <div><span class="muted">Versi saat ini:</span> <span class="mono" id="upCurrent">—</span></div>
+              <div><span class="muted">Versi upstream:</span> <span class="mono" id="upStream">—</span></div>
+              <div><span class="muted">Commit:</span> <span class="mono" id="upAhead">—</span> / <span class="mono" id="upBehind">—</span></div>
+              <div class="muted" id="upMsg" style="margin-top:8px"></div>
+              <div style="margin-top:12px">
+                <button class="btn btn-cyan" id="upBtn" onclick="applyUpdate()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Terapkan Update</button>
+                <button class="btn btn-ghost" onclick="loadUpdates()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Rifreser</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -542,6 +572,7 @@
 <script src="js/pages/network.js"></script>
 <script src="js/pages/storage.js"></script>
 <script src="js/pages/backup.js"></script>
+<script src="js/pages/updates.js"></script>
 <script src="js/pages/pihole.js"></script>
 <script src="js/pages/domains.js"></script>
 <script src="js/pages/queries.js"></script>

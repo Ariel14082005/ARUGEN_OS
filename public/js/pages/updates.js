@@ -1,0 +1,51 @@
+/* ================== UPDATES & REVERSE PROXY ================== */
+let upBusy = false;
+
+async function loadUpdates() {
+  const btn = $('upBtn');
+  try {
+    // Reverse proxy status
+    const px = await api('/api/proxy/status').then(r => r.json()).catch(() => null);
+    if (px) {
+      if ($('pxStatus')) { const s = $('pxStatus'); s.className = 'badge ' + (px.running ? 'on' : 'off'); s.textContent = px.running ? 'AKTIF' : 'NON-AKTIF'; }
+      if ($('pxInfo')) $('pxInfo').innerText = px.detail;
+    }
+    // Update status
+    const r = await api('/api/update/status').then(r => r.json()).catch(() => null);
+    if (!r) return;
+    if ($('upBranch')) $('upBranch').innerText = r.hasRepo ? (r.branch || '—') : 'bukan repo';
+    if ($('upCurrent')) $('upCurrent').innerText = r.current ? r.current.slice(0, 8) : '—';
+    if ($('upStream')) $('upStream').innerText = r.upstream ? r.upstream.slice(0, 8) : '—';
+    if ($('upAhead')) $('upAhead').innerText = String(r.ahead ?? '—');
+    if ($('upBehind')) $('upBehind').innerText = String(r.behind ?? '—');
+    if ($('upMsg')) $('upMsg').innerText = (r.message || '') + (r.dirty ? ' (ada perubahan lokal)' : '');
+    if ($('upBadge')) {
+      const el = $('upBadge');
+      el.className = 'badge ' + (r.updateAvailable ? 'warn' : 'on');
+      el.textContent = r.updateAvailable ? 'UPDATE TERSEDIA' : 'SUDAH TERBARU';
+    }
+    if (btn) btn.disabled = !r.updateAvailable;
+  } catch (e) { console.warn(e); }
+}
+
+async function applyUpdate() {
+  if (upBusy) return;
+  const btn = $('upBtn');
+  const ok = window.confirm('Terapkan update sekarang?\n\nPeringatan:\n• Backup otomatis dibuat dulu.\n• Perubahan lokal (bila ada) akan di-stash lalu dibuka kembali.\n• Setelah update Anda HARUS login ulang.');
+  if (!ok) return;
+  upBusy = true; if (btn) { btn.disabled = true; btn.textContent = ' Mengupdate…'; }
+  toast('⚠ Update berjalan… (server restart)');
+  try {
+    const r = await api('/api/update/apply', { method: 'POST', body: JSON.stringify({}) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ ' + d.message);
+    setTimeout(() => { window.location.href = '/'; }, 800);
+  } catch (e) {
+    toast('❌ ' + e.message);
+    loadUpdates();
+  } finally { upBusy = false; if (btn) btn.textContent = ' Terapkan Update'; }
+}
+
+window.loadUpdates = loadUpdates;
+window.applyUpdate = applyUpdate;

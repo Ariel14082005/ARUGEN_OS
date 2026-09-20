@@ -548,6 +548,42 @@ app.delete('/api/firewall/rule', async (req, res) => {
 });
 
 // ==========================================
+// 1.6 REVERSE PROXY (Nginx Proxy Manager) + UPDATE MANAGER
+// ==========================================
+app.get('/api/proxy/status', async (req, res) => {
+  // status Nginx Proxy Manager (container) bila terpasang
+  let running = false, port = '8081', detail = 'Belum terpasang. Install dari App Store (nginxproxymanager).';
+  try {
+    const containers = await docker.listContainers({ all: true });
+    const npm = (containers || []).find(c => (c.Names || []).some(n => /nginxproxymanager|npm|nginx-proxy/i.test(n)));
+    if (npm) {
+      running = npm.State === 'running';
+      detail = `Container ${npm.Names[0]} (${npm.Image}) — ${running ? 'RUNNING' : (npm.State || '—')}`;
+      const ports = npm.Ports || [];
+      const web = ports.find(p => p.PrivatePort === 81) || ports[0];
+      port = web?.PublicPort ? String(web.PublicPort) : '81';
+    }
+  } catch (e) { detail = 'Docker tidak tersedia.'; }
+  res.json({ success: true, running, port, detail });
+});
+
+app.get('/api/update/status', async (req, res) => {
+  try {
+    const s = await updateMgr.status();
+    res.json({ success: true, ...s });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/update/apply', async (req, res) => {
+  try {
+    const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false });
+    // Force re-login: invalidasi semua token aktif (update mewajibkan login ulang)
+    validAccessTokens.clear();
+    res.json({ success: true, ...r, reLoginRequired: true });
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+// ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
 // ==========================================
 const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;
@@ -691,6 +727,7 @@ app.delete('/api/network/vlan', async (req, res) => {
 const appStore = require('./services/appstore/manifest');
 const backupMgr = require('./services/backup');
 const fwMgr = require('./services/firewall');
+const updateMgr = require('./services/update');
 let APP_CATALOG = {}; // id -> manifest (di-load saat boot)
 function reloadAppCatalog() {
   const m = appStore.loadAll();
