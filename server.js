@@ -236,7 +236,7 @@ app.post('/api/refresh', (req, res) => {
 });
 
 app.use('/api', (req, res, next) => {
-  if (['/login', '/refresh', '/health', '/bootstrap', '/system/uptime', '/pihole/health', '/pihole/config', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
+  if (['/login', '/refresh', '/health', '/bootstrap', '/system/uptime', '/pihole/health', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
   // Token HANYA via Authorization: Bearer (TIDAK menerima token query string —
   // mencegah kebocoran token lewat Referer / URL yang dibagikan).
   const h = req.headers['authorization'];
