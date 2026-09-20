@@ -249,7 +249,7 @@ Uninstaller TIDAK menghapus root filesystem, user, konfigurasi SSH, ataupun memu
 - Secret tidak disimpan di source/API-response/log/git diff/frontend. CI menjalankan secret-scan.
 - **Docker socket** (bila digunakan) diperlakukan **privileged** dan **tidak** diexpose ke network.
 - Dashboard **tidak** diasumsikan aman untuk internet langsung. Deploy melalui **LAN terpercaya**, **VPN**, **Tailscale**, atau **reverse proxy HTTPS**.
-- Lihat `SECURITY.md`.
+- Lihat `SECURITY.md` dan `docs/DEPLOYMENT.md` (panduan lengkap LAN/VPN/Tailscale/reverse-proxy HTTPS, tanpa exposure publik langsung).
 
 ## Feature Maturity
 

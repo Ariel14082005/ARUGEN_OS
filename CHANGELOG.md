@@ -13,8 +13,12 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 
 ### Added
 - **Security hardening** (phase 7.x): constant-time login (anti username enumeration), Pi-hole fail-closed (tanpa default `admin`), canonical user store di `ARUGEN_DATA_DIR` (atomic write, permission 0600/0700, migrasi legacy aman), CSP `Report-Only` + diagnostics admin-only, WebSocket origin + terminal single-use ticket, filesystem jail + sensitive-file policy, HTML escaping XSS.
+- **Auth & access** (7.3): lockout map dibatasi ukurannya (anti memory-leak DoS); refresh merotasi & me-revoke access token lama; reboot butuh re-auth + cooldown.
+- **User-input boundaries** (7.4): File Manager dilarang memodifikasi source aplikasi; upload dibatasi 200 MB (`MAX_UPLOAD_MB`) + base-name & sensitive-pattern; Firewall/VLAN bounds divalidasi.
+- **Host control** (7.5): Central Command Executor (`services/executor.js`, allowlist binary + timeout); Update Manager auto-rollback bila verifikasi pasca-pull gagal; backup/restore anti path-traversal (base-only) & target `.env` memakai `ENV_FILE`.
 - **Release & dependency hardening** (phase 7.2): harness integration test **hermetik** (`test/helpers/`) — instance server temporer (port acak, data/env ke tmpdir, Pi-hole auto-bootstrap dimatikan), CI terpecah menjadi `unit` / `integration` (ephemeral) / `audit`, audit gate `npm audit --omit=dev --audit-level=high` tanpa `|| true`.
 - **Metadata**: `package.json` kini berisi `name`/`version 5.7.0-beta`/`engines >=20`/`license MIT`/`repository`; `install.sh` & README disinkronkan ke versi yang sama; lisensi MIT.
+- **Public beta prep** (7.6): `docs/DEPLOYMENT.md` (LAN/VPN/Tailscale/reverse proxy HTTPS, no public exposure), `docs/RELEASE.md` (checklist), README keamanan diperluas; CI cek konsistensi versi.
 
 ### Changed
 - Env-file path dapat diarahkan via `ARUGEN_ENV_FILE` (aman untuk instance test).

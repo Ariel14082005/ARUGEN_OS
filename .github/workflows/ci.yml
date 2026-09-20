@@ -30,6 +30,13 @@ jobs:
       - name: Validate all app manifests
         run: node -e "const {loadAll}=require('./services/appstore/manifest');const m=loadAll();if(m.size<1)process.exit(1);console.log('manifests OK:',m.size)"
 
+      - name: Version consistency (package.json === install.sh)
+        run: |
+          PKG=$(node -p "require('./package.json').version")
+          SH=$(grep -oP 'VERSION="\K[^"]+' install.sh)
+          echo "package.json=$PKG install.sh=$SH"
+          [ "$PKG" = "$SH" ] || { echo "::error::Version tidak sinkron"; exit 1; }
+
       - name: Unit tests (pure, no server)
         run: npm run test:unit
 
