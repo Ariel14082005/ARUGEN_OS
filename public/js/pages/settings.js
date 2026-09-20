@@ -106,9 +106,14 @@ $('pwForm').onsubmit = async e => {
 async function rebootServer() {
   const ok = await openDialog({ title: 'Reboot Server', message: 'Reboot server sekarang? Proses ini akan menghentikan semua layanan sementara.', destructive: true, okText: 'Reboot' });
   if (!ok) return;
+  // Re-authentication: konfirmasi password admin utk aksi destruktif.
+  const pw = await openDialog({ title: 'Konfirmasi Password', message: 'Masukkan password admin Anda untuk melanjutkan reboot.', prompt: true, okText: 'Reboot' });
+  if (!pw) return;
   const b = document.querySelector('#page-settings .btn-red');
   setLoading(b, true);
-  await api('/api/system/reboot', { method: 'POST' });
-  toast('Perintah reboot dikirim…');
+  const r = await api('/api/system/reboot', { method: 'POST', body: JSON.stringify({ password: pw }) });
+  const d = await r.json().catch(() => ({}));
   setLoading(b, false);
+  if (d.error) { toast(d.error); return; }
+  toast('Perintah reboot dikirim…');
 }

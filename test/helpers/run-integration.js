@@ -21,6 +21,7 @@ const TEST_DIR = path.join(__dirname, '..');
 // File integration = yang menimpa menjalankan terhadap server hidup (memuat
 // penanda BASE server). Unit murni TIDAK dimasukkan.
 const INTEGRATION_FILES = [
+  'auth-access.test.js',
   'auth-constant-time.test.js',
   'files-access.test.js',
   'pihole-config.test.js',

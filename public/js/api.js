@@ -40,7 +40,7 @@ async function api(p, o = {}) {
     try {
       rr = await fetchWithTimeout('/api/refresh', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: RT })
+        body: JSON.stringify({ refreshToken: RT, accessToken: AT })
       });
     } catch (_) { rr = null; }
     if (rr && rr.ok) {

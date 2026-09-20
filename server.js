@@ -130,6 +130,25 @@ const generateToken = p => p + '-' + crypto.randomBytes(32).toString('hex');
 const failedAttempts = new Map();
 const MAX_FAILED = 5;
 const LOCK_DURATION = 15 * 60 * 1000;
+// Batas agar Map lockout tidak tumbuh tanpa batas (anti memory-leak DoS via
+// banyak username acak). Prune dilakukan inline saat registerFail/checkLock.
+const MAX_FAILED_TRACK = 2000;
+
+function pruneFailedAttempts() {
+  if (failedAttempts.size <= MAX_FAILED_TRACK) return;
+  const now = Date.now();
+  for (const [u, r] of failedAttempts) {
+    if (now > (r.lockedUntil || 0)) failedAttempts.delete(u);
+    if (failedAttempts.size <= MAX_FAILED_TRACK) break;
+  }
+  // masih melebihi? buang dari depan (LRU sederhana)
+  if (failedAttempts.size > MAX_FAILED_TRACK) {
+    for (const u of failedAttempts.keys()) {
+      if (failedAttempts.size <= MAX_FAILED_TRACK) break;
+      failedAttempts.delete(u);
+    }
+  }
+}
 
 setInterval(() => {
   const now = Date.now();
@@ -210,6 +229,7 @@ app.get('/api/bootstrap', async (req, res) => {
 });
 
 function checkLock(username) {
+  pruneFailedAttempts();
   const rec = failedAttempts.get(username);
   if (rec?.lockedUntil && Date.now() < rec.lockedUntil) {
     return `Akun dikunci sementara. Coba lagi dalam ±${Math.ceil((rec.lockedUntil - Date.now()) / 60000)} menit.`;
@@ -217,6 +237,7 @@ function checkLock(username) {
   return null;
 }
 function registerFail(username) {
+  pruneFailedAttempts();
   const rec = failedAttempts.get(username) || { count: 0 };
   rec.count++;
   if (rec.count >= MAX_FAILED) { rec.lockedUntil = Date.now() + LOCK_DURATION; rec.count = 0; }
@@ -248,10 +269,14 @@ app.post('/api/login', loginLimiter, async (req, res) => {
 });
 
 app.post('/api/refresh', (req, res) => {
-  const { refreshToken } = req.body || {};
+  const { refreshToken, accessToken } = req.body || {};
   const rec = refreshToken && validRefreshTokens.get(refreshToken);
   if (!rec || Date.now() > rec.exp) return res.status(401).json({ error: 'Refresh token tidak valid.' });
+  // Rotasi: refresh token lama langsung dibuang (single-use).
   validRefreshTokens.delete(refreshToken);
+  // Revoke akses token lama bila dikirim (session-rotation: token yang di-refresh
+  // tidak boleh tetap valid). Tanpa ini token akses lama baru hangus saat alami exp.
+  if (typeof accessToken === 'string' && validAccessTokens.has(accessToken)) validAccessTokens.delete(accessToken);
   const newAccess = generateToken('AT');
   const newRefresh = generateToken('RT');
   const csrf = generateToken('CF');
@@ -483,8 +508,22 @@ app.get('/api/system', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+let lastRebootAt = 0;
 app.post('/api/system/reboot', (req, res) => {
-  secLog('REBOOT', 'Perintah reboot', req.ip);
+  // Cooldown: hindari reboot beruntun karena mis-click / robot (proteksi 10 detik).
+  const now = Date.now();
+  if (now - lastRebootAt < 10000) {
+    return res.status(429).json({ error: 'Perintah reboot baru saja dikirim. Harap tunggu beberapa detik.' });
+  }
+  // Re-authentication utk aksi destruktif: admin wajib menyertakan password-nya lagi.
+  const { password } = req.body || {};
+  const who = req.tokenRec; // sudah pasti admin (middleware RBAC)
+  if (!who || typeof password !== 'string' || !usersMgr.verifyPassword(who.username, password, DUMMY_HASH).ok) {
+    secLog('REAUTH_DENY', 'reboot tanpa re-auth', req.ip);
+    return res.status(403).json({ error: 'Konfirmasi diperlukan: masukkan password Anda untuk reboot.' });
+  }
+  lastRebootAt = now;
+  secLog('REBOOT', 'Perintah reboot (re-auth ok)', req.ip);
   res.json({ success: true, message: 'Server direstart...' });
   setTimeout(() => execFile('reboot', [], () => {}), 500);
 });
