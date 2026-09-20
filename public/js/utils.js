@@ -2,13 +2,17 @@
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n || 0).toLocaleString('id');
 const nowSec = () => Math.floor(Date.now() / 1000);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => {
-  if (c === '&') return '&';
-  if (c === '<') return '<';
-  if (c === '>') return '>';
-  if (c === '"') return '"';
-  return '&apos;';
-});
+
+// esc: HTML-escape untrusted text yang di-interpolasi ke DOM via innerHTML.
+// Meng-encode & < > " ' menjadi entitas HTML sehingga tidak dapat menjadi
+// tag/atribut/event handler (pencegahan stored/reflected XSS). Ini adalah
+// encoding HTML standar (bukan regex blacklist) dan dependency-free.
+const escMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => escMap[c]);
+
+// escAttr: escape untuk konteks nilai atribut HTML (double-quoted). Mapping
+// yang sama dengan esc() — aman untuk " dan '. Dipakai untuk data-* / atribut.
+const escAttr = s => esc(s);
 
 // escJs: aman untuk nilai string yang dipakai sebagai JS string literal di dalam
 // atribut event HTML, mis. onclick="fn(${escJs(x)}")". JSON.stringify membuat
@@ -49,5 +53,12 @@ function safeAsync(fn, fallback) {
   };
 }
 
-window.addEventListener('error', e => { console.error('Global error:', e.error); });
-window.addEventListener('unhandledrejection', e => { console.error('Unhandled rejection:', e.reason); });
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', e => { console.error('Global error:', e.error); });
+  window.addEventListener('unhandledrejection', e => { console.error('Unhandled rejection:', e.reason); });
+}
+
+// Ekspor untuk unit test di Node (tidak mengubah perilaku browser).
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { esc, escAttr, escJs, fmt, nowSec };
+}
