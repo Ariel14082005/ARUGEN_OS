@@ -389,6 +389,47 @@ app.get('/api/services', async (req, res) => {
 });
 
 // ==========================================
+// 1.2 STORAGE MANAGER — detail disk/partisi/mount + SMART/temp/health
+// Note: FORMAT disk TIDAK disediakan sebagai fitur default (destructive).
+// ==========================================
+const SMART_OK_RE = /test\s+result.*\b(passed|ok)\b|^\s*(passed|ok)\s*$/im;
+app.get('/api/storage', async (req, res) => {
+  try {
+    const [diskLayout, blockDevices, fsSize] = await Promise.all([
+      si.diskLayout(), si.blockDevices(), si.fsSize()
+    ]);
+
+    // partisi & mount detail
+    const partitions = (blockDevices || []).map(b => ({
+      name: b.name, type: b.type, size: b.size, mount: b.mount || b.mountpoint || '',
+      label: b.label || '', model: b.model || '', vendor: b.vendor || '',
+      ro: !!b.ro, removable: !!b.removable, device: b.device || ''
+    }));
+
+    const mounts = (fsSize || []).map(f => ({
+      mount: f.mount, fs: f.fs, type: f.type || f.fs || '',
+      size: f.size, used: f.used, available: f.available,
+      use: f.use ?? (f.size > 0 ? Math.round((f.used / f.size) * 100) : 0)
+    }));
+
+    // disk fisik + SMART health/temperature (jika tersedia dari kernel)
+    const disks = (diskLayout || []).map(d => ({
+      device: d.device || d.name || '',
+      name: d.name || d.device || '',
+      type: d.type || '',
+      interfaceType: d.interfaceType || '',
+      size: d.size || 0,
+      temperature: d.temperature, // bisa null jika tidak didukung
+      smartStatus: /error|fail/i.test(String(d.smartStatus || '')) ? 'FAULT' :
+        (String(d.smartStatus || '').toLowerCase().includes('ok') || !d.smartStatus ? 'OK' : String(d.smartStatus)),
+      vendor: d.vendor || '', model: d.model || '', serialNum: d.serialNum || ''
+    }));
+
+    res.json({ success: true, ts: Date.now(), disks, partitions, mounts });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
 // ==========================================
 const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;

@@ -38,6 +38,7 @@
     <div class="nav" data-p="docker" aria-label="Docker & Apps"><img src="icons/docker.svg" alt="" class="nav-icon"> Docker & Apps</div>
     <div class="nav" data-p="app-store" aria-label="App Store"><img src="icons/store.svg" alt="" class="nav-icon"> App Store</div>
     <div class="nav" data-p="network" aria-label="Network & VLAN"><img src="icons/network.svg" alt="" class="nav-icon"> Network & VLAN</div>
+    <div class="nav" data-p="storage" aria-label="Storage Manager"><img src="icons/storage.svg" alt="" class="nav-icon"> Storage</div>
     
     <div class="nav-section"><span class="section-title">SERVICES</span></div>
     <div class="nav" data-p="pihole" aria-label="Pi-hole"><img src="icons/pihole.svg" alt="" class="nav-icon"> Pi-hole</div>
@@ -185,6 +186,33 @@
               <table><thead><tr><th>Nama</th><th>ID</th><th>Parent</th><th>Aksi</th></tr></thead>
               <tbody id="vlBody"></tbody></table>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ STORAGE MANAGER ============ -->
+      <div class="page hidden" id="page-storage">
+        <div class="grid">
+          <div class="card c12">
+            <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Storage Manager
+              <button class="btn btn-ghost" onclick="loadStorage('force')"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+            </h3>
+            <div class="muted" style="font-size:12px;margin-bottom:12px">Detail disk fisik, partisi, dan mount. Kapasitas aktual. Sulihat SMART & suhu bila kernel mendukung.</div>
+          </div>
+
+          <div class="card c12">
+            <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Disks</h3>
+            <div style="max-height:360px;overflow:auto"><table><thead><tr><th>Device</th><th>Model</th><th>Tipe</th><th>Interface</th><th>Ukuran</th><th>SMART</th><th>Suhu</th></tr></thead><tbody id="stDisks"></tbody></table></div>
+          </div>
+
+          <div class="card c6">
+            <h3><img src="icons/network.svg" alt="" class="h3-icon"> Partitions</h3>
+            <div style="max-height:360px;overflow:auto"><table><thead><tr><th>Nama</th><th>Type</th><th>Mount</th><th>Ukuran</th></tr></thead><tbody id="stParts"></tbody></table></div>
+          </div>
+
+          <div class="card c6">
+            <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Mounts</h3>
+            <div style="max-height:360px;overflow:auto"><table><thead><tr><th>Mount</th><th>FS</th><th>Used</th><th>Available</th><th>%</th></tr></thead><tbody id="stMounts"></tbody></table></div>
           </div>
         </div>
       </div>
@@ -468,6 +496,7 @@
 <script src="js/pages/files.js"></script>
 <script src="js/pages/containers.js"></script>
 <script src="js/pages/network.js"></script>
+<script src="js/pages/storage.js"></script>
 <script src="js/pages/pihole.js"></script>
 <script src="js/pages/domains.js"></script>
 <script src="js/pages/queries.js"></script>
