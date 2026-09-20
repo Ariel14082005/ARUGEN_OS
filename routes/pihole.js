@@ -12,7 +12,10 @@ const fs = require('fs');
 
 const PH_ENV = path.join(__dirname, '..', '.env');
 const PIHOLE_URL = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';
-const PIHOLE_PASS = process.env.PIHOLE_PASSWORD || 'admin';
+// M6 fail-closed: TIDAK ada credential default/'admin'. Bila credential
+// Pi-hole tidak tersedia, autentikasi backend gagal (fail-closed), bukan
+// menebak default admin. Credential runtime berasal dari phCfg
+// (env / resolvePassword), bukan di-capture saat require.
 
 const PH = { url: '', pass: '', sid: null, csrf: null, exp: 0 };
 
@@ -169,8 +172,11 @@ module.exports = function createPiholeRouter(deps) {
           body: JSON.stringify({ blocking: !!enabled, timer: Number(seconds) || 0 })
         });
       } else {
+        // v5 legacy: pakai kredensial runtime (bukan const saat require).
+        // Bila kosong -> auth gagal (fail-closed), tanpa default 'admin'.
+        const v5Auth = PH.pass || phCfg.PIHOLE_PASSWORD || '';
         const p = enabled ? 'enable' : ('disable' + (seconds ? '=' + Number(seconds) : ''));
-        await phFetch('/admin/api.php?' + p + '&auth=' + encodeURIComponent(PIHOLE_PASS));
+        await phFetch('/admin/api.php?' + p + '&auth=' + encodeURIComponent(v5Auth));
       }
       secLog('PIHOLE_TOGGLE', enabled ? 'ON' : 'OFF', req.ip);
       res.json({ success: true });
