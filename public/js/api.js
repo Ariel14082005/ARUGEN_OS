@@ -23,12 +23,17 @@ function abortAll() {
 
 /* ================== AUTH ================== */
 let AT = localStorage.getItem('at'), RT = localStorage.getItem('rt');
+let CF = localStorage.getItem('cf'); // CSRF token (double-submit)
 
 /* ================== API ================== */
 async function api(p, o = {}) {
   o.headers = o.headers || {};
   if (typeof o.body === 'string') o.headers['Content-Type'] = 'application/json';
-  if (AT) o.headers['Authorization'] = 'Bearer ' + AT;
+  if (AT) {
+    o.headers['Authorization'] = 'Bearer ' + AT;
+    // CSRF double-submit pada mutasi (server memverifikasi hanya utk non-GET)
+    o.headers['X-CSRF-Token'] = CF || '';
+  }
   let r = await fetchWithTimeout(p, o);
   if (r.status === 401 && RT) {
     let rr;
@@ -40,9 +45,10 @@ async function api(p, o = {}) {
     } catch (_) { rr = null; }
     if (rr && rr.ok) {
       const d = await rr.json();
-      AT = d.accessToken; RT = d.refreshToken;
-      localStorage.setItem('at', AT); localStorage.setItem('rt', RT);
+      AT = d.accessToken; RT = d.refreshToken; CF = d.csrf;
+      localStorage.setItem('at', AT); localStorage.setItem('rt', RT); localStorage.setItem('cf', CF);
       o.headers['Authorization'] = 'Bearer ' + AT;
+      o.headers['X-CSRF-Token'] = CF;
       r = await fetchWithTimeout(p, o);
     }
     if (r.status === 401) doLogout('Sesi berakhir, silakan masuk kembali');
@@ -84,8 +90,8 @@ async function phGravity() {
 
 /* ================== LOGOUT ================== */
 function doLogout(msg = '') {
-  AT = RT = null;
-  localStorage.removeItem('at'); localStorage.removeItem('rt');
+  AT = RT = null; CF = null;
+  localStorage.removeItem('at'); localStorage.removeItem('rt'); localStorage.removeItem('cf');
   Object.values(timers).forEach(clearInterval);
   timers = {};
   abortAll();
@@ -119,8 +125,8 @@ $('loginForm').onsubmit = async e => {
   });
   const d = await r.json();
   if (!r.ok) { $('loginErr').innerText = d.error || 'Gagal'; return; }
-  AT = d.accessToken; RT = d.refreshToken;
-  localStorage.setItem('at', AT); localStorage.setItem('rt', RT);
+  AT = d.accessToken; RT = d.refreshToken; CF = d.csrf;
+  localStorage.setItem('at', AT); localStorage.setItem('rt', RT); localStorage.setItem('cf', CF);
   localStorage.setItem('username', d.username || ''); localStorage.setItem('role', d.role || 'user');
   window.__currentUser = d.username || 'admin';
   window.__currentRole = d.role || 'user';

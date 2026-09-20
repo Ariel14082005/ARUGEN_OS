@@ -13,6 +13,7 @@ const P = process.env.ARUGEN_TEST_PASS || 'admin';
 
 // Login TUNGGAL di scope modul (hindari rate-limit & race antar-test).
 let TOKEN = null;
+let CSRF = null;
 
 async function login() {
   const r = await fetch(BASE + '/api/login', {
@@ -27,7 +28,13 @@ async function jreq(method, p, { body, auth = true, headers = {} } = {}) {
   if (auth) await loginReady; // pastikan TOKEN siap
   const h = { ...headers };
   if (body !== undefined && typeof body === 'object') h['Content-Type'] = 'application/json';
-  if (auth && TOKEN) h['Authorization'] = 'Bearer ' + TOKEN;
+  if (auth && TOKEN) {
+    h['Authorization'] = 'Bearer ' + TOKEN;
+    // CSRF double-submit: wajib pada mutasi (POST/PUT/DELETE/PATCH)
+    if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method.toUpperCase()) && CSRF) {
+      h['X-CSRF-Token'] = CSRF;
+    }
+  }
   const res = await fetch(BASE + p, {
     method, headers: h,
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -39,7 +46,7 @@ async function jreq(method, p, { body, auth = true, headers = {} } = {}) {
 
 // Boot: login SEKALI di scope modul (hindari rate-limit & race).
 // Tidak ada `before` di node:test v20; gunakan promise yang di-await tiap test.
-const loginReady = login().then(d => { TOKEN = d.accessToken; return d; }).catch(e => { console.error('[test] login gagal:', e.message); return null; });
+const loginReady = login().then(d => { TOKEN = d.accessToken; CSRF = d.csrf; return d; }).catch(e => { console.error('[test] login gagal:', e.message); return null; });
 
 test('[AUTH] Login benar → 200 + token', async () => {
   const { status, data } = await jreq('POST', '/api/login', { auth: false, body: { username: U, password: P } });
@@ -79,12 +86,35 @@ test('[AUTH] Logout → token menjadi tidak valid', async () => {
   // logout DENGAN token yang akan dihapus (header + body)
   const lo = await fetch(BASE + '/api/logout', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + l.accessToken },
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + l.accessToken, 'X-CSRF-Token': l.csrf },
     body: JSON.stringify({ accessToken: l.accessToken })
   });
   assert.strictEqual(lo.status, 200, 'logout sukses');
   const after = await fetch(BASE + '/api/system', { headers: { Authorization: 'Bearer ' + l.accessToken } });
   assert.strictEqual(after.status, 401, 'token yang di-logout invalid, dapat: ' + after.status);
+});
+
+test('[CSRF] Mutasi TANPA X-CSRF-Token → 403', async () => {
+  await loginReady;
+  const res = await fetch(BASE + '/api/backup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN }
+  });
+  assert.strictEqual(res.status, 403, 'CSRF wajib pada mutasi, dapat: ' + res.status);
+});
+
+test('[CSRF] Mutasi dengan token CSRF SALAH → 403', async () => {
+  await loginReady;
+  const res = await fetch(BASE + '/api/backup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN, 'X-CSRF-Token': 'salah-invalid-token' }
+  });
+  assert.strictEqual(res.status, 403, 'CSRF salah ditolak, dapat: ' + res.status);
+});
+
+test('[AUTH] Token VIA QUERY STRING ditolak (anti leak Referer)', async () => {
+  const { status } = await jreq('GET', '/api/system?token=xxx', { auth: false });
+  assert.strictEqual(status, 401, 'query-string token tidak lagi diterima, dapat: ' + status);
 });
 
 test('[FILE] Traversal ../ → ditolak', async () => {
@@ -226,7 +256,7 @@ test('[RBAC] viewer role: GET allowed, POST mutasi → 403', async () => {
   // admin buat user viewer test
   const login = await fetch('http://127.0.0.1:8080/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'admin' }) });
   const admin = await login.json();
-  const add = await fetch('http://127.0.0.1:8080/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + admin.accessToken }, body: JSON.stringify({ username: 'tviewer', password: 'tviewpass123', role: 'user' }) });
+  const add = await fetch('http://127.0.0.1:8080/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + admin.accessToken, 'X-CSRF-Token': admin.csrf }, body: JSON.stringify({ username: 'tviewer', password: 'tviewpass123', role: 'user' }) });
   assert.strictEqual(add.status, 200);
 
   const vl = await fetch('http://127.0.0.1:8080/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'tviewer', password: 'tviewpass123' }) });
@@ -245,7 +275,7 @@ test('[RBAC] viewer role: GET allowed, POST mutasi → 403', async () => {
   assert.strictEqual(delUsers.status, 403);
 
   // bersihkan user test
-  await fetch('http://127.0.0.1:8080/api/users', { method: 'DELETE', headers: { Authorization: 'Bearer ' + admin.accessToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'tviewer' }) });
+  await fetch('http://127.0.0.1:8080/api/users', { method: 'DELETE', headers: { Authorization: 'Bearer ' + admin.accessToken, 'Content-Type': 'application/json', 'X-CSRF-Token': admin.csrf }, body: JSON.stringify({ username: 'tviewer' }) });
 });
 
 test('[PI-HOLE] Endpoint public → 200', async () => {

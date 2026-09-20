@@ -123,10 +123,25 @@ setInterval(() => {
   if (failedAttempts.size > 10000) failedAttempts.clear();
 }, 10 * 60 * 1000).unref();
 
+const SECURITY_LOG_MAX = 5 * 1024 * 1024; // 5 MB sebelum di-rotasi
+const SECURITY_LOG_KEEP = 2; // security.log + security.log.1
+
+function rotateSecurityLog() {
+  const logPath = path.join(__dirname, 'security.log');
+  try {
+    if (fs.existsSync(logPath) && fs.statSync(logPath).size > SECURITY_LOG_MAX) {
+      const old = logPath + '.1';
+      if (fs.existsSync(old)) fs.unlinkSync(old);
+      fs.renameSync(logPath, old);
+    }
+  } catch {}
+}
+
 function secLog(event, detail, ip) {
   const line = `${new Date().toISOString()} [${event}] ip=${ip || '-'} ${detail}`;
   console.log(line);
   try {
+    rotateSecurityLog();
     const logPath = path.join(__dirname, 'security.log');
     if (!fs.existsSync(logPath)) fs.writeFileSync(logPath, '', { mode: 0o600 });
     fs.appendFileSync(logPath, line + '\n', { mode: 0o600 });
@@ -201,10 +216,11 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   failedAttempts.delete(uname);
   const accessToken = generateToken('AT');
   const refreshToken = generateToken('RT');
-  validAccessTokens.set(accessToken, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: v.user.role, username: v.user.username });
+  const csrf = generateToken('CF');
+  validAccessTokens.set(accessToken, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: v.user.role, username: v.user.username, csrf });
   validRefreshTokens.set(refreshToken, { exp: Date.now() + REFRESH_TOKEN_EXPIRY, role: v.user.role, username: v.user.username });
   secLog('LOGIN_OK', `"${uname}" role=${v.user.role}`, req.ip);
-  res.json({ accessToken, refreshToken, username: v.user.username, role: v.user.role, expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
+  res.json({ accessToken, refreshToken, csrf, username: v.user.username, role: v.user.role, expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
 });
 
 app.post('/api/refresh', (req, res) => {
@@ -214,29 +230,37 @@ app.post('/api/refresh', (req, res) => {
   validRefreshTokens.delete(refreshToken);
   const newAccess = generateToken('AT');
   const newRefresh = generateToken('RT');
-  validAccessTokens.set(newAccess, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: rec.role, username: rec.username });
+  const csrf = generateToken('CF');
+  validAccessTokens.set(newAccess, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: rec.role, username: rec.username, csrf });
   validRefreshTokens.set(newRefresh, { exp: Date.now() + REFRESH_TOKEN_EXPIRY, role: rec.role, username: rec.username });
-  res.json({ accessToken: newAccess, refreshToken: newRefresh, username: rec.username, role: rec.role });
+  res.json({ accessToken: newAccess, refreshToken: newRefresh, csrf, username: rec.username, role: rec.role });
 });
 
 app.use('/api', (req, res, next) => {
   if (['/login', '/refresh', '/health', '/bootstrap', '/system/uptime', '/pihole/health', '/pihole/config', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
-  let token;
+  // Token HANYA via Authorization: Bearer (TIDAK menerima token query string —
+  // mencegah kebocoran token lewat Referer / URL yang dibagikan).
   const h = req.headers['authorization'];
-  if (h?.startsWith('Bearer ')) token = h.slice(7);
-  else if (req.query.token) token = req.query.token;
-  if (!token) return res.status(401).json({ error: 'Akses Ditolak: Tidak ada token.' });
+  if (!h?.startsWith('Bearer ')) return res.status(401).json({ error: 'Akses Ditolak: Tidak ada token.' });
+  const token = h.slice(7);
   const rec = validAccessTokens.get(token);
   if (!rec || Date.now() > rec.exp) {
     validAccessTokens.delete(token);
     return res.status(401).json({ error: 'Token kedaluwarsa. Gunakan /api/refresh.' });
   }
   req.tokenRec = rec;
-  // RBAC: semua mutasi (POST/PUT/DELETE/PATCH) hanya untuk role admin
+  // CSRF double-submit: semua mutasi wajib membawa header X-CSRF-Token yang
+  // cocok dengan token CSRF yang dikeluarkan saat login/refresh. Ini memberi
+  // pertahanan bila token access bocor (form cross-origin tidak bisa set header).
   if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {
     if (rec.role !== 'admin') {
       secLog('RBAC_DENY', `${rec.role} -> ${req.method} ${req.path}`, req.ip);
       return res.status(403).json({ error: 'Akses ditolak: diperlukan role admin.' });
+    }
+    const csrfHdr = req.headers['x-csrf-token'];
+    if (!csrfHdr || csrfHdr !== rec.csrf) {
+      secLog('CSRF_DENY', `${req.method} ${req.path}`, req.ip);
+      return res.status(403).json({ error: 'CSRF token tidak valid.' });
     }
   }
   next();
@@ -515,8 +539,9 @@ app.get('/api/backup', (req, res) => {
 app.post('/api/backup', async (req, res) => {
   try {
     const r = await backupMgr.createBackup();
+    secLog('BACKUP_CREATE', 'arsip: ' + (r.file || '-'), req.ip);
     res.json({ success: true, ...r });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { secLog('BACKUP_CREATE_FAIL', err.message, req.ip); res.status(500).json({ error: err.message }); }
 });
 
 app.post('/api/backup/restore', async (req, res) => {
@@ -524,8 +549,9 @@ app.post('/api/backup/restore', async (req, res) => {
   if (!name || typeof name !== 'string') return res.status(400).json({ error: 'Nama backup wajib diisi' });
   try {
     const r = await backupMgr.restoreBackup(name);
+    secLog('BACKUP_RESTORE', 'dari: ' + name, req.ip);
     res.json({ success: true, ...r, message: 'Restore selesai. Restart layanan untuk menerapkan.' });
-  } catch (err) { res.status(400).json({ error: err.message }); }
+  } catch (err) { secLog('BACKUP_RESTORE_FAIL', name + ': ' + err.message, req.ip); res.status(400).json({ error: err.message }); }
 });
 
 app.post('/api/backup/settings', (req, res) => {
@@ -638,19 +664,22 @@ app.get('/api/update/status', async (req, res) => {
 
 app.post('/api/update/apply', async (req, res) => {
   try {
+    secLog('UPDATE_APPLY', 'mulai update (branch target)', req.ip);
     const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false });
-    // Force re-login: invalidasi semua token aktif (update mewajibkan login ulang)
     validAccessTokens.clear();
+    secLog('UPDATE_APPLY_OK', 'update selesai, re-login wajib', req.ip);
     res.json({ success: true, ...r, reLoginRequired: true });
-  } catch (err) { res.status(400).json({ error: err.message }); }
+  } catch (err) { secLog('UPDATE_APPLY_FAIL', err.message, req.ip); res.status(400).json({ error: err.message }); }
 });
 
 app.post('/api/update/rollback', async (req, res) => {
   try {
+    secLog('UPDATE_ROLLBACK', 'mulai rollback', req.ip);
     const r = await updateMgr.rollback();
     validAccessTokens.clear();
+    secLog('UPDATE_ROLLBACK_OK', 'rollback selesai, re-login wajib', req.ip);
     res.json({ success: true, ...r, reLoginRequired: true });
-  } catch (err) { res.status(400).json({ error: err.message }); }
+  } catch (err) { secLog('UPDATE_ROLLBACK_FAIL', err.message, req.ip); res.status(400).json({ error: err.message }); }
 });
 
 // ==========================================
@@ -1509,7 +1538,7 @@ const server = http.createServer(app);
 const wss = new WebSocket.Server({ noServer: true });
 
 // Konfigurasi terminal (via .env untuk keamanan & fleksibilitas)
-const TERMINAL_ENABLED = String(process.env.TERMINAL_ENABLED || 'true').toLowerCase() !== 'false';
+const TERMINAL_ENABLED = String(process.env.TERMINAL_ENABLED || 'false').toLowerCase() !== 'false';
 const TERMINAL_MAX_SESSIONS = Math.max(1, Math.min(8, parseInt(process.env.TERMINAL_MAX_SESSIONS || '4', 10) || 4));
 const TERMINAL_IDLE_MS = Math.max(60000, parseInt(process.env.TERMINAL_IDLE_MS || '1800000', 10) || 1800000); // 30m
 const TERMINAL_OUTPUT_LIMIT = Math.max(64 * 1024, parseInt(process.env.TERMINAL_OUTPUT_LIMIT || '1048576', 10) || 1048576); // 1MB
