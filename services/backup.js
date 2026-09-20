@@ -9,7 +9,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
-const { BACKUP_DIR, DATA_DIR, USERS_FILE } = require('./paths');
+const { BACKUP_DIR, DATA_DIR, USERS_FILE, APP_DATA, ENV_FILE } = require('./paths');
 
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_RETENTION = process.env.BACKUP_RETENTION || 7;
@@ -98,8 +98,13 @@ async function createBackup() {
 }
 
 // Validasi isi arsip sebelum restore (pastikan aman & bukan arsip arbitrary)
-function validateArchive(file) {
-  if (!/^[a-zA-Z0-9._-]+\.tar\.gz$/.test(path.basename(file))) throw new Error('Nama arsip tidak valid');
+function validateArchive(name) {
+  // name wajib base-only (tanpa '/', '\\', '..') agar tidak keluar BACKUP_DIR.
+  if (typeof name !== 'string' || !name || name.includes('/') || name.includes('\\') || name.includes('..') || path.basename(name) !== name) {
+    throw new Error('Nama arsip tidak valid');
+  }
+  if (!/^[a-zA-Z0-9._-]+\.tar\.gz$/.test(name)) throw new Error('Nama arsip tidak valid');
+  const file = path.join(BACKUP_DIR, name);
   const st = fs.statSync(file);
   if (!st.isFile()) throw new Error('Bukan file');
   if (st.size === 0) throw new Error('Arsip kosong');
@@ -108,8 +113,8 @@ function validateArchive(file) {
 
 // Restore: ekstrak .env & apps/ (aman). Data Pi-hole mungkin dipulihkan saat container restart.
 async function restoreBackup(name) {
+  validateArchive(name);
   const file = path.join(BACKUP_DIR, name);
-  validateArchive(file);
   const tmpDir = fs.mkdtempSync(path.join('/tmp', 'arugen-rs-'));
 
   // 1) Lihat isi dulu (list, bukan ekstrak) untuk verifikasi
@@ -140,7 +145,7 @@ async function restoreBackup(name) {
   // Mapping restore (dari staging ke aktif). users.json (M7) bila arsip memuatnya.
   const usersPresent = fs.existsSync(path.join(tmpDir, 'users.json'));
   const mapRestore = [
-    [path.join(tmpDir, '.env'), path.join(ROOT, '.env'), (src, dst) => { safeCopy(src, dst, 0o600); }],
+    [path.join(tmpDir, '.env'), ENV_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }],
     [path.join(tmpDir, 'apps'), path.join(ROOT, 'apps'), (src, dst) => { fs.rmSync(dst, { recursive: true, force: true }); fs.cpSync(src, dst, { recursive: true }); }],
     [path.join(tmpDir, 'app_data/pihole/etc-pihole'), path.join(ROOT, 'app_data/pihole/etc-pihole'), (src, dst) => { fs.cpSync(src, dst, { recursive: true }); }],
     (usersPresent ? [path.join(tmpDir, 'users.json'), USERS_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }] : null)

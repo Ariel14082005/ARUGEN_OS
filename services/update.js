@@ -124,26 +124,37 @@ async function apply(options = {}) {
 
   // 3) Pull
   await execFileAsync(GIT, ['-C', ROOT, 'pull', 'origin', st.branch, '--rebase'], { timeout: 120000 });
-  const postSha = status().then(s => s.current).catch(() => null);
 
+  // Auto-rollback bila verifikasi/setup pasca-pull gagal (safety 7.5.4):
+  // jangan biarkan instalasi "setengah" (kode baru + deps lama/tak cocok).
+  try {
+    await applyAfterPull(options, stashed, newState);
+  } catch (err) {
+    try {
+      await execFileAsync(GIT, ['-C', ROOT, 'reset', '--hard', preSha], { timeout: 60000 });
+      if (options.installDeps !== false) await execFileAsync('npm', ['ci', '--silent'], { cwd: ROOT, timeout: 300000 });
+    } catch (rb) { /* rollback manual tetap tersedia via /api/update/rollback */ }
+    throw new Error('Update gagal verifikasi pasca-pull; dikembalikan ke ' + preSha.slice(0, 8) + '. Alasan: ' + err.message);
+  }
+
+  return { success: true, backup: bk?.name, preSha, message: 'Update selesai. Harus login ulang untuk mengaktifkan (token dinvalidasi).' };
+}
+
+// Langkah pasca-pull yang bisa gagal → dipisah agar bisa di-auto-rollback.
+async function applyAfterPull(options, stashed, newState) {
   // 4) Install dependensi (kalau package.json berubah)
   if (options.installDeps !== false) {
     await execFileAsync('npm', ['ci', '--silent'], { cwd: ROOT, timeout: 300000 });
   }
-
   // 5) Kembalikan stash (jika ada)
   if (stashed) {
     try { await execFileAsync(GIT, ['-C', ROOT, 'stash', 'pop'], { timeout: 30000 }); } catch { /* konflik → biarkan */ }
   }
-
   // 6) Verifikasi menyeluruh (syntax semua JS + deps + unit test)
   await validateTree();
-
   // 7) Record state success
   newState.appliedSha = (await status()).current;
   fs.writeFileSync(STATE_FILE, JSON.stringify(newState, null, 2), { mode: 0o600 });
-
-  return { success: true, backup: bk?.name, preSha, message: 'Update selesai. Harus login ulang untuk mengaktifkan (token dinvalidasi).' };
 }
 
 // Rollback ke versi sebelumnya (kamd SHA tersimpan dari pre-update)

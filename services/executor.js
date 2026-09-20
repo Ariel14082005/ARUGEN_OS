@@ -1,0 +1,72 @@
+'use strict';
+/* ============================================================
+ * CENTRAL COMMAND EXECUTOR (Phase 7.5.1 / 8.1)
+ * Lapis aman untuk operasi privileged host. Prinsip:
+ *   - ALLOWLIST binary (TIDAK shell string user-controlled).
+ *   - argument array murni (tanpa concat shell — anti-injection).
+ *   - timeout wajib (anti-hang).
+ *   - akses -> authorization layer (caller) -> audit opsional.
+ *   - result { ok, stdout, stderr } konsisten.
+ * TIDAK mengeksekusi arbitrary command dari browser; setiap feature
+ * memverifikasi input agar sebelum dipanggil.
+ * ============================================================ */
+const { execFile, execFileSync, promisify } = (() => {
+  const cp = require('child_process');
+  return { execFile: cp.execFile, execFileSync: cp.execFileSync, promisify: require('util').promisify };
+})();
+
+const execFileAsync = promisify(execFile);
+
+// Binary yang diizinkan index. Tidak memasukkan shell general (sh/bash)
+// sebagai output — sh -c hanya untuk constant-script internal di pihole/util.
+const ALLOWED = new Set([
+  'ip', 'iptables', 'node', 'npm', 'git', 'tar', 'tailscale', 'reboot',
+  'ss', 'awk', 'sh', 'systemctl', 'docker'
+]);
+
+function validate(cmd, args) {
+  if (typeof cmd !== 'string' || !ALLOWED.has(cmd)) {
+    throw new Error('Command tidak diizinkan: ' + String(cmd));
+  }
+  if (!Array.isArray(args)) throw new Error('args mesti array');
+  for (const a of args) {
+    if (a === null || a === undefined) continue;
+    if (typeof a === 'string' && a.includes('\u0000')) throw new Error('NUL byte tidak diizinkan dalam argument');
+  }
+}
+
+/**
+ * Exec async dengan timeout + optional audit.
+ * @param {string} cmd binary allowlisted
+ * @param {string[]} args array argumen (tanpa shell-join murni)
+ * @param {object} opts { timeoutMs, audit, auditIp, label, cwd }
+ *  - audit: nama event untuk secLog bila di-provide.
+ */
+async function run(cmd, args = [], opts = {}) {
+  let err;
+  try { validate(cmd, args); } catch (e) { err = e; }
+  if (err) return { ok: false, error: err.message, stdout: '', stderr: '' };
+  const timeoutMs = opts.timeoutMs || 10000;
+  try {
+    const { stdout, stderr } = await execFileAsync(cmd, args, { timeout: timeoutMs, cwd: opts.cwd });
+    if (opts.audit && opts.auditLogger) opts.auditLogger(opts.audit, opts.label || (`${cmd} ${args.join(' ')}`), opts.auditIp);
+    return { ok: true, stdout: String(stdout || ''), stderr: String(stderr || '') };
+  } catch (e2) {
+    return { ok: false, error: e2.message, stdout: String(e2.stdout || ''), stderr: String(e2.stderr || '') };
+  }
+}
+
+/** Exec sync (untar/read cepat; untuk operasi kecil). Dipakai backup. */
+function runSync(cmd, args = [], opts = {}) {
+  let err;
+  try { validate(cmd, args); } catch (e) { err = e; }
+  if (err) return { ok: false, error: err.message, stdout: '', stderr: '' };
+  try {
+    const { stdout, stderr } = execFileSync(cmd, args, { encoding: 'utf8', timeout: opts.timeoutMs || 4000 });
+    return { ok: true, stdout: String(stdout || ''), stderr: String(stderr || '') };
+  } catch (e2) {
+    return { ok: false, error: e2.message, stdout: String(e2.stdout || ''), stderr: String(e2.stderr || '') };
+  }
+}
+
+module.exports = { run, runSync, validate, ALLOWED };

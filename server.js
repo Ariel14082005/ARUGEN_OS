@@ -93,14 +93,12 @@ app.get('/', (req, res) => {
   res.status(404).send('index.html tidak ditemukan di ' + PUBLIC_DIR);
 });
 
-// Helper exec async + timeout (anti-hang & anti-injection)
+// Helper exec async + timeout (anti-hang & anti-injection).
+// Delegasi ke Central Command Executor (7.5.1) — allowlist binary + arg array.
+const hostExec = require('./services/executor').run;
 async function run(cmd, args, timeoutMs = 5000) {
-  try {
-    const { stdout } = await execFileAsync(cmd, args, { timeout: timeoutMs });
-    return { ok: true, stdout };
-  } catch (err) {
-    return { ok: false, error: err.message };
-  }
+  const r = await hostExec(cmd, args, { timeoutMs });
+  return r.ok ? { ok: true, stdout: r.stdout } : { ok: false, error: r.error };
 }
 
 // ==========================================
