@@ -61,7 +61,7 @@ async function loadPihole() {
   listIds.forEach(id => { const el = $(id); if (el) showSkeleton(el, 4, 'text'); });
 
   try {
-    const [blk, sum, tb, tp, tc, version, history, queryTypes, clients, lists, dnsCfg, upstreams] = await Promise.all([
+    const [blk, sum, tb, tp, tc, version, history, queryTypes, clients, lists, dnsCfg, upstreams, fwd] = await Promise.all([
       phJ('dns/blocking').catch(() => null),
       phJ('stats/summary').catch(() => null),
       phJ('stats/top_domains?blocked=true&count=8').catch(() => null),
@@ -73,7 +73,8 @@ async function loadPihole() {
       phJ('clients').catch(() => null),
       phJ('lists').catch(() => null),
       phJ('config/dns').catch(() => null),
-      phJ('config/dns/upstreams').catch(() => null)
+      phJ('config/dns/upstreams').catch(() => null),
+      phJ('stats/top_destinations?count=8').catch(() => null)
     ]);
 
     /* Blocking status */
@@ -114,6 +115,19 @@ async function loadPihole() {
     } else {
       const el = $('queryTypes');
       if (el) el.innerHTML = '<li class="muted">Tidak tersedia di API v6 ini</li>';
+    }
+
+    /* Forward Destinations */
+    const fwdList = fwd?.destinations || fwd?.forward_destinations || (Array.isArray(fwd) ? fwd : null);
+    const fwdEl = $('forwardDestinations');
+    if (fwdEl) {
+      if (fwdList && fwdList.length) {
+        fwdEl.innerHTML = fwdList.slice(0, 8).map(d =>
+          '<li><span class="nm">' + esc(d.name || d.ip || '—') + '</span> <span class="muted">' + fmt(d.count || 0) + '</span></li>'
+        ).join('');
+      } else {
+        fwdEl.innerHTML = '<li class="muted">Not supported by current Pi-hole API</li>';
+      }
     }
 
     /* Top lists */
