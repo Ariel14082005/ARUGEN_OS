@@ -39,6 +39,7 @@
     <div class="nav" data-p="app-store" aria-label="App Store"><img src="icons/store.svg" alt="" class="nav-icon"> App Store</div>
     <div class="nav" data-p="network" aria-label="Network & VLAN"><img src="icons/network.svg" alt="" class="nav-icon"> Network & VLAN</div>
     <div class="nav" data-p="storage" aria-label="Storage Manager"><img src="icons/storage.svg" alt="" class="nav-icon"> Storage</div>
+    <div class="nav" data-p="backup" aria-label="Backup & Restore"><img src="icons/storage.svg" alt="" class="nav-icon"> Backup</div>
     
     <div class="nav-section"><span class="section-title">SERVICES</span></div>
     <div class="nav" data-p="pihole" aria-label="Pi-hole"><img src="icons/pihole.svg" alt="" class="nav-icon"> Pi-hole</div>
@@ -213,6 +214,25 @@
           <div class="card c6">
             <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Mounts</h3>
             <div style="max-height:360px;overflow:auto"><table><thead><tr><th>Mount</th><th>FS</th><th>Used</th><th>Available</th><th>%</th></tr></thead><tbody id="stMounts"></tbody></table></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ BACKUP & RESTORE ============ -->
+      <div class="page hidden" id="page-backup">
+        <div class="grid">
+          <div class="card c12">
+            <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Backup & Restore
+              <button class="btn btn-cyan" onclick="createBackup()"><img src="icons/plus.svg" alt="" class="btn-icon"> Backup Sekarang</button>
+              <button class="btn btn-ghost" onclick="loadBackup()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+            </h3>
+            <div class="muted" style="font-size:12px">Arsip data penting: config Arugen (.env), manifest aplikasi, data Pi-hole, catatan jaringan. Disimpan di <b class="mono" id="bkDir">/mnt/harddisk/backups</b>.</div>
+          </div>
+
+          <div class="card c12">
+            <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Daftar Backup</h3>
+            <div class="muted" style="font-size:11px;margin-bottom:8px">Retensi: <span id="bkRet">7</span> backup terakhir otomatis dipertahankan.</div>
+            <div style="max-height:420px;overflow:auto"><table><thead><tr><th>Nama</th><th>Tanggal</th><th>Ukuran</th><th>Aksi</th></tr></thead><tbody id="bkList"><tr><td colspan="4" class="muted">Memuat…</td></tr></tbody></table></div>
           </div>
         </div>
       </div>
@@ -497,6 +517,7 @@
 <script src="js/pages/containers.js"></script>
 <script src="js/pages/network.js"></script>
 <script src="js/pages/storage.js"></script>
+<script src="js/pages/backup.js"></script>
 <script src="js/pages/pihole.js"></script>
 <script src="js/pages/domains.js"></script>
 <script src="js/pages/queries.js"></script>

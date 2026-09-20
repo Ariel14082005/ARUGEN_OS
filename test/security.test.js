@@ -145,6 +145,35 @@ test('[PORT] Port-check → 200 + used/free', async () => {
   assert.ok(Array.isArray(data.ports?.used) && Array.isArray(data.ports?.free));
 });
 
+test('[STORAGE] Detail storage → 200 + disks/mounts', async () => {
+  const { status, data } = await jreq('GET', '/api/storage');
+  assert.strictEqual(status, 200);
+  assert.ok(Array.isArray(data.disks) && Array.isArray(data.mounts));
+});
+
+test('[BACKUP] Create backup → 200 + arsip valid (tar.gz)', async () => {
+  const { status, data } = await jreq('POST', '/api/backup');
+  assert.strictEqual(status, 200);
+  assert.ok(data.name && data.success, 'backup name was maintained');
+  assert.ok(data.name.endsWith('.tar.gz'));
+});
+
+test('[BACKUP] List backup → 200 + array', async () => {
+  const { status, data } = await jreq('GET', '/api/backup');
+  assert.strictEqual(status, 200);
+  assert.ok(Array.isArray(data.backups));
+});
+
+test('[BACKUP] Restore nama tidak valid (path traversal) → 400', async () => {
+  const { status } = await jreq('POST', '/api/backup/restore', { body: { name: '../../etc/passwd.tar.gz' } });
+  assert.strictEqual(status, 400);
+});
+
+test('[BACKUP] Restore tanpa nama → 400', async () => {
+  const { status } = await jreq('POST', '/api/backup/restore', { body: {} });
+  assert.strictEqual(status, 400);
+});
+
 test('[PI-HOLE] Endpoint public → 200', async () => {
   for (const p of ['/api/health', '/api/pihole/health']) {
     const { status } = await jreq('GET', p, { auth: false });

@@ -8,6 +8,7 @@ const META = {
   'app-store': ['APP STORE',    'Katalog aplikasi terverifikasi'],
   network:    ['NETWORK & VLAN', 'Interface & VLAN management'],
   storage:    ['STORAGE',        'Disk, partisi & mount detail'],
+  backup:     ['BACKUP',         'Arsip data penting & restore'],
   pihole:     ['PI-HOLE',      'DNS & ad-blocking control'],
   fw:         ['FIREWALL & DOMAINS', 'Blacklist / whitelist domain'],
   qlog:       ['QUERY LOG',    'Seluruh permintaan DNS'],
@@ -66,6 +67,7 @@ function go(page) {
   if (page === 'app-store')   { loadAppStore(); }
   if (page === 'network')     { loadNetwork(); }
   if (page === 'storage')     { loadStorage(); }
+  if (page === 'backup')      { loadBackup(); }
   if (page === 'pihole')      { loadPihole(); loadPhApp(); }
   if (page === 'fw')          loadDomains();
   if (page === 'qlog')        { loadQueries(); }

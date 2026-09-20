@@ -31,6 +31,20 @@ const phCfg = require('./services/pihole/config');
 const phHealthChecker = phHealth.createHealthChecker(3000);
 let phInstallBusy = false; // cegah instalasi ganda
 
+// Helper: tulis/update nilai pada file .env (pakai konvensi KEY=value, aman dari injeksi)
+const ENV_FILE = path.join(__dirname, '.env');
+function fs_appendEnv(key, value) {
+  if (!/^[A-Z0-9_]+$/.test(key)) return;
+  const clean = String(value).replace(/[\r\n]/g, '');
+  let content = '';
+  try { content = fs.readFileSync(ENV_FILE, 'utf8'); } catch {}
+  const re = new RegExp('^' + key + '=.*$', 'm');
+  if (re.test(content)) content = content.replace(re, key + '=' + clean);
+  else content += (content ? '\n' : '') + key + '=' + clean + '\n';
+  fs.writeFileSync(ENV_FILE, content, { mode: 0o600 });
+  process.env[key] = clean;
+}
+
 // Helmet: CSP & CORP MATI agar CSS/JS/CDN terload normal
 app.set('trust proxy', 1);
 app.use(helmet({
@@ -430,6 +444,38 @@ app.get('/api/storage', async (req, res) => {
 });
 
 // ==========================================
+// 1.3 BACKUP & RESTORE — arsip data penting ke /mnt/harddisk/backups
+// ==========================================
+app.get('/api/backup', (req, res) => {
+  res.json({ success: true, dir: backupMgr.BACKUP_DIR, retention: parseInt(process.env.BACKUP_RETENTION || '7', 10), backups: backupMgr.listBackups() });
+});
+
+app.post('/api/backup', async (req, res) => {
+  try {
+    const r = await backupMgr.createBackup();
+    res.json({ success: true, ...r });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/backup/restore', async (req, res) => {
+  const { name } = req.body || {};
+  if (!name || typeof name !== 'string') return res.status(400).json({ error: 'Nama backup wajib diisi' });
+  try {
+    const r = await backupMgr.restoreBackup(name);
+    res.json({ success: true, ...r, message: 'Restore selesai. Restart layanan untuk menerapkan.' });
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+app.post('/api/backup/settings', (req, res) => {
+  // NOTE: schedule/retention bersifat konfigurasi, disimpan ke .env konsisten dgn praktik Arugen.
+  const ret = parseInt(req.body?.retention, 10);
+  if (ret && ret > 0) {
+    fs_appendEnv('BACKUP_RETENTION', String(ret));
+  }
+  res.json({ success: true, retention: ret || parseInt(process.env.BACKUP_RETENTION || '7', 10), message: 'Pengaturan backup disimpan' });
+});
+
+// ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
 // ==========================================
 const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;
@@ -546,6 +592,7 @@ app.delete('/api/network/vlan', async (req, res) => {
 // APPS — source of truth = manifest di apps/<id>/manifest.json
 // ==========================================
 const appStore = require('./services/appstore/manifest');
+const backupMgr = require('./services/backup');
 let APP_CATALOG = {}; // id -> manifest (di-load saat boot)
 function reloadAppCatalog() {
   const m = appStore.loadAll();
