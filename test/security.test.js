@@ -1,0 +1,161 @@
+'use strict';
+/* ARUGEN OS — Security & Integration Test Suite.
+ * Menggunakan node:test (built-in, tanpa dependency tambahan).
+ * Menargetkan server BERJALAN di http://127.0.0.1:8080.
+ * Jalankan: node --test test/
+ */
+const { test } = require('node:test');
+const assert = require('node:assert');
+
+const BASE = process.env.ARUGEN_TEST_URL || 'http://127.0.0.1:8080';
+const U = process.env.ARUGEN_TEST_USER || 'admin';
+const P = process.env.ARUGEN_TEST_PASS || 'admin';
+
+// Login TUNGGAL di scope modul (hindari rate-limit & race antar-test).
+let TOKEN = null;
+
+async function login() {
+  const r = await fetch(BASE + '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: U, password: P })
+  });
+  if (!r.ok) throw new Error('Gagal login test (HTTP ' + r.status + ')');
+  return r.json();
+}
+
+async function jreq(method, p, { body, auth = true, headers = {} } = {}) {
+  if (auth) await loginReady; // pastikan TOKEN siap
+  const h = { ...headers };
+  if (body !== undefined && typeof body === 'object') h['Content-Type'] = 'application/json';
+  if (auth && TOKEN) h['Authorization'] = 'Bearer ' + TOKEN;
+  const res = await fetch(BASE + p, {
+    method, headers: h,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  let data = null;
+  try { data = await res.json(); } catch {}
+  return { status: res.status, data };
+}
+
+// Boot: login SEKALI di scope modul (hindari rate-limit & race).
+// Tidak ada `before` di node:test v20; gunakan promise yang di-await tiap test.
+const loginReady = login().then(d => { TOKEN = d.accessToken; return d; }).catch(e => { console.error('[test] login gagal:', e.message); return null; });
+
+test('[AUTH] Login benar → 200 + token', async () => {
+  const { status, data } = await jreq('POST', '/api/login', { auth: false, body: { username: U, password: P } });
+  assert.strictEqual(status, 200);
+  assert.ok(data.accessToken && data.refreshToken);
+});
+
+test('[AUTH] Login salah → 401', async () => {
+  const { status } = await jreq('POST', '/api/login', { auth: false, body: { username: U, password: 'salah' } });
+  assert.strictEqual(status, 401);
+});
+
+test('[AUTH] Endpoint tanpa token → 401', async () => {
+  const { status } = await jreq('GET', '/api/system', { auth: false });
+  assert.strictEqual(status, 401);
+});
+
+test('[AUTH] Token invalid → 401', async () => {
+  const { status } = await jreq('GET', '/api/system', { auth: false, headers: { Authorization: 'Bearer AT-INVALID' } });
+  assert.strictEqual(status, 401);
+});
+
+test('[AUTH] Refresh valid → token baru', async () => {
+  const l = await login();
+  const { status, data } = await jreq('POST', '/api/refresh', { auth: false, body: { refreshToken: l.refreshToken } });
+  assert.strictEqual(status, 200);
+  assert.ok(data.accessToken && data.refreshToken);
+});
+
+test('[AUTH] Refresh invalid → 401', async () => {
+  const { status } = await jreq('POST', '/api/refresh', { auth: false, body: { refreshToken: 'RT-INVALID' } });
+  assert.strictEqual(status, 401);
+});
+
+test('[AUTH] Logout → token menjadi tidak valid', async () => {
+  const l = await login();
+  // logout DENGAN token yang akan dihapus (header + body)
+  const lo = await fetch(BASE + '/api/logout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + l.accessToken },
+    body: JSON.stringify({ accessToken: l.accessToken })
+  });
+  assert.strictEqual(lo.status, 200, 'logout sukses');
+  const after = await fetch(BASE + '/api/system', { headers: { Authorization: 'Bearer ' + l.accessToken } });
+  assert.strictEqual(after.status, 401, 'token yang di-logout invalid, dapat: ' + after.status);
+});
+
+test('[FILE] Traversal ../ → ditolak', async () => {
+  const { status } = await jreq('GET', '/api/files?path=' + encodeURIComponent('../../../etc/passwd'));
+  assert.ok([401, 403, 400].includes(status), 'ditolak, dapat: ' + status);
+});
+
+test('[FILE] Akses /etc/passwd → ditolak', async () => {
+  const { status } = await jreq('GET', '/api/files?path=' + encodeURIComponent('/etc/passwd'));
+  assert.ok([401, 403, 400].includes(status));
+});
+
+test('[FILE] Download /etc/shadow → ditolak', async () => {
+  const { status } = await jreq('GET', '/api/download?path=' + encodeURIComponent('/etc/shadow'));
+  assert.ok([401, 403, 400, 404].includes(status));
+});
+
+test('[FILE] List allowed root → 200 + array items', async () => {
+  const { status, data } = await jreq('GET', '/api/files?path=' + encodeURIComponent('/mnt/harddisk'));
+  assert.strictEqual(status, 200);
+  assert.ok(Array.isArray(data.items));
+});
+
+test('[DOCKER] List containers → 200 (auth)', async () => {
+  const { status, data } = await jreq('GET', '/api/containers');
+  assert.strictEqual(status, 200);
+  assert.ok(Array.isArray(data));
+});
+
+test('[DOCKER] Action invalid id/action → 400', async () => {
+  const { status } = await jreq('POST', '/api/containers/abc/INJECT', { body: {} });
+  assert.strictEqual(status, 400);
+});
+
+test('[DOCKER] Install app unknown → 400', async () => {
+  const { status } = await jreq('POST', '/api/apps/install', { body: { appId: 'tidak-ada' } });
+  assert.strictEqual(status, 400);
+});
+
+test('[DOCKER] Arbitrer image (bukan appId) → 400', async () => {
+  const { status } = await jreq('POST', '/api/apps/install', { body: { imageName: 'evil/image', containerName: 'hack' } });
+  assert.strictEqual(status, 400);
+});
+
+test('[PI-HOLE] Endpoint public → 200', async () => {
+  for (const p of ['/api/health', '/api/pihole/health']) {
+    const { status } = await jreq('GET', p, { auth: false });
+    assert.strictEqual(status, 200, p);
+  }
+});
+
+test('[PI-HOLE] Proxy stats/summary (auth) → 200 + data', async () => {
+  const { status, data } = await jreq('GET', '/api/ph/stats/summary');
+  assert.strictEqual(status, 200);
+  assert.ok(data.queries || data.gravity);
+});
+
+test('[DASHBOARD] /api/system → 200 + angka aktual', async () => {
+  const { status, data } = await jreq('GET', '/api/system');
+  assert.strictEqual(status, 200);
+  assert.ok(typeof data.cpu_load === 'number');
+  assert.ok(data.ram && typeof data.ram.percentage === 'number');
+  assert.ok(Array.isArray(data.disks));
+});
+
+test('[DOCKER] Container id valid tapi tak ada → 404/500 (bukan crash)', async () => {
+  const { status } = await jreq('POST', '/api/containers/deadbeefdeadbeef/start', { body: {} });
+  assert.ok([404, 500].includes(status), 'dapat: ' + status);
+});
+
+test('[GEN] Health → 200 (infrastruktur AMDAL)', async () => {
+  const { status, data } = await jreq('GET', '/api/health', { auth: false });
+  assert.strictEqual(status, 200);
+});
