@@ -1,1 +1,271 @@
-# ARUGEN_OS
+# ARUGEN OS
+
+**Network Command Center** — dashboard berbasis web untuk mengelola sebuah perangkat / server jaringan (Raspberry Pi, VM, mini-PC). ARUGEN mengintegrasikan Pi-hole, Docker/App Store, firewall, backup, update, storage & manajemen file dalam satu antarmuka.
+
+> Status: **Release-stabil (phase 5)** — dictionary dibuat untuk stabilitas. Lihat `docs/` dan `CHANGELOG.md`.
+
+---
+
+## Daftar Isi
+
+- [Apa itu ARUGEN OS](#apa-itu-arugen-os)
+- [Arsitektur](#arsitektur)
+- [Fitur](#fitur)
+- [Dukungan OS](#dukungan-os)
+- [Persyaratan Hardware](#persyaratan-hardware)
+- [Persyaratan Node & Docker](#persyaratan-node--docker)
+- [Instalasi (repo private)](#instalasi-repo-private)
+- [SSH Deploy Key](#ssh-deploy-key)
+- [Instalasi Manual](#instalasi-manual)
+- [systemd](#systemd)
+- [Dashboard](#dashboard)
+- [Port](#port)
+- [Pi-hole](#pi-hole)
+- [Konflik Port 53](#konflik-port-53)
+- [Backup](#backup)
+- [Restore](#restore)
+- [Update](#update)
+- [Uninstall](#uninstall)
+- [Troubleshooting](#troubleshooting)
+- [Keamanan](#keamanan)
+- [Feature Maturity](#feature-maturity)
+- [Pengembangan](#pengembangan)
+
+---
+
+## Apa itu ARUGEN OS
+
+ARUGEN OS adalah panel kontrol jaringan berbasis `Node.js` (tanpa framework UI berat) yang berjalan sebagai satu-poros (`server.js`) di pelabuhan Anda. Ia menyediakan:
+
+- Dashboard sistem (CPU, RAM, disk, load, swap/zram, suhu, uptime, service).
+- Pi-hole sebagai **DNS + ad-blocker** seluruh jaringan.
+- App Store berbasis `manifest` untuk menginstal container Docker **aman** (image di-pin, port divalidasi, arsitektur dicek).
+- Firewall berbasis `iptables` dengan aturan tersimpan di file JSON.
+- Backup/restore (tar.gz) dengan rotasi & verifikasi.
+- Update manager bertahap (backup → fetch → deps → validasi → rollback).
+- Manajemen File (jail path, anti symlink-escape), Storage, Network/VLAN.
+
+## Arsitektur
+
+```
+server.js                       (entry point: Express + WS)
+└── services/
+    ├── paths.js                (satu sumber direktori ARUGEN_DATA_DIR & turunannya)
+    ├── backup.js               (createBackup/listBackups/restore/applyRetention)
+    ├── firewall.js             (validRule/load/save/apply iptables)
+    ├── update.js               (status/apply/rollback, validasi menyeluruh)
+    ├── appstore/manifest.js    (load & VALIDASI manifest — single source of truth)
+    └── pihole/
+        ├── config.js           (image TERPIN, port, HOST_PATH)
+        ├── installer.js        (container + status state machine, port-53 pre-check)
+        ├── status.js           (snapshot menyeluruh — satu sesi FTL)
+        ├── health.js           (classifier: state machine Pi-hole)
+        ├── manager.js          (start/stop/restart)
+        └── util.js             (satu sesi FTL bersama, port probe, gravity)
+public/js/                      (frontend vanilla JS; no framework)
+apps/<id>/manifest.json         (katalog aplikasi — satu source of truth)
+```
+
+Pi-hole dikelola dari `server.js` + `services/pihole/*`. Status Pi-hole berasal dari **health classifier** (state machine), bukan satu endpoint API tunggal.
+
+## Fitur
+
+- Dashboard sistem real-time (CPU/RAM/storage/load/temp/service).
+- **Pi-hole** status penuh: container, FTL API, DNS, blocking, gravity, port 53, versi, uptime — dengan status `RUNNING / DEGRADED / BLOCKING_DISABLED / API_ERROR / DNS_ERROR / PORT_CONFLICT / GRAVITY_EMPTY / NOT_INSTALLED / STOPPED / ERROR`.
+- **App Store** manifest-based, image di-pin (bukan `:latest`), cek arsitektur + port + storage.
+- **Docker & Apps** — list, start/stop/restart, log, resource.
+- **Firewall & Domains** — aturan `allow/deny` (tcp/udp/icmp), blacklist/whitelist, self-lock guard.
+- **Storage** — disk/partisi/mount/SMART/suhu.
+- **Backup** — arsip `tar.gz`, retensi, validasi, restore.
+- **Update** — backup-first, pull, deps, validasi menyeluruh, rollback.
+- **File Manager** — path-jail, anti traversal/symlink, upload/download.
+- **Network & VLAN** — interface, VLAN via NetworkManager.
+- **RBAC** — role `admin` / `user` (admin-only utk semua mutasi).
+- **Terminal** (WebSocket) — **nonaktif secara default** (`TERMINAL_ENABLED=false`).
+- **Query Log** Pi-hole, **Diagnostik**, **Pengaturan**.
+
+## Dukungan OS
+
+- Debian / Ubuntu / Raspbian (diharuskan untuk instalasi otomatis via `install.sh`).
+- Bisa dijalankan manual pada distro lain selama Node 20 tersedia.
+
+## Persyaratan Hardware
+
+| Komponen | Minimum | Rekomendasi |
+|---|---|---|
+| CPU | 1 core ARM64/x64 | 2+ core |
+| RAM | 2 GB | 4 GB+ |
+| Storage | 8 GB | 32 GB+ (SSD) |
+| Arsitektur | armv7 / arm64 / amd64 | arm64 / amd64 |
+
+## Persyaratan Node & Docker
+
+- **Node.js ≥ 20** (baseline; dibangun & diuji pada Node 20). `NODE_BIN="$(command -v node)"` — deteksi dinamis, tidak diasumsikan `/usr/bin/node`.
+- **npm** (untuk dependensi & pembaruan).
+- **Docker CLI + daemon** (untuk App Store / instalasi container). Pi-hole dijalankan sebagai container.
+- **systemd** (untuk auto-start; opsional).
+
+## Instalasi (repo private)
+
+Repo `ARUGEN_OS` **bersifat private**. Installer TIDAK mengandung token/credential apa pun.
+
+```bash
+# Prasyarat: root, git, node>=20, npm, docker
+sudo bash install.sh
+```
+
+Installer menjalankan **preflight**: OS, arsitektur, Node, npm, Docker CLI, Docker daemon, systemd, storage writable, free space, dan cek port `53 / 8080 / 8088`. Jalur data dapat diatur:
+
+```bash
+ARUGEN_DATA_DIR=/mnt/harddisk \
+ARUGEN_APP_DATA=/mnt/harddisk/app_data \
+ARUGEN_BACKUP_DIR=/mnt/harddisk/backups \
+ARUGEN_FIREWALL_DIR=/mnt/harddisk/firewall \
+sudo bash install.sh
+```
+
+Jika instalasi gagal, installer melakukan **rollback** otomatis (memulihkan `.env`, `node_modules`, dan data sebelumnya).
+
+## SSH Deploy Key
+
+Karena repo private, akses cloning direkomendasikan via **SSH deploy key read-only**:
+
+1. Buat key: `ssh-keygen -t ed25519 -f ~/.ssh/arugen_deploy -C "arugen-deploy"`
+2. Tambahkan **public key** ke repo → *Settings → Deploy keys* (centang **Allow write access** bila perlu update pull).
+3. Instal dengan URL SSH:
+   ```bash
+   ARUGEN_REPO=git@github.com:Ariel14082005/ARUGEN_OS.git sudo bash install.sh
+   ```
+   *(Atau clone manual dulu, lalu jalankan installer dari folder tersebut.)*
+
+> Jangan pernah menaruh `ghp_*` / `github_pat_*` di script, di `.env`, atau commit ke git. CI memblokir secret di source.
+
+## Instalasi Manual
+
+```bash
+git clone git@github.com:Ariel14082005/ARUGEN_OS.git
+cd ARUGEN_OS
+npm install --omit=dev
+cp .env.example .env          # isi ADMIN_HASH (wajib), dll.
+# jalankan:
+node server.js
+```
+
+- Untuk generate `ADMIN_HASH`: `node -e "console.log(require('bcryptjs').hashSync('password-kuat', 12))"`
+
+## systemd
+
+Installer menempatkan unit `/etc/systemd/system/arugen-os.service` (menggunakan `NODE_BIN` dinamis):
+
+```bash
+systemctl enable arugen-os
+systemctl start arugen-os
+systemctl status arugen-os
+journalctl -u arugen-os -f
+```
+
+## Dashboard
+
+Buka `http://<IP-server>:8080`. Login dengan kredensial yang dicetak installer (atau yang Anda set di `.env`). Semua mutasi memerlukan role `admin` **dan** header CSRF (`X-CSRF-Token`), dijaga otomatis oleh frontend.
+
+## Port
+
+| Port | Penggunaan | Wajib |
+|---|---|---|
+| `8080` | Dashboard ARUGEN OS (HTTP) | Ya |
+| `8088` | Web UI Pi-hole | Ya (dibind ke container) |
+| `53/tcp+udp` | DNS Pi-hole | Ya (publik ke jaringan) |
+
+## Pi-hole
+
+- Pi-hole dijalankan sebagai container **dengan image TERPIN** (`pihole/pihole:2025.05.1`), bukan `:latest`.
+- Version & port disimpan satu sumber di `services/pihole/config.js`; manifest App Store menyinkronkannya.
+- Sebelum instalasi, installer melakukan **deteksi konflik port 53 (TCP & UDP)** dan membedakan pemilik: `systemd-resolved`, `dnsmasq`, AdGuard, Pi-hole lain, `docker-proxy` (milik Pi-hole), atau lainnya. Bila ada pemilik asing → status `PORT_CONFLICT` (bukan `NOT_INSTALLED`).
+- Status Pi-hole memakai **state machine** yang memisahkan: status container, FTL API, DNS, blocking, gravity, port 53, versi Pi-hole/FTL, uptime, dan alasan error.
+- Lihat `docs/PIHOLE.md` untuk detail status & troubleshooting.
+
+## Konflik Port 53
+
+Port 53 bisa dipakai sistem (systemd-resolved) atau layanan DNS lain. Bila bentrok, ARUGEN melaporkan `PORT_CONFLICT` dan **tidak** menganggapnya belum terinstal.
+
+- Matikan layanan yang bentrok secara **sadar** (mis. `sudo systemctl stop systemd-resolved`) — ARUGEN tidak mematikan dnsmasq/resolved/firewall secara membabi-buta.
+- Bila Pi-hole sudah jalan via `docker-proxy`, pemilik `docker-proxy` port 53 tidak dianggap konflik.
+
+## Backup
+
+- Endpoint / panel `Backup` membuat arsip `tar.gz` (retensi default 7, via `BACKUP_RETENTION`).
+- File disimpan di `ARUGEN_BACKUP_DIR` (default `$ARUGEN_DATA_DIR/backups`).
+- Nama file tervalidasi (anti path-traversal); tidak mengekspos path absolut.
+
+## Restore
+
+- `restore` memvalidasi nama backup (anti `../`).
+- Setelah restore, service harus di-restart untuk menerapkan.
+
+## Update
+
+Update Manager (lihat `services/update.js`) menjalankan pipeline aman:
+
+1. **Backup** state saat ini (wajib).
+2. `git fetch` → cek jumlah commit behind/ahead.
+3. **Stash** perubahan lokal (jangan dibuang).
+4. `git pull --rebase`.
+5. `npm ci` (bila dependensi berubah).
+6. **Validasi menyeluruh**: parse semua `.js` di `services/` + `server.js`, `npm ls --omit=dev`, dan **unit test** murni.
+7. Rollback otomatis ke SHA sebelumnya bila validasi gagal.
+
+Setelah update, token API dinvalidasi → wajib login ulang.
+
+## Uninstall
+
+`uninstall.sh` bersifat **aman & non-destruktif**:
+
+```bash
+sudo bash uninstall.sh            # hapus service + instance pm2 + instalasi (konfirmasi)
+sudo bash uninstall.sh --purge-data     # + hapus data aplikasi (konfirmasi GANDA)
+sudo bash uninstall.sh --purge-pihole   # + hapus data Pi-hole (konfirmasi GANDA)
+```
+
+Uninstaller TIDAK menghapus root filesystem, user, konfigurasi SSH, ataupun memutus network. Data aplikasi & Pi-hole tidak dihapus kecuali diminta `--purge-*`.
+
+## Troubleshooting
+
+- Port 53 dipakai → `PORT_CONFLICT`; lihat `docs/PIHOLE.md` & [Konflik Port 53](#konflik-port-53).
+- Dashboard `502` pada halaman Pi-hole → biasanya sesi FTL / `API seats exceeded` (sudah diperbaiki lewat sesi bersama). Restart Pi-hole jika tetap.
+- Terminal tidak muncul → pastikan `TERMINAL_ENABLED=true` (default aman `false`).
+- Lihat `docs/TROUBLESHOOTING.md`.
+
+## Keamanan
+
+- **CSRF double-submit**: semua mutasi `/api` wajib `X-CSRF-Token` (diterbitkan saat login/refresh).
+- Token hanya via `Authorization: Bearer` — **tidak** diterima lewat query string (anti-leak Referer).
+- **RBAC**: mutasi hanya untuk role `admin`.
+- **Terminal nonaktif secara default**; bisa dimatikan total.
+- Audit log (`security.log`, mode `0600`) mencakup login, password, terminal, container install/delete, firewall, DNS, file upload/delete, backup, restore, update, reboot; **auto-rotate** pada 5 MB.
+- Secret tidak disimpan di source/API-response/log/git diff/frontend. CI menjalankan secret-scan.
+- **Docker socket** (bila digunakan) diperlakukan **privileged** dan **tidak** diexpose ke network.
+- Dashboard **tidak** diasumsikan aman untuk internet langsung. Deploy melalui **LAN terpercaya**, **VPN**, **Tailscale**, atau **reverse proxy HTTPS**.
+- Lihat `SECURITY.md`.
+
+## Feature Maturity
+
+| Fitur | Maturity |
+|---|---|
+| Pi-hole status/state machine | Stabil (v5.1) |
+| Installer + preflight + rollback | Stabil (v5.2) |
+| Security (CSRF/RBAC/audit/rotasi) | Stabil (v5.3) |
+| App Store + Update | Stabil (v5.4) |
+| Testing + CI | Stabil (v5.5) |
+| Dokumen (file ini) | Stabil (v5.6) |
+| Arsitektur refactor bertahap | Bertahap (v5.7) |
+
+## Pengembangan
+
+Lihat `CONTRIBUTING.md`, `SECURITY.md`, dan `CHANGELOG.md`. Jalankan pengujian:
+
+```bash
+npm install
+npm test                 # atau: node --test test/
+node --check server.js
+git diff --check
+```

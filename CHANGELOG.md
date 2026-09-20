@@ -1,0 +1,69 @@
+# Changelog — ARUGEN OS
+
+Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti pola commit (hampir-sempurna untuk release jadi). Versi mengikuti alur fase 5.
+
+## [Unreleased]
+
+> Fase setelah 5.x. Dirilis saat *Final Acceptance* lulus.
+
+### Added
+- Phase 5.7: refactor arsitektur bertahap per-domain (mulai `routes/` & `services/`).
+
+## [5.6] — 2026-09-20
+
+### Added
+- Dokumentasi lengkap: `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `docs/PIHOLE.md`, `docs/INSTALLATION.md`, `docs/TROUBLESHOOTING.md`, `.env.example` lengkap.
+- Documented deployment aman (LAN/VPN/Tailscale/reverse proxy) & SSH deploy key.
+
+## [5.5] — 2026-09-20
+
+### Added
+- `test/security2.test.js`: unit firewall validator (action/port/protocol/injection-sanitize/label), integration refresh-token rotation, change-password CSRF, symlink-escape non-crash, backup name non-absolute.
+- GitHub Actions `.github/workflows/ci.yml` (Node 20 baseline): `npm ci`, `node --check server.js`, manifest validation, unit test, `npm audit`, secret scan.
+- `test/manifest.test.js` (11 test validator manifest).
+- `test/pihole-health.test.js` (12 test state machine Pi-hole).
+
+### Fixed
+- `fix(pihole)`: satukan klien FTL menjadi satu sesi bersama (dedup duplicate client) — menghentikan `API seats exceeded` 502 pada halaman Pi-hole.
+
+## [5.4] — 2026-09-20
+
+### Added
+- Validasi manifest ketat di `services/appstore/manifest.js` (field wajib, image HARUS di-pin tag — tolak `:latest`/`:lts`, arch, ports, volumes, env, dependencies, healthcheck, resources, icon).
+- Validasi arsitektur host terhadap manifest saat install (`APP_ARCH_DENY` audit) — browser tetap tidak bisa kirim image/volume/privileged arbitrer.
+- `services/update.js`: `validateTree()` mengganti cek `server.js` saja → syntax semua `.js` di `services/`, `npm ls --omit=dev`, dan unit test, baik saat apply maupun rollback.
+
+## [5.3] — 2026-09-20
+
+### Security
+- **CSRF double-submit** di semua mutasi `/api` (`X-CSRF-Token`, event `CSRF_DENY`).
+- Hapus dukungan token via query string (anti-leak Referer).
+- `TERMINAL_ENABLED` default **`false`** (aman).
+- Audit log tambahan: backup create/restore, update apply/rollback.
+- `security.log` auto-rotate 5 MB; permission `0600`.
+
+## [5.2] — 2026-09-20
+
+### Added
+- `services/paths.js` — satu sumber direktori (`ARUGEN_DATA_DIR` / `APP_DATA` / `BACKUP_DIR` / `FIREWALL_DIR`), hapus hardcode `/mnt/harddisk` lintas source.
+- `install.sh` v2: preflight OS/arch/node/npm/docker CLI+daemon/systemd/storage/free-space/port 53+8080+8088; `NODE_BIN="$(command -v node)"`; rollback; panduan private repo/SSH deploy key; `TERMINAL_ENABLED=false`.
+- `uninstall.sh` aman (non-destruktif; purge data hanya via `--purge-*` + konfirmasi ganda).
+- Endpoint `/api/system/config` (dataDir terpusat utk frontend).
+
+## [5.1] — 2026-09-20
+
+### Added
+- **State machine lengkap** status Pi-hole: `NOT_INSTALLED / INSTALLING / RUNNING / DEGRADED / STOPPED / API_ERROR / DNS_ERROR / PORT_CONFLICT / GRAVITY_EMPTY / BLOCKING_DISABLED / ERROR`.
+- Deteksi konflik port 53 **TCP & UDP** sebelum instalasi, membedakan pemilik (systemd-resolved/dnsmasq/AdGuard/Pi-hole/docker-proxy/lain).
+- Image Pi-hole TERPIN `pihole/pihole:2025.05.1` (satu sumber di `config.js`, sinkron manifest).
+- Berhenti menelan error upstream/DNS/ensure — kini muncul ke state (DEGRADED/API_ERROR dst.).
+- Snapshot memisahkan container / FTL API / DNS / blocking / gravity / port 53 / versi Pi-hole & FTL / uptime / error reason.
+- `fix(pihole)`: sesi FTL di-*reuse* (`services/pihole/util.js`) untuk mencegah penumpukan seat API.
+
+## [5.0] — 2026-09-19
+
+- Fondasi: dashboard, RBAC, Pi-hole, App Store, firewall, backup, update, storage, VLAN, terminal, file manager.
+
+## [Released] sebelumnya
+
+- Lihat riwayat git `git log --oneline -30`.
