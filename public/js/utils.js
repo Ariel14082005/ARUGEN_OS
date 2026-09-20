@@ -10,6 +10,14 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => {
   return '&apos;';
 });
 
+// escJs: aman untuk nilai string yang dipakai sebagai JS string literal di dalam
+// atribut event HTML, mis. onclick="fn(${escJs(x)}")". JSON.stringify membuat
+// string literal JS yang benar (mengechap quote, backslash, control chars); lalu
+// hasilnya di-HTML-escape agar aman dibungkus atribut "..."; browser meng-decode
+// kembali saat mem-parsing atribut, sehingga argumen sampai ke fungsi utuh.
+const escJs = s => JSON.stringify(String(s ?? ''))
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 function toast(msg) {
   const t = $('toast');
   t.innerText = msg; t.classList.remove('hidden');

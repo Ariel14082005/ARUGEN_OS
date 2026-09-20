@@ -115,7 +115,7 @@ async function loadAppStore() {
         <span class="muted" style="font-size:11px">Image: ${esc(app.image)}</span>
         <span class="muted" style="font-size:11px">Ports: ${app.ports.join(', ')}</span>
       </div>
-      <button class="btn btn-cyan" onclick="installApp('${app.id}')" style="width:100%">
+      <button class="btn btn-cyan" onclick="installApp(${escJs(app.id)})" style="width:100%">
         <img src="icons/plus.svg" alt="" class="btn-icon"> Install
       </button>
     `;

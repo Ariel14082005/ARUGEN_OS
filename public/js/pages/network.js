@@ -30,7 +30,7 @@ async function loadVlans() {
     if (tbody) tbody.dataset.loaded = '1';
     tbody.innerHTML = (r.vlans || []).map(v => `
       <tr><td class="mono">${esc(v.name)}</td><td class="mono">${esc(v.id)}</td><td class="mono">${esc(v.parent)}</td>
-        <td><button class="btn btn-red" onclick="vlDelete('${esc(v.name)}')" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button></td></tr>
+        <td><button class="btn btn-red" onclick="vlDelete(${escJs(v.name)})" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button></td></tr>
     `).join('') || '<tr><td colspan="4" class="muted">Belum ada VLAN</td></tr>';
   } catch (e) { console.warn(e); }
 }

@@ -180,18 +180,20 @@ function renderAdlists(data) {
   const tbody = $('adlistBody');
   if (!tbody) return;
   const lists = data?.lists || [];
-  tbody.innerHTML = lists.map(a =>
-    '<tr>' +
-    '<td class="mono">' + fmt(a.id) + '</td>' +
+  tbody.innerHTML = lists.map(a => {
+    const id = Number(a.id);
+    const idNum = Number.isInteger(id) && id >= 0 ? id : -1;
+    return '<tr>' +
+    '<td class="mono">' + fmt(id) + '</td>' +
     '<td><span class="badge ' + (a.enabled ? 'on' : 'off') + '">' + (a.enabled ? 'Enabled' : 'Disabled') + '</span></td>' +
     '<td class="mono muted" style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.address) + '</td>' +
     '<td class="mono">' + fmt(a.number || 0) + '</td>' +
     '<td class="muted">' + esc(a.comment || '-') + '</td>' +
     '<td>' +
-    '<button class="btn btn-ghost" onclick="toggleAdlist(' + a.id + ',' + (!a.enabled) + ')" style="padding:4px 8px;font-size:11px">' + (a.enabled ? 'Disable' : 'Enable') + '</button> ' +
-    '<button class="btn btn-red" onclick="deleteAdlist(' + a.id + ')" style="padding:4px 8px;font-size:11px">Hapus</button>' +
-    '</td></tr>'
-  ).join('') || '<tr><td colspan="6" class="muted">Tidak ada adlist.</td></tr>';
+    '<button class="btn btn-ghost" onclick="toggleAdlist(' + idNum + ',' + (!a.enabled) + ')" style="padding:4px 8px;font-size:11px">' + (a.enabled ? 'Disable' : 'Enable') + '</button> ' +
+    '<button class="btn btn-red" onclick="deleteAdlist(' + idNum + ')" style="padding:4px 8px;font-size:11px">Hapus</button>' +
+    '</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="muted">Tidak ada adlist.</td></tr>';
 }
 
 function renderClientsTable(data) {

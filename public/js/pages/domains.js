@@ -18,7 +18,7 @@ function domList(id, arr, type) {
   if (!el) return;
   el.innerHTML = arr.map(d => '<li><span class="nm">' + esc(d.domain) + '</span> ' +
     '<span class="muted">' + esc(d.comment || '') + '</span> ' +
-    '<button class="btn btn-red" onclick="delDomain(\'' + type + '\',\'' + encodeURIComponent(d.domain) + '\')"><img src="icons/delete.svg" alt="" class="btn-icon"></button></li>'
+    '<button class="btn btn-red" onclick="delDomain(' + escJs(type) + ',' + escJs(encodeURIComponent(d.domain)) + ')"><img src="icons/delete.svg" alt="" class="btn-icon"></button></li>'
   ).join('') || '<li class="muted">Kosong.</li>';
 }
 

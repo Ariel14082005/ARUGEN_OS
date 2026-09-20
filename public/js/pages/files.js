@@ -17,10 +17,10 @@ async function loadFiles(path = fmCurrentPath) {
         <td><span class="badge ${item.isDirectory ? 'on' : 'off'}">${item.isDirectory ? 'Folder' : 'File'}</span></td>
         <td class="mono muted">${item.isDirectory ? '—' : fmt(item.size)}</td>
         <td>
-          ${item.isDirectory ? `<button class="btn btn-ghost" onclick="loadFiles('${esc(item.path)}')" style="padding:4px 8px;font-size:11px"><img src="icons/folder.svg" alt="" class="btn-icon"> Buka</button>` : ''}
-          <button class="btn btn-ghost" onclick="fmRename('${esc(item.path)}','${esc(item.name)}')" style="padding:4px 8px;font-size:11px"><img src="icons/edit.svg" alt="" class="btn-icon"></button>
+          ${item.isDirectory ? `<button class="btn btn-ghost" onclick="loadFiles(${escJs(item.path)})" style="padding:4px 8px;font-size:11px"><img src="icons/folder.svg" alt="" class="btn-icon"> Buka</button>` : ''}
+          <button class="btn btn-ghost" onclick="fmRename(${escJs(item.path)},${escJs(item.name)})" style="padding:4px 8px;font-size:11px"><img src="icons/edit.svg" alt="" class="btn-icon"></button>
           ${!item.isDirectory ? `<button class="btn btn-cyan" onclick="window.open('/api/download?path=${encodeURIComponent(item.path)}')" style="padding:4px 8px;font-size:11px"><img src="icons/download.svg" alt="" class="btn-icon"></button>` : ''}
-          <button class="btn btn-red" onclick="fmDelete('${esc(item.path)}','${item.isDirectory}')" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button>
+          <button class="btn btn-red" onclick="fmDelete(${escJs(item.path)},${item.isDirectory})" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button>
         </td>
       </tr>
     `).join('') || '<tr><td colspan="4" class="muted">Kosong</td></tr>';
