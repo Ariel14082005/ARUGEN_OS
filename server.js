@@ -1287,11 +1287,16 @@ app.post('/api/apps/pihole/install', async (req, res) => {
   try {
     const result = await phInstaller.install(docker);
     phHealthChecker(docker, true); // refresh cache
-    secLog('PIHOLE_INSTALL_OK', 'Langkah: ' + (result.steps.join(', ') || 'sudah sehat'), req.ip);
-    res.json({ success: true, steps: result.steps, container: result.info });
+    const state = result.state || 'RUNNING';
+    // PORT_CONFLICT / ERROR / DEGRADED tetap sukses-triggered tapi dengan state jelas
+    if (state === 'PORT_CONFLICT' || state === 'ERROR') {
+      return res.status(409).json({ success: false, state, detail: result.detail || '', container: result.info });
+    }
+    secLog('PIHOLE_INSTALL_OK', 'langkah: ' + (result.steps?.join(', ') || 'sehat') + ' state=' + state, req.ip);
+    res.json({ success: state === 'RUNNING', state, detail: result.detail || '', steps: result.steps, container: result.info });
   } catch (e) {
     secLog('PIHOLE_INSTALL_ERR', String(e.message), req.ip);
-    res.status(502).json({ error: e.message });
+    res.status(502).json({ error: e.message, state: 'ERROR' });
   } finally { phInstallBusy = false; }
 });
 

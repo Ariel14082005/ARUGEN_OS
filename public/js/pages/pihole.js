@@ -1,14 +1,18 @@
 /* ================== PI-HOLE APP STATUS ================== */
 const PHAPP_LBL = {
-  NOT_INSTALLED: 'BELUM TERINSTAL', INSTALLING: 'MENGINSTAL', INSTALLED: 'TERINSTAL',
-  RUNNING: 'AKTIF', DNS_ERROR: 'DNS ERROR', PORT_CONFLICT: 'PORT 53 DIPAKAI',
-  SERVICE_ERROR: 'LAYANAN BERMASALAH', API_ERROR: 'API ERROR', UNKNOWN: 'TAK DIKETAHUI'
+  NOT_INSTALLED: 'BELUM TERINSTAL', INSTALLING: 'MENGINSTAL',
+  RUNNING: 'AKTIF', DEGRADED: 'DEGRADED', STOPPED: 'BERHENTI',
+  API_ERROR: 'API ERROR', DNS_ERROR: 'DNS ERROR', PORT_CONFLICT: 'PORT 53 DIPAKAI',
+  GRAVITY_EMPTY: 'GRAVITY KOSONG', BLOCKING_DISABLED: 'BLOCKING NONAKTIF',
+  ERROR: 'ERROR', UNKNOWN: 'TAK DIKETAHUI'
 };
 
 function phAppBadge(cls) {
   const b = $('appPhState');
   if (!b) return;
-  b.className = 'badge ' + (cls === 'RUNNING' ? 'on' : cls === 'INSTALLING' ? 'warn' : 'off');
+  const ok = cls === 'RUNNING';
+  const warn = cls === 'INSTALLING' || cls === 'BLOCKING_DISABLED' || cls === 'STOPPED';
+  b.className = 'badge ' + (ok ? 'on' : warn ? 'warn' : 'off');
   b.innerText = 'PI-HOLE: ' + (PHAPP_LBL[cls] || cls);
 }
 

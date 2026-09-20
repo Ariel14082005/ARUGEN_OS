@@ -69,27 +69,49 @@ function dnsQuery(domain, server = '127.0.0.1', timeoutMs = 3000) {
   });
 }
 
-// cek apakah ada service lain di port 53 (selain docker-proxy milik pihole)
-async function port53Conflict(docker) {
-  try {
-    const r = await sh('ss', ['-lntup'], 4000);
-    if (!r.ok) return { conflict: false };
+// ---------- cek owner port 53 (TCP & UDP) via ss (bukan netstat) ----------
+// Mengembalikan detail per protokol agar bisa bedakan service yang menguasai.
+async function portProbe53() {
+  const r = await sh('ss', ['-lntup'], 4000);
+  if (!r.ok) return { error: r.error || 'ss gagal' };
+  const collect = (proto) => {
     const owners = [];
     for (const l of r.stdout.split('\n')) {
-      if (!/\b53\b/.test(l) || !/users:\(\("/.test(l)) continue;
+      if (!l.startsWith(proto)) continue;
+      // bound ke port 53: *:53, 0.0.0.0:53, [::]:53, 192.168.x:53
+      if (!l.includes(":53")) continue;
+      if (!l.includes("users:(\"")) continue;
       const m = l.match(/users:\(\("([^"]+)"[^)]*pid=(\d+)/);
       if (m) owners.push({ proc: m[1], pid: m[2] });
     }
-    if (owners.length === 0) return { conflict: false, owners };
+    return owners;
+  };
+  const tcp = collect('tcp');
+  const udp = collect('udp');
+  return {
+    tcp: { owners: tcp, bound: tcp.length > 0 },
+    udp: { owners: udp, bound: udp.length > 0 }
+  };
+}
+
+// cek konflik port 53 — mebedakan docker-proxy pihole vs owner asing
+async function port53Conflict(docker) {
+  try {
+    const probe = await portProbe53();
+    const owners = [...probe.tcp.owners, ...probe.udp.owners];
+    if (owners.length === 0) return { conflict: false, owners: [], probe };
     const foreign = owners.filter(o => !/docker-proxy|pihole/i.test(o.proc));
     const dockerProxies = owners.filter(o => /docker-proxy/i.test(o.proc));
     if (foreign.length === 0 && dockerProxies.length > 0) {
       const cs = await docker.listContainers({ all: true });
       const ph = cs.find(c => c.Names.includes('/pihole'));
-      return { conflict: false, owners, mappedToPihole: !!(ph && ph.State === 'running') };
+      return { conflict: false, owners, mappedToPihole: !!(ph && ph.State === 'running'), probe };
     }
-    return { conflict: foreign.length > 0, owners };
-  } catch { return { conflict: false }; }
+    return { conflict: foreign.length > 0, owners, probe };
+  } catch (err) {
+    // Gagal probe? laporkan sebagai mencurigakan, bukan asumsi aman.
+    return { conflict: false, owners: [], error: err.message, probeUncertain: true };
+  }
 }
 
 // ---------- aktifkan kembali resolv.conf container ke DNS terjangkau ----------
@@ -165,7 +187,7 @@ async function ensureGravity(docker) {
 }
 
 module.exports = {
-  sh, hexec, detectGateway, dnsQuery, port53Conflict,
+  sh, hexec, detectGateway, dnsQuery, port53Conflict, portProbe53,
   ensureContainerDns, ensureLocalAdlistFile, seedAdlistDb,
   api, ensureUpstream, ensurePassword, ensureGravity
 };

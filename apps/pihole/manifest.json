@@ -1,12 +1,12 @@
 {
   "id": "pihole",
   "name": "Pi-hole",
-  "version": "2025.02.1",
+  "version": "2025.05.1",
   "description": "Network-wide ads blocker & DNS. Fitur inti ARUGEN OS.",
   "icon": "pihole",
   "category": "Network",
   "architectures": ["arm64", "amd64", "armv7"],
-  "image": "pihole/pihole:v2025.02.1",
+  "image": "pihole/pihole:2025.05.1",
   "ports": [
     { "host": "8088", "container": "80/tcp" },
     { "host": "53", "container": "53/tcp" },

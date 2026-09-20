@@ -36,6 +36,13 @@ const ADLIST_FILE = path.join(ETC_PIHOLE, 'adlists', 'stevenblack.hosts');
 const ADLIST_LIST = path.join(ETC_PIHOLE, 'adlists.list');
 const GRAVITY_DB = path.join(ETC_PIHOLE, 'gravity.db');
 
+// ---------- Satu sumber versi image & port (manifest/installer/health pakai ini) ----------
+const IMAGE = process.env.PIHOLE_IMAGE || 'pihole/pihole:2025.05.1';
+const CONTAINER = 'pihole';
+const WEB_PORT = process.env.PIHOLE_WEB_PORT || '8088';
+const DNS_PORT_TCP = process.env.PIHOLE_DNS_TCP || '53';
+const DNS_PORT_UDP = process.env.PIHOLE_DNS_UDP || '53';
+
 module.exports = {
   HOST_PATH,
   ETC_PIHOLE,
@@ -45,5 +52,10 @@ module.exports = {
   ADLIST_URL,
   ADLIST_FILE,
   ADLIST_LIST,
-  GRAVITY_DB
+  GRAVITY_DB,
+  IMAGE,
+  CONTAINER,
+  WEB_PORT,
+  DNS_PORT_TCP,
+  DNS_PORT_UDP
 };

@@ -4,8 +4,12 @@ const fs = require('fs');
 const C = require('./config');
 const U = require('./util');
 
-const IMAGE = 'pihole/pihole:latest';
-const CONTAINER = 'pihole';
+// Image TERPIN (bukan :latest) — satu sumber di config.js.
+const IMAGE = C.IMAGE;
+const CONTAINER = C.CONTAINER;
+const WEB_PORT = C.WEB_PORT;
+const DNS_TCP = C.DNS_PORT_TCP;
+const DNS_UDP = C.DNS_PORT_UDP;
 
 async function containerInfo(docker) {
   try {
@@ -21,13 +25,32 @@ async function containerInfo(docker) {
       created: found.Created
     };
   } catch (err) {
-    return { exists: false, error: err.message };
+    return { exists: false, error: err.message, dockerDown: true };
   }
+}
+
+// Deteksi konflik port 53 (TCP & UDP) SEBELUM create container.
+// Beda proses owner: systemd-resolved / dnsmasq / adguard / pihole / docker-proxy / lain.
+// Jika ada owner ASING (non-pihole) di port 53 → PORT_CONFLICT.
+async function portConflict(docker) {
+  const res = await U.portProbe53();
+  if (res.error) return { conflict: false, benign: false, error: res.error }; // tak bisa probe
+  const own = [];
+  if (res.tcp?.bound) own.push(...res.tcp.owners);
+  if (res.udp?.bound) own.push(...res.udp.owners);
+  // beda: semua owner yang bukan docker-proxy pihole disebut asing
+  const foreign = own.filter(o => !/docker-proxy|pihole/i.test(o.proc));
+  const onlyDockerPihole = own.length > 0 && foreign.length === 0;
+  return {
+    conflict: foreign.length > 0,
+    owners: foreign,
+    tcp: res.tcp, udp: res.udp,
+    onlyDockerPihole
+  };
 }
 
 async function createContainer(docker) {
   const hostPath = C.HOST_PATH;
-  // resolve password: jika kosong, generate acak & persist ke .env
   const webPassword = C.PIHOLE_PASSWORD || C.resolvePassword();
   const c = await docker.createContainer({
     Image: IMAGE,
@@ -38,9 +61,9 @@ async function createContainer(docker) {
     ],
     HostConfig: {
       PortBindings: {
-        '80/tcp': [{ HostPort: '8088' }],
-        '53/tcp': [{ HostPort: '53' }],
-        '53/udp': [{ HostPort: '53' }]
+        [WEB_PORT + '/tcp']: [{ HostPort: WEB_PORT }],
+        [DNS_TCP + '/tcp']: [{ HostPort: DNS_TCP }],
+        [DNS_UDP + '/udp']: [{ HostPort: DNS_UDP }]
       },
       Binds: [
         hostPath + '/etc-pihole:/etc/pihole',
@@ -54,54 +77,90 @@ async function createContainer(docker) {
 }
 
 // Instal/repair idempoten — tidak menyentuh host networking/firewall.
-// 1) pastikan data dir + adlist lokal (download di HOST, bukan di container)
-// 2) pastikan container ada & jalan
-// 3) pastikan resolv.conf container -> gateway (DNS terjangkau)
-// 4) pastikan upstream = gateway + password FTL benar
-// 5) pastikan adlist ter-seed di gravity.db ; rebuild gravity bila kosong
 async function ensure(docker, opts = {}) {
   const steps = [];
   let info = await containerInfo(docker);
 
+  // Pre-flight: konflik port 53 (hanya relevan saat akan membuat container baru)
   if (!info.exists) {
+    const pc = await portConflict(docker);
+    if (pc.conflict) {
+      const who = pc.owners.map(o => `${o.proc} (pid ${o.pid})`).join(', ');
+      return { info: { exists: false, portConflict: true, owners: pc.owners }, state: 'PORT_CONFLICT', step: 'port53', detail: `Port 53 dipakai: ${who}` };
+    }
     fs.mkdirSync(C.HOST_PATH + '/etc-pihole', { recursive: true });
     fs.mkdirSync(C.HOST_PATH + '/etc-dnsmasq.d', { recursive: true });
     steps.push('mkdir_data');
-    await U.ensureLocalAdlistFile();
-    steps.push('adlist_file');
-    try {
-      await createContainer(docker);
-      info = await containerInfo(docker);
-      steps.push('create_container');
-    } catch (err) {
-      // mungkin sedang boot oleh autoBootstrap — coba mulai saja
-      throw new Error('Gagal membuat container Pi-hole: ' + err.message);
-    }
+    // Adlist lokal wajib valid; error DITAMPILKAN (tidak di-swallow)
+    const ad = await U.ensureLocalAdlistFile();
+    steps.push('adlist_file:' + (ad.domains || 0));
+    await createContainer(docker);
+    info = await containerInfo(docker);
+    steps.push('create_container');
   } else if (info.state !== 'running') {
-    await docker.getContainer(info.id).start().catch(() => {});
+    try {
+      await docker.getContainer(info.id).start();
+    } catch (err) {
+      // Bila start gagal karena bind port 53 di-ambil owner asing → laporkan
+      const pc = await portConflict(docker);
+      if (pc.conflict) {
+        return { info, state: 'PORT_CONFLICT', step: 'start', detail: `Port 53 dipakai: ${pc.owners.map(o => o.proc).join(', ')}` };
+      }
+      return { info, state: 'ERROR', step: 'start', detail: 'Gagal start container: ' + err.message };
+    }
     info = await containerInfo(docker);
     steps.push('start_container');
   }
 
-  if (info.state !== 'running') throw new Error('Container Pi-hole ada tapi tidak bisa jalan (' + info.state + ')');
+  if (info.state !== 'running') {
+    return { info, state: 'ERROR', step: 'start', detail: 'Container Pi-hole tidak bisa jalan (' + info.state + ')' };
+  }
 
-  // container jalan: bereskan config
-  const ns = await U.ensureContainerDns(docker).catch(() => null);
-  if (ns) { steps.push('resolv_conf=' + ns); if (opts.upstream) await U.ensureUpstream(docker, ns).catch(() => {}); }
-  const pwChanged = await U.ensurePassword(docker);
-  if (pwChanged) steps.push('password_synced');
+  // Container jalan — bereskan konfigurasi (error penting tidak di-swallow)
+  let ns;
+  try {
+    ns = await U.ensureContainerDns(docker);
+    steps.push('resolv_conf=' + ns);
+    if (opts.upstream) {
+      try {
+        await U.ensureUpstream(docker, ns);
+        steps.push('upstream=' + ns);
+      } catch (err) {
+        return { info, state: 'DEGRADED', step: 'upstream', detail: 'Gagal set upstream DNS: ' + err.message };
+      }
+    }
+  } catch (err) {
+    return { info, state: 'DEGRADED', step: 'resolv', detail: 'Gagal set resolv.conf container: ' + err.message };
+  }
 
-  // gravity: pastikan adlist ter-seed kemudian gravity ter-build (lbs ringan: hanya bila kosong)
-  const gravEmpty = await gravityEmpty(docker);
+  let pwChanged;
+  try {
+    pwChanged = await U.ensurePassword(docker);
+    if (pwChanged) steps.push('password_synced');
+  } catch (err) {
+    return { info, state: 'DEGRADED', step: 'password', detail: 'Gagal sinkron password: ' + err.message };
+  }
+
+  // Gravity: pastikan adlist ter-seed & gravity ter-build bila kosong
+  let gravEmpty;
+  try {
+    gravEmpty = await gravityEmpty(docker);
+  } catch (err) {
+    return { info, state: 'DEGRADED', step: 'gravity_check', detail: 'Gagal cek gravity: ' + err.message };
+  }
   if (gravEmpty) {
     await U.ensureLocalAdlistFile();
     await U.seedAdlistDb(docker);
     steps.push('seed_adlist');
-    await U.ensureGravity(docker);
-    steps.push('gravity_build');
+    try {
+      await U.ensureGravity(docker);
+      steps.push('gravity_build');
+    } catch (err) {
+      return { info, state: 'GRAVITY_EMPTY', step: 'gravity_build', detail: 'Gravity kosong & gagal di-build: ' + err.message };
+    }
   }
 
-  return { info, steps };
+  return { info, steps, state: 'RUNNING' };
 }
 
 async function gravityEmpty(docker) {
@@ -122,4 +181,4 @@ async function runGravity(docker) {
   await U.ensureGravity(docker);
 }
 
-module.exports = { IMAGE, CONTAINER, containerInfo, ensure, install, runGravity };
+module.exports = { IMAGE, CONTAINER, WEB_PORT, DNS_TCP, DNS_UDP, containerInfo, ensure, install, runGravity, portConflict, gravityEmpty };
