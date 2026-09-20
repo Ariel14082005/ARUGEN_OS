@@ -148,8 +148,29 @@ async function seedAdlistDb(docker) {
 }
 
 // ---------- API auth + konfigurasi upstream ----------
+// Sesi FTL DIBAGI satu (cache) dan ditutup/tutup saat ganti — mencegah
+// "API seats exceeded" akibat menumpuk sesi tiap snapshot.
+let ftlSession = null; // { sid, csrf, exp }
+
+async function _ftlCloseSession() {
+  if (!ftlSession?.sid) return;
+  const sid = ftlSession.sid, csrf = ftlSession.csrf;
+  ftlSession = null;
+  try {
+    await fetch(C.PIHOLE_URL.replace(/\/$/, '') + '/api/auth', {
+      method: 'DELETE',
+      headers: { 'X-FTL-SID': sid, 'X-FTL-CSRF': csrf || '' },
+      signal: AbortSignal.timeout(5000)
+    });
+  } catch {}
+}
+
 async function api(opts = {}) {
-  // pastikan password tersedia (generate jika kosong)
+  const now = Date.now();
+  // reuse sesi yang masih valid (30s buffer sebelum kedaluwarsa FTL validity)
+  if (ftlSession?.sid && ftlSession.exp > now + 30000) return { sid: ftlSession.sid, csrf: ftlSession.csrf };
+  if (opts.recycle !== false) await _ftlCloseSession();
+
   const password = C.PIHOLE_PASSWORD || C.resolvePassword();
   const res = await fetch(C.PIHOLE_URL.replace(/\/$/, '') + '/api/auth', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -158,8 +179,16 @@ async function api(opts = {}) {
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok || !j.session?.sid) throw new Error((j?.error?.message) || ('Auth Pi-hole gagal HTTP ' + res.status));
-  return { sid: j.session.sid, csrf: j.session.csrf };
+  ftlSession = {
+    sid: j.session.sid,
+    csrf: j.session.csrf,
+    exp: now + ((j.session.validity || 300) - 30) * 1000
+  };
+  return { sid: ftlSession.sid, csrf: ftlSession.csrf };
 }
+
+// tutup sesi FTL bersama (misal saat container di-reinstall)
+async function closeApiSession() { await _ftlCloseSession(); }
 
 async function ensureUpstream(docker, nameserver) {
   const s = await api();
@@ -189,5 +218,5 @@ async function ensureGravity(docker) {
 module.exports = {
   sh, hexec, detectGateway, dnsQuery, port53Conflict, portProbe53,
   ensureContainerDns, ensureLocalAdlistFile, seedAdlistDb,
-  api, ensureUpstream, ensurePassword, ensureGravity
+  api, closeApiSession, ensureUpstream, ensurePassword, ensureGravity
 };
