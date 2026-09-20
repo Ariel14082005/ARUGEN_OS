@@ -911,6 +911,22 @@ app.post('/api/apps/install', async (req, res) => {
   const imageName = m.image;
   if (!/^[a-zA-Z0-9._\-/]+:[a-zA-Z0-9._\-]+$/.test(imageName)) return res.status(400).json({ error: 'Image harus di-pin (bukan :latest).' });
 
+  // ---------- validasi arsitektur host terhadap manifest ----------
+  const HOST_ARCH = process.arch; // arm64 | arm | x64
+  const archAlias = m.architectures || [];
+  const hostAliases = {
+    arm64: ['arm64', 'aarch64'],
+    arm: ['armv7l', 'armv6l', 'arm', 'armhf'],
+    x64: ['amd64', 'x86_64', 'x64']
+  }[HOST_ARCH] || [HOST_ARCH];
+  if (archAlias.length) {
+    const ok = archAlias.some(a => hostAliases.includes(a));
+    if (!ok) {
+      secLog('APP_ARCH_DENY', `${appId}: host arch ${HOST_ARCH} bukan di manifest ` + archAlias.join(','), req.ip);
+      return res.status(400).json({ error: `Aplikasi tidak mendukung arsitektur host (${HOST_ARCH}). Manifest: ${archAlias.join(', ')}` });
+    }
+  }
+
   // ---------- siapkan HostConfig dari manifest ----------
   const hc = {};
   if (m.ports && m.ports.length) {

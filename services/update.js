@@ -63,6 +63,35 @@ async function status() {
   };
 }
 
+// Verifikasi menyeluruh pasca-pull — BUKAN hanya server.js.
+// 1) semua file .js di services/** & root parse OK (syntax)
+// 2) dependensi package.json terresolve (npm ls --omit=dev)
+// 3) unit test murni (tidak butuh server hidup) berjalan
+async function validateTree() {
+  const walk = (dir, out = []) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name === 'node_modules' || e.name === '.git') continue;
+        walk(full, out);
+      } else if (e.name.endsWith('.js')) out.push(full);
+    }
+    return out;
+  };
+  // 1) syntax semua JS
+  const jsFiles = [path.join(ROOT, 'server.js'), ...walk(path.join(ROOT, 'services'))];
+  for (const f of jsFiles) {
+    await execFileAsync('node', ['--check', f], { timeout: 20000 });
+  }
+  // 2) deps resolve
+  await execFileAsync('npm', ['ls', '--omit=dev', '--depth=0'], { cwd: ROOT, timeout: 60000 });
+  // 3) unit test (murni; tidak menyentuh server yang berjalan)
+  const unitTests = ['test/pihole-health.test.js', 'test/manifest.test.js'].filter(f => fs.existsSync(path.join(ROOT, f)));
+  if (unitTests.length) {
+    await execFileAsync('node', ['--test', ...unitTests], { cwd: ROOT, timeout: 90000 });
+  }
+}
+
 async function apply(options = {}) {
   const st = await status();
   if (!st.hasRepo) throw new Error('Bukan repositori Arugen OS.');
@@ -107,8 +136,8 @@ async function apply(options = {}) {
     try { await execFileAsync(GIT, ['-C', ROOT, 'stash', 'pop'], { timeout: 30000 }); } catch { /* konflik → biarkan */ }
   }
 
-  // 6) Verifikasi (server masih syntax-valid)
-  await execFileAsync('node', ['--check', path.join(ROOT, 'server.js')], { timeout: 20000 });
+  // 6) Verifikasi menyeluruh (syntax semua JS + deps + unit test)
+  await validateTree();
 
   // 7) Record state success
   newState.appliedSha = (await status()).current;
@@ -124,7 +153,7 @@ async function rollback() {
   if (!state.preSha) throw new Error('Versi sebelumnya tidak diketahui.');
   await execFileAsync(GIT, ['-C', ROOT, 'reset', '--hard', state.preSha], { timeout: 60000 });
   await execFileAsync('npm', ['ci', '--silent'], { cwd: ROOT, timeout: 300000 });
-  await execFileAsync('node', ['--check', path.join(ROOT, 'server.js')], { timeout: 20000 });
+  await validateTree();
   fs.rmSync(STATE_FILE, { force: true });
   return { success: true, rolledBackTo: state.preSha, message: 'Rollback ke ' + state.preSha.slice(0, 8) + ' selesai. Restart layanan.' };
 }
