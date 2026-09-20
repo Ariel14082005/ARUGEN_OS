@@ -129,6 +129,22 @@ test('[DOCKER] Arbitrer image (bukan appId) → 400', async () => {
   assert.strictEqual(status, 400);
 });
 
+test('[APPSTORE] Catalog dari manifest → 200 + image di-pin (bukan :latest)', async () => {
+  const { status, data } = await jreq('GET', '/api/apps/catalog');
+  assert.strictEqual(status, 200);
+  assert.ok(Array.isArray(data.catalog) && data.catalog.length >= 1);
+  for (const app of data.catalog) {
+    assert.ok(!app.image.endsWith(':latest') && !app.image.endsWith(':stable'), 'image di-pin: ' + app.image);
+    assert.ok(app.id && app.image, 'punya id & image');
+  }
+});
+
+test('[PORT] Port-check → 200 + used/free', async () => {
+  const { status, data } = await jreq('GET', '/api/apps/port-check');
+  assert.strictEqual(status, 200);
+  assert.ok(Array.isArray(data.ports?.used) && Array.isArray(data.ports?.free));
+});
+
 test('[PI-HOLE] Endpoint public → 200', async () => {
   for (const p of ['/api/health', '/api/pihole/health']) {
     const { status } = await jreq('GET', p, { auth: false });

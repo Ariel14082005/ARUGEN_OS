@@ -1,0 +1,24 @@
+{
+  "id": "adguardhome",
+  "name": "AdGuard Home",
+  "version": "0.107.58",
+  "description": "Network-wide ad blocker & parenting DNS. (Perhatikan: serupa dengan Pi-hole, keduanya tidak boleh sama-sama memakai port 53.)",
+  "icon": "shield",
+  "category": "Network",
+  "architectures": ["arm64", "amd64"],
+  "image": "adguard/adguardhome:v0.107.58",
+  "ports": [
+    { "host": "3053", "container": "53/tcp" },
+    { "host": "3053", "container": "53/udp" },
+    { "host": "3000", "container": "3000/tcp" }
+  ],
+  "volumes": [
+    { "host_suffix": "work", "container": "/opt/adguardhome/work" },
+    { "host_suffix": "conf", "container": "/opt/adguardhome/conf" }
+  ],
+  "environment": [],
+  "healthcheck": { "type": "http", "port": 3000, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "256m" },
+  "note": "Port 53 host dihindari untuk mencegah konflik dengan Pi-hole."
+}

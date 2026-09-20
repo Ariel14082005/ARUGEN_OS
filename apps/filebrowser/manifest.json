@@ -1,0 +1,16 @@
+{
+  "id": "filebrowser",
+  "name": "File Browser",
+  "version": "2.32.0",
+  "description": "Web-based file manager untuk direktori host.",
+  "icon": "files",
+  "category": "Tools",
+  "architectures": ["arm64", "amd64"],
+  "image": "filebrowser/filebrowser:2.32.0",
+  "ports": [{ "host": "8081", "container": "80/tcp" }],
+  "volumes": [{ "host_suffix": "root", "container": "/srv" }],
+  "environment": [],
+  "healthcheck": { "type": "http", "port": 80, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "128m" }
+}

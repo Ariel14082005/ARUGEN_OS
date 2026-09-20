@@ -1,0 +1,20 @@
+{
+  "id": "nginxproxymanager",
+  "name": "Nginx Proxy Manager",
+  "version": "2.11.3",
+  "description": "Reverse proxy manager dengan GUI sederhana.",
+  "icon": "network",
+  "category": "Network",
+  "architectures": ["arm64", "amd64"],
+  "image": "jc21/nginx-proxy-manager:2.11.3",
+  "ports": [
+    { "host": "80", "container": "80/tcp" },
+    { "host": "443", "container": "443/tcp" },
+    { "host": "81", "container": "81/tcp" }
+  ],
+  "volumes": [{ "host_suffix": "data", "container": "/data" }],
+  "environment": [],
+  "healthcheck": { "type": "http", "port": 81, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "256m" }
+}

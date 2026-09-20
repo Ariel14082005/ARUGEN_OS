@@ -502,18 +502,42 @@ app.delete('/api/network/vlan', async (req, res) => {
 // ==========================================
 // 2. DOCKER & APP STORE
 // ==========================================
-const APP_CATALOG = {
-  jellyfin: { image: 'jellyfin/jellyfin:latest', ports: ['8096:8096/tcp'], volumes: ['/config:/config'] },
-  nextcloud: { image: 'nextcloud:latest', ports: ['8080:80/tcp'], volumes: ['/data:/var/www/html/data'] },
-  homeassistant: { image: 'ghcr.io/home-assistant/home-assistant:stable', ports: ['8123:8123/tcp'], volumes: ['/config:/config'] },
-  portainer: { image: 'portainer/portainer-ce:latest', ports: ['9000:9000/tcp', '9443:9443/tcp'], volumes: ['/var/run/docker.sock:/var/run/docker.sock'] },
-  filebrowser: { image: 'filebrowser/filebrowser:latest', ports: ['8081:80/tcp'], volumes: ['/srv:/srv'] },
-  nginxproxymanager: { image: 'jc21/nginx-proxy-manager:latest', ports: ['80:80/tcp', '443:443/tcp', '81:81/tcp'], volumes: ['/data:/data'] },
-  adguardhome: { image: 'adguard/adguardhome:latest', ports: ['53:53/tcp', '53:53/udp', '3000:3000/tcp'], volumes: ['/work:/opt/adguardhome/work'] },
-  pihole: { image: 'pihole/pihole:latest', ports: ['8088:80/tcp', '53:53/tcp', '53:53/udp'], volumes: [] }
-};
+// APPS — source of truth = manifest di apps/<id>/manifest.json
+// ==========================================
+const appStore = require('./services/appstore/manifest');
+let APP_CATALOG = {}; // id -> manifest (di-load saat boot)
+function reloadAppCatalog() {
+  const m = appStore.loadAll();
+  APP_CATALOG = {};
+  for (const [id, v] of m) APP_CATALOG[id] = v;
+  console.log('[appstore] ' + Object.keys(APP_CATALOG).length + ' aplikasi dimuat');
+}
+reloadAppCatalog();
 
 const CONTAINER_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
+
+// ---- Port Manager: deteksi konflik port HOST sebelum instalasi ----
+function portInUse(hostPort) {
+  return new Promise(resolve => {
+    const s = net.connect(hostPort, '127.0.0.1');
+    s.setTimeout(1200);
+    s.on('connect', () => { s.destroy(); resolve(true); });
+    s.on('error', () => resolve(false));
+    s.on('timeout', () => { s.destroy(); resolve(false); });
+  });
+}
+// Port khusus yang sering dipakai layanan host (mengarahkan ke potensi overlap)
+const RESERVED_HOST_PORTS = [22, 53, 80, 443, 8080];
+// Cek konflik untuk daftar port host; return daftar yang konflik.
+async function checkPorts(hostPorts) {
+  const conflicts = [];
+  for (const hp of hostPorts) {
+    if (!hp) continue;
+    if (RESERVED_HOST_PORTS.includes(hp) && hp !== 53 && hp !== 8080) continue; // 22/80/443 bisa disjoint di banyak env, tapi tetap cek
+    if (await portInUse(hp)) conflicts.push(hp);
+  }
+  return conflicts;
+}
 
 app.get('/api/containers', async (req, res) => {
   try {
@@ -543,31 +567,62 @@ app.post('/api/containers/:id/:action', async (req, res) => {
 app.post('/api/apps/install', async (req, res) => {
   const { appId } = req.body || {};
   if (!appId || typeof appId !== 'string') return res.status(400).json({ error: 'appId wajib diisi' });
-  const catalog = APP_CATALOG[appId];
-  if (!catalog) return res.status(400).json({ error: 'Aplikasi tidak dikenal: ' + appId });
-  const containerName = 'arugen-' + appId;
-  if (!CONTAINER_NAME_RE.test(containerName)) return res.status(400).json({ error: 'Nama container tidak valid.' });
-  const imageName = catalog.image;
-  if (!/^[a-zA-Z0-9._\-/]+(:[a-zA-Z0-9._\-]+)?$/.test(imageName)) return res.status(400).json({ error: 'Image tidak valid.' });
-  const portBinding = catalog.ports[0]?.split(':')[0] || null;
-  const containerPort = catalog.ports[0]?.split(':')[1] || '80/tcp';
-  if (portBinding && (+portBinding < 1 || +portBinding > 65535)) return res.status(400).json({ error: 'Port tidak valid.' });
-  const volumePath = catalog.volumes[0]?.split(':')[1] || null;
+  const m = APP_CATALOG[appId];
+  if (!m) return res.status(400).json({ error: 'Aplikasi tidak dikenal: ' + appId });
+  const containerName = CONTAINER_NAME_RE.test(appId) ? ('arugen-' + appId) : '';
+  if (!containerName || !CONTAINER_NAME_RE.test(containerName)) return res.status(400).json({ error: 'Nama container tidak valid.' });
+
+  // ---------- PORT MANAGER: cek konflik HOST port sebelum pull/install ----------
+  const hostPorts = (m.ports || []).map(p => Number(p.host)).filter(Boolean);
+  const conflicts = await checkPorts(hostPorts);
+  if (conflicts.length > 0) {
+    secLog('APP_PORT_CONFLICT', `${appId}: port ${conflicts.join(', ')} dipakai`, req.ip);
+    return res.status(409).json({ error: 'Port ' + conflicts.join(', ') + ' sudah dipakai layanan lain. Tidak diinstal. Pertimbangkan port alternatif.' });
+  }
+
+  // ---------- validasi image (harus di-pin & dari manifest, bukan from browser) ----------
+  const imageName = m.image;
+  if (!/^[a-zA-Z0-9._\-/]+:[a-zA-Z0-9._\-]+$/.test(imageName)) return res.status(400).json({ error: 'Image harus di-pin (bukan :latest).' });
+
+  // ---------- siapkan HostConfig dari manifest ----------
+  const hc = {};
+  if (m.ports && m.ports.length) {
+    hc.PortBindings = {};
+    for (const p of m.ports) {
+      const cont = String(p.container || p.containerPort);
+      hc.PortBindings[cont] = [{ HostPort: String(p.host) }];
+    }
+  }
   try {
     docker.pull(imageName, (err, stream) => {
       if (err) return res.status(500).json({ error: err.message });
       docker.modem.followProgress(stream, async () => {
         try {
-          const hc = {};
-          if (portBinding) hc.PortBindings = { [containerPort]: [{ HostPort: String(portBinding) }] };
-          if (volumePath) {
-            const hp = path.join('/mnt/harddisk/app_data', containerName);
+          // volume: host dir di app_data/arugen-<id>/<suffix> (kecuali system mount)
+          const binds = [];
+          const baseHost = path.join('/mnt/harddisk/app_data', containerName);
+          for (const v of m.volumes || []) {
+            if (v.system) { binds.push(v.host + ':' + v.container + (v.readonly ? ':ro' : '')); continue; }
+            const sub = v.host_suffix || 'data';
+            const hp = path.join(baseHost, sub);
             fs.mkdirSync(hp, { recursive: true });
-            hc.Binds = [`${hp}:${volumePath}`];
+            binds.push(hp + ':' + v.container + (v.readonly ? ':ro' : ''));
+          }
+          // environment dari manifest (default / value_from pihole_password)
+          const env = [];
+          for (const e of m.environment || []) {
+            if (e.value_from === 'pihole_password') {
+              const pw = process.env.PIHOLE_PASSWORD || phCfg.PIHOLE_PASSWORD || (phCfg.resolvePassword ? phCfg.resolvePassword() : '');
+              env.push(e.key + '=' + pw);
+            } else if (e.value !== undefined && e.value !== '') {
+              env.push(e.key + '=' + e.value);
+            } else if (e.default !== undefined) {
+              env.push(e.key + '=' + e.default);
+            }
           }
           const c = await docker.createContainer({
-            Image: imageName, name: containerName,
-            HostConfig: { ...hc, RestartPolicy: { Name: 'unless-stopped' } }
+            Image: imageName, name: containerName, Env: env,
+            HostConfig: { ...hc, Binds: binds.length ? binds : undefined, RestartPolicy: { Name: 'unless-stopped' } }
           });
           await c.start();
           secLog('APP_INSTALL', `${imageName} sebagai ${containerName}`, req.ip);
@@ -579,10 +634,19 @@ app.post('/api/apps/install', async (req, res) => {
 });
 
 app.get('/api/apps/catalog', (req, res) => {
-  const catalog = Object.entries(APP_CATALOG).map(([id, app]) => ({
-    id, image: app.image, ports: app.ports, volumes: app.volumes
+  const catalog = Object.values(APP_CATALOG).map(m => ({
+    id: m.id, name: m.name, version: m.version, description: m.description,
+    icon: m.icon, category: m.category, image: m.image,
+    ports: m.ports || [], volumes: m.volumes || [], note: m.note || ''
   }));
   res.json({ success: true, catalog });
+});
+
+app.get('/api/apps/port-check', async (req, res) => {
+  const desired = [8080, 8088, 53, 80, 443].concat((req.query.port ? [Number(req.query.port)] : []).filter(Boolean));
+  const used = [];
+  for (const hp of desired) { if (hp && await portInUse(hp)) used.push(hp); }
+  res.json({ success: true, ports: { used, free: desired.filter(p => !used.includes(p)) } });
 });
 
 // ==========================================

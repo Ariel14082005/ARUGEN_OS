@@ -1,0 +1,26 @@
+{
+  "id": "pihole",
+  "name": "Pi-hole",
+  "version": "2025.02.1",
+  "description": "Network-wide ads blocker & DNS. Fitur inti ARUGEN OS.",
+  "icon": "pihole",
+  "category": "Network",
+  "architectures": ["arm64", "amd64", "armv7"],
+  "image": "pihole/pihole:v2025.02.1",
+  "ports": [
+    { "host": "8088", "container": "80/tcp" },
+    { "host": "53", "container": "53/tcp" },
+    { "host": "53", "container": "53/udp" }
+  ],
+  "volumes": [
+    { "host_suffix": "etc-pihole", "container": "/etc/pihole" },
+    { "host_suffix": "etc-dnsmasq.d", "container": "/etc/dnsmasq.d" }
+  ],
+  "environment": [
+    { "key": "WEBPASSWORD", "value_from": "pihole_password" },
+    { "key": "TZ", "default": "Etc/UTC" }
+  ],
+  "healthcheck": { "type": "http", "port": 80, "path": "/admin/api.php" },
+  "dependencies": [],
+  "resources": { "memory": "256m" }
+}

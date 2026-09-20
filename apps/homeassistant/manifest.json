@@ -1,0 +1,16 @@
+{
+  "id": "homeassistant",
+  "name": "Home Assistant",
+  "version": "2025.1.4",
+  "description": "Platform home automation open-source.",
+  "icon": "store",
+  "category": "Automation",
+  "architectures": ["arm64", "amd64", "armv7"],
+  "image": "ghcr.io/home-assistant/home-assistant:2025.1.4",
+  "ports": [{ "host": "8123", "container": "8123/tcp" }],
+  "volumes": [{ "host_suffix": "config", "container": "/config" }],
+  "environment": [{ "key": "TZ", "default": "Etc/UTC" }],
+  "healthcheck": { "type": "http", "port": 8123, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "512m" }
+}

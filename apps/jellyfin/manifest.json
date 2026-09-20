@@ -1,0 +1,16 @@
+{
+  "id": "jellyfin",
+  "name": "Jellyfin",
+  "version": "10.10.7",
+  "description": "Media server open-source untuk film, TV, dan musik.",
+  "icon": "store",
+  "category": "Media",
+  "architectures": ["arm64", "amd64"],
+  "image": "jellyfin/jellyfin:10.10.7",
+  "ports": [{ "host": "8096", "container": "8096/tcp" }],
+  "volumes": [{ "host_suffix": "config", "container": "/config" }],
+  "environment": [],
+  "healthcheck": { "type": "http", "port": 8096, "path": "/health" },
+  "dependencies": [],
+  "resources": { "memory": "512m" }
+}

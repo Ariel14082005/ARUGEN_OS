@@ -1,0 +1,22 @@
+{
+  "id": "portainer",
+  "name": "Portainer",
+  "version": "2.21.5",
+  "description": "GUI manajemen container Docker.",
+  "icon": "docker",
+  "category": "Management",
+  "architectures": ["arm64", "amd64"],
+  "image": "portainer/portainer-ce:2.21.5",
+  "ports": [
+    { "host": "9000", "container": "9000/tcp" },
+    { "host": "9443", "container": "9443/tcp" }
+  ],
+  "volumes": [
+    { "host_suffix": "data", "container": "/data" },
+    { "host": "/var/run/docker.sock", "container": "/var/run/docker.sock", "readonly": true, "system": true }
+  ],
+  "environment": [],
+  "healthcheck": { "type": "http", "port": 9000, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "256m" }
+}

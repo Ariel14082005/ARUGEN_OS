@@ -1,0 +1,19 @@
+{
+  "id": "nextcloud",
+  "name": "Nextcloud",
+  "version": "29.0.14",
+  "description": "Self-hosted cloud storage, file sync, dan kolaborasi.",
+  "icon": "store",
+  "category": "Cloud",
+  "architectures": ["arm64", "amd64"],
+  "image": "nextcloud:29.0.14-apache",
+  "ports": [{ "host": "8080", "container": "80/tcp" }],
+  "volumes": [{ "host_suffix": "data", "container": "/var/www/html/data" }],
+  "environment": [
+    { "key": "PUID", "default": "1000" },
+    { "key": "PGID", "default": "1000" }
+  ],
+  "healthcheck": { "type": "http", "port": 80, "path": "/status.php" },
+  "dependencies": [],
+  "resources": { "memory": "512m" }
+}
