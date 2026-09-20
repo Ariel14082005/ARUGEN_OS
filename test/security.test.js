@@ -174,6 +174,23 @@ test('[BACKUP] Restore tanpa nama → 400', async () => {
   assert.strictEqual(status, 400);
 });
 
+test('[FW] Status firewall → 200 + rules array', async () => {
+  const { status, data } = await jreq('GET', '/api/firewall');
+  assert.strictEqual(status, 200);
+  assert.ok(Array.isArray(data.rules));
+});
+
+test('[FW] Rule invalid (port 70000) → 400', async () => {
+  const { status } = await jreq('POST', '/api/firewall/rule', { body: { rule: { action: 'deny', protocol: 'tcp', port: 70000 } } });
+  assert.strictEqual(status, 400);
+});
+
+test('[FW] Self-lock guard: DENY port server (8080) → 400', async () => {
+  const { status, data } = await jreq('POST', '/api/firewall/rule', { body: { rule: { action: 'deny', protocol: 'tcp', port: 8080 } } });
+  assert.strictEqual(status, 400);
+  assert.match(data.error, /kunci|mengunci/i);
+});
+
 test('[PI-HOLE] Endpoint public → 200', async () => {
   for (const p of ['/api/health', '/api/pihole/health']) {
     const { status } = await jreq('GET', p, { auth: false });

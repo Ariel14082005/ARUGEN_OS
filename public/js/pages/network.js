@@ -1,9 +1,9 @@
-/* ================== NETWORK & VLAN ================== */
+/* ================== NETWORK & VLAN & FIREWALL ================== */
 async function loadNetwork() {
   const niBody = $('niBody'), vlBody = $('vlBody');
   if (niBody && !niBody.dataset.loaded) showSkeleton(niBody, 4, 'text');
   if (vlBody && !vlBody.dataset.loaded) showSkeleton(vlBody, 4, 'text');
-  await Promise.all([loadInterfaces(), loadVlans()]);
+  await Promise.all([loadInterfaces(), loadVlans(), loadFirewall()]);
 }
 
 async function loadInterfaces() {
@@ -41,11 +41,12 @@ async function vlCreate() {
   const parent = $('vlParent').value;
   const vlanId = parseInt($('vlId').value, 10);
   if (!parent || !vlanId) { setLoading(b, false); return toast('Parent & VLAN ID wajib diisi'); }
+  const persist = $('vlPersist')?.checked === true;
   try {
-    const r = await api('/api/network/vlan', { method: 'POST', body: JSON.stringify({ parent, vlanId }) });
+    const r = await api('/api/network/vlan', { method: 'POST', body: JSON.stringify({ parent, vlanId, persist }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
-    toast('✅ VLAN dibuat');
+    toast('✅ VLAN dibuat' + (d.persisted ? ' (persistent via NetworkManager)' : ''));
     $('vlId').value = '';
     loadVlans();
   } catch (e) { toast('❌ ' + e.message); }
@@ -61,5 +62,91 @@ async function vlDelete(name) {
     if (!r.ok) throw new Error(d.error);
     toast('🗑 VLAN dihapus');
     loadVlans();
+  } catch (e) { toast('❌ ' + e.message); }
+}
+
+/* ================== FIREWALL ================== */
+async function loadFirewall() {
+  const tb = $('fwBody');
+  try {
+    const r = await api('/api/firewall').then(r => r.json()).catch(() => null);
+    if (!r) { if (tb) tb.innerHTML = '<tr><td colspan="5" class="muted">Gagal memuat.</td></tr>'; return; }
+    if (tb) tb.dataset.loaded = '1';
+    if ($('fwStatus')) {
+      const el = $('fwStatus');
+      el.className = 'badge ' + (r.enabled ? 'on' : 'off');
+      el.textContent = r.enabled ? 'AKTIF' : 'NON-AKTIF';
+    }
+    if ($('fwActive')) $('fwActive').textContent = r.active ? 'Chain ada' : 'chain kosong';
+    if ($('fwCount')) $('fwCount').textContent = (r.rules || []).length;
+    if (tb) tb.innerHTML = (r.rules || []).map((rule, i) =>
+      '<tr>' +
+      '<td>' + esc(rule.label || '—') + '</td>' +
+      '<td><span class="badge ' + (rule.action === 'allow' ? 'on' : 'off') + '">' + esc(rule.action.toUpperCase()) + '</span></td>' +
+      '<td class="mono">' + esc(rule.protocol) + (rule.port ? '/' + esc(rule.port) : '') + '</td>' +
+      '<td class="mono">' + (rule.source || 'any') + ' → ' + (rule.dest || 'any') + '</td>' +
+      '<td><button class="btn btn-red" onclick="fwDelete(this)" data-idx="' + i + '" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button></td>' +
+      '</tr>'
+    ).join('') || '<tr><td colspan="5" class="muted">Belum ada aturan IP/port.</td></tr>';
+  } catch (e) { console.warn(e); if (tb) tb.innerHTML = '<tr><td colspan="5" class="muted">Error.</td></tr>'; }
+}
+
+async function fwAdd() {
+  const label = ($('fwLabel') || {}).value || '';
+  const action = ($('fwAction') || {}).value || 'deny';
+  const protocol = ($('fwProto') || {}).value || 'tcp';
+  const port = $('fwPort') ? parseInt($('fwPort').value, 10) : null;
+  const source = ($('fwSource') || {}).value || '';
+  if (protocol !== 'all' && (!port || port < 1)) { toast('Port wajib diisi (1-65535)'); return; }
+  const btn = event.target.closest('button');
+  setLoading(btn, true);
+  try {
+    const r = await api('/api/firewall/rule', { method: 'POST', body: JSON.stringify({ rule: { label, action, protocol, port: port || null, source, dest: '' } }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ Aturan ditambahkan');
+    if ($('fwPort')) $('fwPort').value = '';
+    loadFirewall();
+  } catch (e) { toast('❌ ' + e.message); }
+  finally { setLoading(btn, false); }
+}
+
+async function fwToggle() {
+  const enabled = !($('fwStatus') || {}).classList?.contains('on');
+  const btn = event.target.closest('button');
+  setLoading(btn, true);
+  try {
+    const r = await api('/api/firewall/enabled', { method: 'PUT', body: JSON.stringify({ enabled }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ Firewall ' + (enabled ? 'diaktifkan' : 'dinonaktifkan'));
+    loadFirewall();
+  } catch (e) { toast('❌ ' + e.message); }
+  finally { setLoading(btn, false); }
+}
+
+async function fwApply() {
+  const btn = event.target.closest('button');
+  setLoading(btn, true);
+  try {
+    const r = await api('/api/firewall/apply', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ Aturan disinkron ke iptables (' + (d.applied || 0) + ' diterapkan)');
+    loadFirewall();
+  } catch (e) { toast('❌ ' + e.message); }
+  finally { setLoading(btn, false); }
+}
+
+async function fwDelete(el) {
+  const id = el.dataset.idx;
+  const ok = await openDialog({ title: 'Hapus aturan', message: 'Hapus aturan ini?', destructive: true, okText: 'Hapus' });
+  if (!ok) return;
+  try {
+    const r = await api('/api/firewall/rule', { method: 'DELETE', body: JSON.stringify({ id }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('🗑 Aturan dihapus');
+    loadFirewall();
   } catch (e) { toast('❌ ' + e.message); }
 }

@@ -476,6 +476,78 @@ app.post('/api/backup/settings', (req, res) => {
 });
 
 // ==========================================
+// 1.4 FIREWALL — source of truth JSON + sync iptables (non-destruktif)
+// ==========================================
+const selfFwGuard = (rule) => {
+  // Cegah self-lock: tolak aturan DENY yang memblokir port yang dipakai server/SSH
+  // selama source-nya mencakup seluruhnya (inkl dari localhost).
+  if (rule?.action !== 'deny') return null;
+  const proto = String(rule?.protocol || 'tcp');
+  if (proto !== 'tcp' && proto !== 'udp') return null;
+  const port = Number(rule?.port);
+  if (!port) return null;
+  const protectedPorts = [Number(PORT || 8080), 22]; // server & SSH
+  if (!protectedPorts.includes(port)) return null;
+  const src = String(rule?.source || '');
+  // Blokir jika source kosong(=any) atau source termasuk loopback/0.0.0.0
+  if (src === '' || src === '0.0.0.0' || src === '0.0.0.0/0' || src.includes('127.0.0.1')) {
+    return `Menolak: menambahkan rule DENY port ${port} (milik sistem/SSH) dapat mengunci akses.`;
+  }
+  return null;
+};
+
+app.get('/api/firewall', async (req, res) => {
+  const data = fwMgr.load();
+  const active = await fwMgr.active();
+  res.json({ success: true, enabled: data.enabled, defaultInput: data.defaultInput, active, rules: data.rules, rulesFile: fwMgr.RULES_FILE });
+});
+
+app.post('/api/firewall/rule', async (req, res) => {
+  const v = fwMgr.validRule(req.body?.rule);
+  if (!v.ok) return res.status(400).json({ error: v.error });
+  const guard = selfFwGuard(v.value);
+  if (guard) { secLog('FW_BLOCKED', guard, req.ip); return res.status(400).json({ error: guard }); }
+  const data = fwMgr.load();
+  // avoid duplicate (action+protocol+port+source+dest) yang identik
+  const dup = data.rules.some(r =>
+    r.action === v.value.action && r.protocol === v.value.protocol && r.port === v.value.port &&
+    r.source === v.value.source && r.dest === v.value.dest);
+  if (dup) return res.status(400).json({ error: 'Aturan identik sudah ada.' });
+  data.rules.push(v.value);
+  fwMgr.save(data);
+  secLog('FW_ADD', `${v.value.action} ${v.value.protocol}/${v.value.port || '*' }`, req.ip);
+  res.json({ success: true, rules: data.rules });
+});
+
+app.put('/api/firewall/enabled', async (req, res) => {
+  const enabled = req.body?.enabled === true;
+  const data = fwMgr.load();
+  data.enabled = enabled;
+  fwMgr.save(data);
+  const r = await fwMgr.apply();
+  secLog('FW_TOGGLE', enabled ? 'enable' : 'disable', req.ip);
+  res.json({ success: true, ...r });
+});
+
+app.post('/api/firewall/apply', async (req, res) => {
+  const r = await fwMgr.apply();
+  secLog('FW_APPLY', 'manual apply', req.ip);
+  res.json({ success: true, ...r });
+});
+
+app.delete('/api/firewall/rule', async (req, res) => {
+  const { id } = req.body || {};
+  const idx = Number(id);
+  if (!Number.isInteger(idx)) return res.status(400).json({ error: 'ID aturan tidak valid.' });
+  const data = fwMgr.load();
+  if (idx < 0 || idx >= data.rules.length) return res.status(400).json({ error: 'Aturan tidak ditemukan.' });
+  data.rules.splice(idx, 1);
+  fwMgr.save(data);
+  secLog('FW_DEL', String(idx), req.ip);
+  res.json({ success: true, rules: data.rules });
+});
+
+// ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
 // ==========================================
 const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;
@@ -563,25 +635,50 @@ app.get('/api/network/interfaces', (req, res) => {
 });
 
 app.post('/api/network/vlan', async (req, res) => {
-  const { parent = 'eth0', vlanId } = req.body || {};
+  const { parent = 'eth0', vlanId, persist } = req.body || {};
   const id = Number(vlanId);
   if (!IFNAME_RE.test(parent) || !Number.isInteger(id) || id < 1 || id > 4094) {
     return res.status(400).json({ error: 'Parameter VLAN tidak valid (ID 1-4094).' });
   }
   const name = `${parent}.${id}`;
+  // Buat VLAN (volatile) via ip
   const add = await run('ip', ['link', 'add', 'link', parent, 'name', name, 'type', 'vlan', 'id', String(id)]);
-  if (!add.ok) { secLog('VLAN_ADD_FAIL', `${name}: ${add.error}`, req.ip); return res.status(500).json({ error: add.error }); }
+  if (!add.ok) {
+    // Sudah ada? coba up saja, lalu lanjut (idempotent)
+    const exists = await run('ip', ['link', 'show', name]);
+    if (!exists.ok) { secLog('VLAN_ADD_FAIL', `${name}: ${add.error}`, req.ip); return res.status(500).json({ error: add.error }); }
+  }
   const up = await run('ip', ['link', 'set', 'dev', name, 'up']);
   if (!up.ok) return res.status(500).json({ error: 'VLAN dibuat tapi gagal up: ' + up.error });
+
+  // Persistence OPTIONAL (default TIDAK) via NetworkManager profile — aman, tanpa netplan.
+  // NM memegang eth0 (profile "Wired connection 1"), jadi profile VLAN tidak menyinggung SSH.
+  let persisted = false;
+  if (persist === true) {
+    const conName = `arugen-vlan-${name}`;
+    // Profile sudah ada? modify; else add
+    const hasCon = await run('nmcli', ['-t', 'con', 'show', conName]);
+    const mk = hasCon.ok
+      ? await run('nmcli', ['con', 'modify', conName, 'connection.autoconnect', 'yes'])
+      : await run('nmcli', ['con', 'add', 'type', 'vlan', 'con-name', conName, 'dev', parent, 'id', String(id), 'ipv4.method', 'disabled', 'ipv6.method', 'disabled', 'connection.autoconnect', 'yes']);
+    if (mk.ok) { persisted = true; await run('nmcli', ['con', 'up', conName]); }
+    else return res.status(500).json({ error: 'VLAN dibuat tapi gagal persist: ' + mk.error, success: true, newVlan: name });
+  }
   secLog('VLAN_ADD', name, req.ip);
-  res.json({ success: true, message: `VLAN ${name} berhasil dibuat!` });
+  res.json({ success: true, message: `VLAN ${name} dibuat!`, persisted });
 });
 
 app.delete('/api/network/vlan', async (req, res) => {
   const { vlanName } = req.body || {};
   if (!vlanName || !VLAN_NAME_RE.test(vlanName)) return res.status(400).json({ error: 'Nama VLAN tidak valid.' });
+  const base = vlanName.split('.')[0];
+  if (!/^eth[0-9]+$/.test(base)) return res.status(400).json({ error: 'Basis interface tidak valid.' });
   const r = await run('ip', ['link', 'delete', vlanName]);
-  if (!r.ok) { secLog('VLAN_DEL_FAIL', `${vlanName}: ${r.error}`, req.ip); return res.status(500).json({ error: r.error }); }
+  // Hapus juga profile NM bila ada (persistence)
+  const conName = `arugen-vlan-${vlanName}`;
+  const c = await run('nmcli', ['-t', 'con', 'show', conName]);
+  if (c.ok) await run('nmcli', ['con', 'delete', conName]);
+  if (!r.ok && !c.ok) { secLog('VLAN_DEL_FAIL', `${vlanName}: ${r.error}`, req.ip); return res.status(500).json({ error: r.error || 'Gagal menghapus VLAN' }); }
   secLog('VLAN_DEL', vlanName, req.ip);
   res.json({ success: true, message: `VLAN ${vlanName} dihapus.` });
 });
@@ -593,6 +690,7 @@ app.delete('/api/network/vlan', async (req, res) => {
 // ==========================================
 const appStore = require('./services/appstore/manifest');
 const backupMgr = require('./services/backup');
+const fwMgr = require('./services/firewall');
 let APP_CATALOG = {}; // id -> manifest (di-load saat boot)
 function reloadAppCatalog() {
   const m = appStore.loadAll();

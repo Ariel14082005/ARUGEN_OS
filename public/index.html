@@ -178,14 +178,38 @@
           </div>
           <div class="card c6">
             <h3><img src="icons/network.svg" alt="" class="h3-icon"> VLAN</h3>
-            <div class="frm" style="grid-template-columns:1fr 1fr auto;margin-bottom:12px">
+            <div class="frm" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:12px">
               <select class="input" id="vlParent"></select>
               <input class="input" id="vlId" placeholder="VLAN ID (1-4094)" type="number" min="1" max="4094">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="vlCreate()"><img src="icons/plus.svg" alt="" class="btn-icon"> Buat VLAN</button>
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="vlCreate()"><img src="icons/plus.svg" alt="" class="btn-icon"> Buat</button>
             </div>
-            <div style="max-height:300px;overflow:auto">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:10px" title="Simpan via NetworkManager agar ada saat boot (tanpa mengedit netplan)">
+              <input type="checkbox" id="vlPersist"> Persistent (via NetworkManager)
+            </label>
+            <div style="max-height:240px;overflow:auto">
               <table><thead><tr><th>Nama</th><th>ID</th><th>Parent</th><th>Aksi</th></tr></thead>
               <tbody id="vlBody"></tbody></table>
+            </div>
+          </div>
+
+          <div class="card c12">
+            <h3><img src="icons/shield.svg" alt="" class="h3-icon"> Firewall
+              <span class="badge off" id="fwStatus">NON-AKTIF</span>
+              <button class="btn btn-ghost" onclick="fwToggle()"><img src="icons/shield.svg" alt="" class="btn-icon"> Aktif/Non</button>
+              <button class="btn btn-ghost" onclick="fwApply()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Terapkan</button>
+            </h3>
+            <div class="muted" style="font-size:11px;margin-bottom:8px">Status live:</div>
+            <div class="frm" style="grid-template-columns:1fr 1fr 1fr 1fr auto;margin-bottom:12px">
+              <input class="input" id="fwLabel" placeholder="Label (opsional)">
+              <select class="input" id="fwAction"><option value="deny">DENY (Blokir)</option><option value="allow">ALLOW (Izinkan)</option></select>
+              <select class="input" id="fwProto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option><option value="all">ALL</option></select>
+              <input class="input" id="fwPort" placeholder="Port (1-65535)" type="number" min="1" max="65535">
+              <button class="btn btn-cyan" onclick="fwAdd()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah</button>
+            </div>
+            <input class="input" id="fwSource" placeholder="Source IP (optional, kosong = any) — e.g. 192.168.1.0/24" style="width:100%;margin-bottom:12px">
+            <div style="max-height:300px;overflow:auto">
+              <table><thead><tr><th>Label</th><th>Aksi</th><th>Proto/Port</th><th>Source → Dest</th><th>Aksi</th></tr></thead>
+              <tbody id="fwBody"></tbody></table>
             </div>
           </div>
         </div>
