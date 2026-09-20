@@ -1153,25 +1153,12 @@ async function phLogin() {
     if (!PH.pass) PH.pass = phCfg.PIHOLE_PASSWORD || (phCfg.resolvePassword ? phCfg.resolvePassword() : '');
     if (!PH.url || !PH.pass) throw new Error('Pi-hole belum dikonfigurasi (isi di halaman Pengaturan).');
   }
-  // Tutup sesi FTL LAMA (jika ada) lebih dulu — mencegah penumpukan "seats" API
-  if (PH.sid) {
-    try {
-      await fetch(PH.url.replace(/\/$/, '') + '/api/auth', {
-        method: 'DELETE', headers: { 'X-FTL-SID': PH.sid, 'X-FTL-CSRF': PH.csrf || '' },
-        signal: AbortSignal.timeout(5000)
-      });
-    } catch {}
-  }
-  const r = await fetch(PH.url.replace(/\/$/, '') + '/api/auth', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: PH.pass }),
-    signal: AbortSignal.timeout(8000)
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.session?.sid) throw new Error(j?.error?.message || ('Auth Pi-hole gagal HTTP ' + r.status));
-  PH.sid = j.session.sid;
-  PH.csrf = j.session.csrf;
-  PH.exp = Date.now() + ((j.session.validity || 300) - 30) * 1000;
+  // Gunakan SATU sesi FTL bersama (dari services/pihole/util) agar tidak
+  // menumpuk seat API (bug "API seats exceeded"). Util berbagi sesi & menutup
+  // yang lama saat reload — menghindari duplikat client yang mempercepat.
+  const s = await phUtil.api();
+  PH.sid = s.sid;
+  PH.csrf = s.csrf;
   return true;
 }
 

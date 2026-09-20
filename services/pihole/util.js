@@ -148,9 +148,10 @@ async function seedAdlistDb(docker) {
 }
 
 // ---------- API auth + konfigurasi upstream ----------
-// Sesi FTL DIBAGI satu (cache) dan ditutup/tutup saat ganti — mencegah
+// Sesi FTL DIBAGI satu (cache) dan ditutup saat ganti — mencegah
 // "API seats exceeded" akibat menumpuk sesi tiap snapshot.
 let ftlSession = null; // { sid, csrf, exp }
+let ftlLoginPromise = null; // single-flight: hindari login ganda saat burst
 
 async function _ftlCloseSession() {
   if (!ftlSession?.sid) return;
@@ -165,13 +166,9 @@ async function _ftlCloseSession() {
   } catch {}
 }
 
-async function api(opts = {}) {
-  const now = Date.now();
-  // reuse sesi yang masih valid (30s buffer sebelum kedaluwarsa FTL validity)
-  if (ftlSession?.sid && ftlSession.exp > now + 30000) return { sid: ftlSession.sid, csrf: ftlSession.csrf };
-  if (opts.recycle !== false) await _ftlCloseSession();
-
+async function _ftlLogin() {
   const password = C.PIHOLE_PASSWORD || C.resolvePassword();
+  const now = Date.now();
   const res = await fetch(C.PIHOLE_URL.replace(/\/$/, '') + '/api/auth', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),
@@ -185,6 +182,18 @@ async function api(opts = {}) {
     exp: now + ((j.session.validity || 300) - 30) * 1000
   };
   return { sid: ftlSession.sid, csrf: ftlSession.csrf };
+}
+
+async function api(opts = {}) {
+  const now = Date.now();
+  // reuse sesi yang masih valid (30s buffer di atas kedaluwarsa FTL validity)
+  if (ftlSession?.sid && ftlSession.exp > now + 30000) return { sid: ftlSession.sid, csrf: ftlSession.csrf };
+  if (opts.recycle !== false) await _ftlCloseSession();
+  // single-flight: beberapa panggilan bersamaan memakai hasil login yang sama
+  if (!ftlLoginPromise) {
+    ftlLoginPromise = _ftlLogin().finally(() => { ftlLoginPromise = null; });
+  }
+  return ftlLoginPromise;
 }
 
 // tutup sesi FTL bersama (misal saat container di-reinstall)
