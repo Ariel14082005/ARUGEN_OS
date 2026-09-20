@@ -12,9 +12,12 @@ const FIREWALL_DIR = process.env.ARUGEN_FIREWALL_DIR || path.join(DATA_DIR, 'fir
 const APP_DATA_PIHOLE = process.env.PIHOLE_APP_DATA || path.join(APP_DATA, 'pihole');
 const APP_DATA_DOCKER = path.join(APP_DATA, 'docker');
 
-// Root area yang boleh diakses File Manager (whitelist, hijau root)
+// Root area yang boleh diakses File Manager (whitelist, hijau root).
+// Hanya direktori DATA (area data /mnt/harddisk) yang diizinkan. Direktori
+// instalasi (Source: berisi .env, users.json, security.log) TIDAK dimasukkan —
+// mencegah kebocoran file aplikasi/credential lewat File Manager.
 const INSTALL_DIR = process.env.ARUGEN_INSTALL_DIR || path.join(__dirname, '..');
-const ALLOWED_ROOTS = [DATA_DIR, INSTALL_DIR];
+const ALLOWED_ROOTS = [DATA_DIR];
 
 module.exports = {
   DATA_DIR,

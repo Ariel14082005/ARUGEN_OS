@@ -1010,6 +1010,11 @@ function safeRealpath(p) {
   try { return fs.realpathSync(p); } catch { return path.resolve(p); }
 }
 
+// Boundary-safe path check (+ simlink-aware):
+//   resolve -> realpath(target) -> bandingkan ke realpath setiap root.
+// Bukan sekadar startsWith(root): memakai rootReal + path.sep agar sibling
+// (mis. /allowed/root2 vs /allowed/root) tidak dianggap child, dan symlink yang
+// menunjuk keluar root akan me-resolve keluar lalu ditolak.
 function isPathAllowed(p) {
   if (typeof p !== 'string' || !p) return false;
   const resolved = path.resolve(p);
@@ -1020,7 +1025,27 @@ function isPathAllowed(p) {
   });
 }
 
+// Defense-in-depth (BUKAN security boundary utama): blokir akses ke file
+// aplikasi/secret yang disimpan dekat area data bila kebetulan ter-*expose*.
+// Authorization + path boundary adalah lapis utamanya.
+const SENSITIVE_BASENAME = /^(\.env(\.\w+)?|users\.json|security\.log(\.\d)?)$/i;
+function isSensitivePath(p) {
+  try { return SENSITIVE_BASENAME.test(path.basename(safeRealpath(String(p || '')))); }
+  catch { return SENSITIVE_BASENAME.test(path.basename(String(p || ''))); }
+}
+
+// RBAC guard utk endpoint File Manager & audit: wajib role admin.
+function requireAdmin(req, res) {
+  if (req.tokenRec?.role !== 'admin') {
+    secLog('RBAC_DENY', `${req.tokenRec?.role || 'anon'} -> ${req.method} ${req.path}`, req.ip);
+    res.status(403).json({ error: 'Akses ditolak: diperlukan role admin.' });
+    return false;
+  }
+  return true;
+}
+
 app.post('/api/folder', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const { path: fp } = req.body || {};
   if (!fp || !isPathAllowed(fp)) return res.status(400).json({ error: 'Path tidak valid / di luar area.' });
   try {
@@ -1032,23 +1057,28 @@ app.post('/api/folder', (req, res) => {
 });
 
 app.get('/api/download', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const tp = req.query.path;
   if (!tp || !isPathAllowed(tp) || !fs.existsSync(tp)) return res.status(404).json({ error: 'File tidak ditemukan / tidak diizinkan' });
   if (fs.statSync(tp).isDirectory()) return res.status(400).json({ error: 'Tidak bisa mengunduh folder' });
+  if (isSensitivePath(tp)) return res.status(403).json({ error: 'Akses ke file sensitif ditolak.' });
   secLog('FS_DOWNLOAD', tp, req.ip);
   res.download(tp);
 });
 
 app.get('/api/files', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const tp = req.query.path || DATA_DIR;
   if (!isPathAllowed(tp)) return res.status(403).json({ error: 'Akses di luar area ditolak.' });
   try {
-    const items = fs.readdirSync(tp, { withFileTypes: true }).map(item => {
-      const full = path.join(tp, item.name);
-      let size = 0;
-      try { if (!item.isDirectory()) size = fs.statSync(full).size; } catch {}
-      return { name: item.name, isDirectory: item.isDirectory(), path: full, size };
-    });
+    const items = fs.readdirSync(tp, { withFileTypes: true })
+      .filter(item => !isSensitivePath(path.join(tp, item.name)))
+      .map(item => {
+        const full = path.join(tp, item.name);
+        let size = 0;
+        try { if (!item.isDirectory()) size = fs.statSync(full).size; } catch {}
+        return { name: item.name, isDirectory: item.isDirectory(), path: full, size };
+      });
     items.sort((a, b) => a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : (a.isDirectory ? -1 : 1));
     res.json({ currentPath: tp, items });
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -1064,6 +1094,7 @@ const upload = multer({
     filename: (req, file, cb) => {
       const safe = path.basename(file.originalname).replace(/[^\w.\- ]/g, '_').slice(0, 120) || ('upload_' + Date.now());
       const dir = req.query.path || DATA_DIR;
+      if (isSensitivePath(safe)) return cb(new Error('Nama file sensitif tidak diizinkan diupload.'));
       let final = safe, i = 1;
       const ext = path.extname(safe), base = path.basename(safe, ext);
       while (fs.existsSync(path.join(dir, final)) && i < 1000) { final = `${base}(${i})${ext}`; i++; }
@@ -1082,10 +1113,12 @@ app.post('/api/upload', (req, res, next) => {
 });
 
 app.delete('/api/files', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const tp = req.query.path;
   if (!tp || !isPathAllowed(tp) || ALLOWED_ROOTS.includes(path.resolve(tp))) {
     return res.status(400).json({ error: 'Path tidak valid untuk dihapus' });
   }
+  if (isSensitivePath(tp)) return res.status(403).json({ error: 'Akses ke file sensitif ditolak.' });
   try {
     fs.rmSync(tp, { recursive: true, force: true });
     secLog('FS_DELETE', tp, req.ip);
@@ -1094,12 +1127,16 @@ app.delete('/api/files', (req, res) => {
 });
 
 app.put('/api/files', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const { oldPath, newName } = req.body || {};
+  const newNameStr = String(newName || '');
   if (!oldPath || !newName || !isPathAllowed(oldPath)) return res.status(400).json({ error: 'Path/nama tidak valid' });
   if (newName.includes('/') || newName.includes('\\') || newName.includes('..')) return res.status(400).json({ error: 'Nama baru tidak boleh mengandung / atau ..' });
+  if (isSensitivePath(oldPath) || isSensitivePath(newNameStr)) return res.status(403).json({ error: 'Akses ke file sensitif ditolak.' });
   try {
     const np = path.join(path.dirname(oldPath), newName);
     if (!isPathAllowed(np)) return res.status(400).json({ error: 'Hasil rename keluar area.' });
+    if (isSensitivePath(np)) return res.status(403).json({ error: 'Akses ke file sensitif ditolak.' });
     if (fs.existsSync(np)) return res.status(400).json({ error: 'Nama sudah ada' });
     fs.renameSync(oldPath, np);
     secLog('FS_RENAME', `${oldPath} → ${np}`, req.ip);
@@ -1241,6 +1278,7 @@ app.get('/api/diag', async (req, res) => {
 });
 
 app.get('/api/logs/security', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const n = Math.min(parseInt(req.query.lines, 10) || 50, 500);
   const file = path.join(__dirname, 'security.log');
   if (!fs.existsSync(file)) return res.json({ lines: [] });
