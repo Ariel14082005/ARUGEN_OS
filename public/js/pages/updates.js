@@ -25,7 +25,26 @@ async function loadUpdates() {
       el.textContent = r.updateAvailable ? 'UPDATE TERSEDIA' : 'SUDAH TERBARU';
     }
     if (btn) btn.disabled = !r.updateAvailable;
+    if ($('upRollback')) $('upRollback').style.display = r.canRollback ? 'inline-flex' : 'none';
   } catch (e) { console.warn(e); }
+}
+
+async function rollbackUpdate() {
+  if (upBusy) return;
+  const ok = window.confirm('Rollback ke versi sebelumnya?\n\nPerubahan setelah update akan di-revert ke SHA sebelumnya, lalu server restart. Anda harus login ulang.');
+  if (!ok) return;
+  upBusy = true;
+  toast('⚠ Rollback berjalan… (server restart)');
+  try {
+    const r = await api('/api/update/rollback', { method: 'POST', body: JSON.stringify({}) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ ' + d.message);
+    setTimeout(() => { window.location.href = '/'; }, 800);
+  } catch (e) {
+    toast('❌ ' + e.message);
+    loadUpdates();
+  } finally { upBusy = false; }
 }
 
 async function applyUpdate() {
@@ -49,3 +68,4 @@ async function applyUpdate() {
 
 window.loadUpdates = loadUpdates;
 window.applyUpdate = applyUpdate;
+window.rollbackUpdate = rollbackUpdate;

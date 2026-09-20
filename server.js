@@ -644,6 +644,14 @@ app.post('/api/update/apply', async (req, res) => {
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 
+app.post('/api/update/rollback', async (req, res) => {
+  try {
+    const r = await updateMgr.rollback();
+    validAccessTokens.clear();
+    res.json({ success: true, ...r, reLoginRequired: true });
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
 // ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
 // ==========================================
