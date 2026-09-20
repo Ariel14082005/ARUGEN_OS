@@ -16,7 +16,56 @@ async function loadSettings() {
         $('siPihole').innerText = health.apps?.pihole?.status || '—';
       }
     });
+    loadUsers();
   } catch (e) { console.warn(e); }
+}
+
+/* ================== RBAC USERS ================== */
+async function loadUsers() {
+  const tb = $('usBody');
+  if (!tb) return;
+  const r = await api('/api/users');
+  if (!r.ok) { /* non-admin: 403 → sembunyikan card */ tb.closest('.card') && (tb.closest('.card').classList.add('hidden')); return; }
+  const d = await r.json().catch(() => ({ users: [] }));
+  tb.innerHTML = (d.users || []).map(u =>
+    '<tr>' +
+    '<td class="mono">' + esc(u.username) + '</td>' +
+    '<td><span class="badge ' + (u.role === 'admin' ? 'on' : '') + '">' + esc(u.role.toUpperCase()) + '</span></td>' +
+    '<td>' + (u.username !== (window.__currentUser || 'admin') ? '<button class="btn btn-red" onclick="delUser(this)" data-name="' + escAttr(u.username) + '" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button>' : '<span class="muted">AKTIF</span>') + '</td>' +
+    '</tr>'
+  ).join('') || '<tr><td colspan="3" class="muted">Belum ada user.</td></tr>';
+}
+
+async function addUser() {
+  const username = ($('usName') || {}).value || '';
+  const password = ($('usPass') || {}).value || '';
+  const role = ($('usRole') || {}).value || 'user';
+  if (!username || !password) return toast('Username & password wajib diisi.');
+  const btn = event.target.closest('button');
+  setLoading(btn, true);
+  try {
+    const r = await api('/api/users', { method: 'POST', body: JSON.stringify({ username, password, role }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('✅ User ditambahkan');
+    if ($('usName')) $('usName').value = '';
+    if ($('usPass')) $('usPass').value = '';
+    loadUsers();
+  } catch (e) { toast('❌ ' + e.message); }
+  finally { setLoading(btn, false); }
+}
+
+async function delUser(el) {
+  const name = el.dataset.name;
+  const ok = await openDialog({ title: 'Hapus user', message: 'Hapus user "' + name + '"?', destructive: true, okText: 'Hapus' });
+  if (!ok) return;
+  try {
+    const r = await api('/api/users', { method: 'DELETE', body: JSON.stringify({ username: name }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('🗑 User dihapus');
+    loadUsers();
+  } catch (e) { toast('❌ ' + e.message); }
 }
 
 async function phHealth() {

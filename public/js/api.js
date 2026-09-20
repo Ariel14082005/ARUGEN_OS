@@ -121,6 +121,9 @@ $('loginForm').onsubmit = async e => {
   if (!r.ok) { $('loginErr').innerText = d.error || 'Gagal'; return; }
   AT = d.accessToken; RT = d.refreshToken;
   localStorage.setItem('at', AT); localStorage.setItem('rt', RT);
+  localStorage.setItem('username', d.username || ''); localStorage.setItem('role', d.role || 'user');
+  window.__currentUser = d.username || 'admin';
+  window.__currentRole = d.role || 'user';
   enter();
 };
 

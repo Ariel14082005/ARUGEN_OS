@@ -206,6 +206,48 @@ test('[PROXY] Status reverse proxy → 200 + running boolean', async () => {
   assert.strictEqual(typeof data.running, 'boolean');
 });
 
+test('[BOOT] Bootstrap installer → 200 + ready/deps', async () => {
+  const r = await fetch('http://127.0.0.1:8080/api/bootstrap');
+  const data = await r.json();
+  assert.strictEqual(r.status, 200);
+  assert.ok(Array.isArray(data.checks));
+  assert.strictEqual(typeof data.ready, 'boolean');
+});
+
+test('[RBAC] admin login → role=admin', async () => {
+  const r = await fetch('http://127.0.0.1:8080/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'admin' }) });
+  const d = await r.json();
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(d.role, 'admin');
+  assert.ok(d.accessToken);
+});
+
+test('[RBAC] viewer role: GET allowed, POST mutasi → 403', async () => {
+  // admin buat user viewer test
+  const login = await fetch('http://127.0.0.1:8080/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'admin' }) });
+  const admin = await login.json();
+  const add = await fetch('http://127.0.0.1:8080/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + admin.accessToken }, body: JSON.stringify({ username: 'tviewer', password: 'tviewpass123', role: 'user' }) });
+  assert.strictEqual(add.status, 200);
+
+  const vl = await fetch('http://127.0.0.1:8080/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'tviewer', password: 'tviewpass123' }) });
+  const viewer = await vl.json();
+  assert.strictEqual(vl.status, 200);
+  assert.strictEqual(viewer.role, 'user');
+  const V = { Authorization: 'Bearer ' + viewer.accessToken };
+
+  const getHealth = await fetch('http://127.0.0.1:8080/api/health', { headers: V });
+  assert.strictEqual(getHealth.status, 200, 'viewer dapat GET health');
+
+  const post = await fetch('http://127.0.0.1:8080/api/backup', { method: 'POST', headers: V });
+  assert.strictEqual(post.status, 403, 'viewer tidak boleh POST');
+
+  const delUsers = await fetch('http://127.0.0.1:8080/api/users', { method: 'DELETE', headers: { ...V, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin' }) });
+  assert.strictEqual(delUsers.status, 403);
+
+  // bersihkan user test
+  await fetch('http://127.0.0.1:8080/api/users', { method: 'DELETE', headers: { Authorization: 'Bearer ' + admin.accessToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'tviewer' }) });
+});
+
 test('[PI-HOLE] Endpoint public → 200', async () => {
   for (const p of ['/api/health', '/api/pihole/health']) {
     const { status } = await jreq('GET', p, { auth: false });

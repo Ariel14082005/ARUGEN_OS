@@ -14,6 +14,14 @@
 </head>
 <body>
 
+<!-- BOOT / INSTALLER -->
+<div id="bootOverlay" class="hidden" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);color:var(--text)">
+  <div class="logo" style="font-size:22px"><img src="icons/dashboard.svg" alt="" class="logo-icon"> ARUGEN OS</div>
+  <div class="muted" id="bootMsg">Sedang booting…</div>
+  <ul id="bootChecks" style="font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:6px;font-family:mono"></ul>
+  <div class="badge off" id="bootState">MENYIAPKAN</div>
+</div>
+
 <!-- LOGIN -->
 <div id="loginOverlay">
   <form class="login-box" id="loginForm">
@@ -35,12 +43,12 @@
     
     <div class="nav-section"><span class="section-title">MANAGEMENT</span></div>
     <div class="nav" data-p="files" aria-label="File Manager"><img src="icons/files.svg" alt="" class="nav-icon"> File Manager</div>
-    <div class="nav" data-p="docker" aria-label="Docker & Apps"><img src="icons/docker.svg" alt="" class="nav-icon"> Docker & Apps</div>
-    <div class="nav" data-p="app-store" aria-label="App Store"><img src="icons/store.svg" alt="" class="nav-icon"> App Store</div>
-    <div class="nav" data-p="network" aria-label="Network & VLAN"><img src="icons/network.svg" alt="" class="nav-icon"> Network & VLAN</div>
-    <div class="nav" data-p="storage" aria-label="Storage Manager"><img src="icons/storage.svg" alt="" class="nav-icon"> Storage</div>
-    <div class="nav" data-p="backup" aria-label="Backup & Restore"><img src="icons/storage.svg" alt="" class="nav-icon"> Backup</div>
-    <div class="nav" data-p="updates" aria-label="Update Manager"><img src="icons/refresh.svg" alt="" class="nav-icon"> Updates</div>
+    <div class="nav" data-p="docker" data-admin aria-label="Docker & Apps"><img src="icons/docker.svg" alt="" class="nav-icon"> Docker & Apps</div>
+    <div class="nav" data-p="app-store" data-admin aria-label="App Store"><img src="icons/store.svg" alt="" class="nav-icon"> App Store</div>
+    <div class="nav" data-p="network" data-admin aria-label="Network & VLAN"><img src="icons/network.svg" alt="" class="nav-icon"> Network & VLAN</div>
+    <div class="nav" data-p="storage" data-admin aria-label="Storage Manager"><img src="icons/storage.svg" alt="" class="nav-icon"> Storage</div>
+    <div class="nav" data-p="backup" data-admin aria-label="Backup & Restore"><img src="icons/storage.svg" alt="" class="nav-icon"> Backup</div>
+    <div class="nav" data-p="updates" data-admin aria-label="Update Manager"><img src="icons/refresh.svg" alt="" class="nav-icon"> Updates</div>
     
     <div class="nav-section"><span class="section-title">SERVICES</span></div>
     <div class="nav" data-p="pihole" aria-label="Pi-hole"><img src="icons/pihole.svg" alt="" class="nav-icon"> Pi-hole</div>
@@ -49,10 +57,10 @@
     <div class="nav" data-p="fw" aria-label="Firewall & Domains"><img src="icons/firewall.svg" alt="" class="nav-icon"> Firewall & Domains</div>
     <div class="nav" data-p="qlog" aria-label="Query Log"><img src="icons/querylog.svg" alt="" class="nav-icon"> Query Log</div>
     <div class="nav" data-p="diag" aria-label="Diagnostik"><img src="icons/diagnostic.svg" alt="" class="nav-icon"> Uji Coba</div>
-    <div class="nav" data-p="terminal" aria-label="Terminal"><img src="icons/terminal.svg" alt="" class="nav-icon"> Terminal</div>
+    <div class="nav" data-p="terminal" data-admin aria-label="Terminal"><img src="icons/terminal.svg" alt="" class="nav-icon"> Terminal</div>
     
     <div class="nav-section"><span class="section-title">SYSTEM</span></div>
-    <div class="nav" data-p="settings" aria-label="Pengaturan"><img src="icons/settings.svg" alt="" class="nav-icon"> Pengaturan</div>
+    <div class="nav" data-p="settings" data-admin aria-label="Pengaturan"><img src="icons/settings.svg" alt="" class="nav-icon"> Pengaturan</div>
     
     <div style="flex:1"></div>
     <button class="btn btn-ghost" id="btnLogout" style="width:100%" aria-label="Logout"><img src="icons/logout.svg" alt="" class="btn-icon"> Logout</button>
@@ -529,6 +537,20 @@
               <button class="btn btn-cyan" style="grid-column:auto" onclick="savePhConfig()"><img src="icons/connect.svg" alt="" class="btn-icon"> Tes & Simpan</button>
             </div>
             <span class="muted">App Password: Pi-hole Web UI → Settings → API / Web Interface → <i>Generate new app password</i>. Disimpan di .env server, sesi FTL dikelola otomatis oleh proxy.</span>
+          </div>
+          <div class="card c6">
+            <h3><img src="icons/users.svg" alt="" class="h3-icon"> Users & Roles</h3>
+            <div class="muted" style="font-size:11px;margin-bottom:8px">Admin = penuh, User = viewer (read-only). Maks 5 user.</div>
+            <div class="frm" style="grid-template-columns:1fr 1.3fr 1fr auto;margin-bottom:10px">
+              <input class="input" id="usName" placeholder="Username">
+              <input class="input" id="usPass" type="password" placeholder="Password (min 8)">
+              <select class="input" id="usRole"><option value="user">User</option><option value="admin">Admin</option></select>
+              <button class="btn btn-cyan" style="grid-column:auto" onclick="addUser()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah</button>
+            </div>
+            <div style="max-height:220px;overflow:auto">
+              <table><thead><tr><th>Username</th><th>Role</th><th>Aksi</th></tr></thead>
+              <tbody id="usBody"></tbody></table>
+            </div>
           </div>
           <div class="card c6">
             <h3><img src="icons/warning.svg" alt="" class="h3-icon"> Zona Berbahaya</h3>

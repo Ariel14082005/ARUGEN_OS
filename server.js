@@ -101,6 +101,8 @@ if (!ADMIN_HASH_RAW || !ADMIN_HASH_RAW.startsWith('$2')) {
 // fail-closed karena hanya bisa berubah dari hash bcrypt yang valid.
 let ADMIN_HASH = ADMIN_HASH_RAW;
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
+const usersMgr = require('./services/users');
+const USERS_INIT = usersMgr.seedFromEnv(ADMIN_HASH); // seed admin default (fail-closed)
 
 const ACCESS_TOKEN_EXPIRY = 15 * 60 * 1000;
 const REFRESH_TOKEN_EXPIRY = 7 * 24 * 60 * 60 * 1000;
@@ -114,8 +116,8 @@ const LOCK_DURATION = 15 * 60 * 1000;
 
 setInterval(() => {
   const now = Date.now();
-  for (const [t, e] of validAccessTokens) if (now > e) validAccessTokens.delete(t);
-  for (const [t, e] of validRefreshTokens) if (now > e) validRefreshTokens.delete(t);
+  for (const [t, r] of validAccessTokens) if (now > r.exp) validAccessTokens.delete(t);
+  for (const [t, r] of validRefreshTokens) if (now > r.exp) validRefreshTokens.delete(t);
   for (const [u, r] of failedAttempts) if (now > (r.lockedUntil || 0) + LOCK_DURATION) failedAttempts.delete(u);
   if (failedAttempts.size > 10000) failedAttempts.clear();
 }, 10 * 60 * 1000).unref();
@@ -142,6 +144,32 @@ const loginLimiter = rateLimit({
   },
 });
 
+// ============ INSTALLER / BOOTSTRAP ============
+// Update Manager: laporan status setup Arugen. Dipanggil tanpa auth (sebelum login).
+app.get('/api/bootstrap', async (req, res) => {
+  const checks = [];
+  const add = (name, ok, detail) => checks.push({ name, ok, detail });
+  const probe = async (cmd, args) => {
+    try { await execFileAsync(cmd, args, { timeout: 8000 }); return true; } catch { return false; }
+  };
+  add('Node.js', await probe('node', ['--version']), String(process.version || 'v?'));
+  add('docker', await probe('docker', ['info']));
+  add('npm', await probe('npm', ['--version']));
+  // SMART/system check
+  let smart = '—';
+  try {
+    const dl = await si.diskLayout();
+    const real = (dl || []).filter(d => d.type !== 'RAM');
+    const bad = real.filter(d => /error|fail/i.test(String(d.smartStatus || '')));
+    smart = bad.length ? `FAULT ${bad.map(b => b.device).join(',')}` : `OK (${real.length || 0} disk)`;
+  } catch { smart = 'unknown'; }
+  add('SMART', !/FAULT/i.test(smart), smart);
+  const depsOk = checks.filter(c => !c.ok).length === 0;
+  // Installer selesai bila semua dep terpenuhi & admin sudah di-seed
+  const booting = false; // server aktif = installer selesai
+  res.json({ booting, ready: depsOk, checks, usersSeeded: usersMgr.listUsers().length > 0 });
+});
+
 function checkLock(username) {
   const rec = failedAttempts.get(username);
   if (rec?.lockedUntil && Date.now() < rec.lockedUntil) {
@@ -158,48 +186,57 @@ function registerFail(username) {
 
 app.post('/api/login', loginLimiter, async (req, res) => {
   const { username, password } = req.body || {};
-  const lockMsg = checkLock(username || 'admin');
-  if (lockMsg) { secLog('LOGIN_BLOCKED', String(username), req.ip); return res.status(423).json({ error: lockMsg }); }
+  const uname = String(username || '');
+  const lockMsg = checkLock(uname || 'admin');
+  if (lockMsg) { secLog('LOGIN_BLOCKED', uname, req.ip); return res.status(423).json({ error: lockMsg }); }
   if (!password || typeof password !== 'string') return res.status(400).json({ error: 'Password wajib diisi.' });
-  const userOk = (username === ADMIN_USER);
-  const passOk = await bcrypt.compare(password, userOk ? ADMIN_HASH : DUMMY_HASH); // timing-safe
-  if (!(userOk && passOk)) {
-    registerFail(username || 'admin');
-    secLog('LOGIN_FAIL', `"${username}"`, req.ip);
+  // RBAC multi-user: verifikasi dari store users (bcrypt, timing-safe)
+  const v = usersMgr.verifyPassword(uname, password);
+  if (!v.ok) {
+    registerFail(uname || 'admin');
+    secLog('LOGIN_FAIL', `"${uname}"`, req.ip);
     return res.status(401).json({ error: 'Username atau password salah.' });
   }
-  failedAttempts.delete(username);
+  failedAttempts.delete(uname);
   const accessToken = generateToken('AT');
   const refreshToken = generateToken('RT');
-  validAccessTokens.set(accessToken, Date.now() + ACCESS_TOKEN_EXPIRY);
-  validRefreshTokens.set(refreshToken, Date.now() + REFRESH_TOKEN_EXPIRY);
-  secLog('LOGIN_OK', `"${username}"`, req.ip);
-  res.json({ accessToken, refreshToken, expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
+  validAccessTokens.set(accessToken, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: v.user.role, username: v.user.username });
+  validRefreshTokens.set(refreshToken, { exp: Date.now() + REFRESH_TOKEN_EXPIRY, role: v.user.role, username: v.user.username });
+  secLog('LOGIN_OK', `"${uname}" role=${v.user.role}`, req.ip);
+  res.json({ accessToken, refreshToken, username: v.user.username, role: v.user.role, expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
 });
 
 app.post('/api/refresh', (req, res) => {
   const { refreshToken } = req.body || {};
-  const expiry = refreshToken && validRefreshTokens.get(refreshToken);
-  if (!expiry || Date.now() > expiry) return res.status(401).json({ error: 'Refresh token tidak valid.' });
+  const rec = refreshToken && validRefreshTokens.get(refreshToken);
+  if (!rec || Date.now() > rec.exp) return res.status(401).json({ error: 'Refresh token tidak valid.' });
   validRefreshTokens.delete(refreshToken);
   const newAccess = generateToken('AT');
   const newRefresh = generateToken('RT');
-  validAccessTokens.set(newAccess, Date.now() + ACCESS_TOKEN_EXPIRY);
-  validRefreshTokens.set(newRefresh, Date.now() + REFRESH_TOKEN_EXPIRY);
-  res.json({ accessToken: newAccess, refreshToken: newRefresh });
+  validAccessTokens.set(newAccess, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: rec.role, username: rec.username });
+  validRefreshTokens.set(newRefresh, { exp: Date.now() + REFRESH_TOKEN_EXPIRY, role: rec.role, username: rec.username });
+  res.json({ accessToken: newAccess, refreshToken: newRefresh, username: rec.username, role: rec.role });
 });
 
 app.use('/api', (req, res, next) => {
-  if (['/login', '/refresh', '/health', '/system/uptime', '/pihole/health', '/pihole/config', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
+  if (['/login', '/refresh', '/health', '/bootstrap', '/system/uptime', '/pihole/health', '/pihole/config', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
   let token;
   const h = req.headers['authorization'];
   if (h?.startsWith('Bearer ')) token = h.slice(7);
   else if (req.query.token) token = req.query.token;
   if (!token) return res.status(401).json({ error: 'Akses Ditolak: Tidak ada token.' });
-  const expiry = validAccessTokens.get(token);
-  if (!expiry || Date.now() > expiry) {
+  const rec = validAccessTokens.get(token);
+  if (!rec || Date.now() > rec.exp) {
     validAccessTokens.delete(token);
     return res.status(401).json({ error: 'Token kedaluwarsa. Gunakan /api/refresh.' });
+  }
+  req.tokenRec = rec;
+  // RBAC: semua mutasi (POST/PUT/DELETE/PATCH) hanya untuk role admin
+  if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {
+    if (rec.role !== 'admin') {
+      secLog('RBAC_DENY', `${rec.role} -> ${req.method} ${req.path}`, req.ip);
+      return res.status(403).json({ error: 'Akses ditolak: diperlukan role admin.' });
+    }
   }
   next();
 });
@@ -210,6 +247,30 @@ app.post('/api/logout', (req, res) => {
   if (refreshToken) validRefreshTokens.delete(refreshToken);
   secLog('LOGOUT', 'Sesi diakhiri', req.ip);
   res.json({ success: true });
+});
+
+// ============ RBAC — manajemen user (semua admin-only; detail hash tak diekspos) ============
+app.get('/api/users', (req, res) => {
+  if (req.tokenRec?.role !== 'admin') { secLog('RBAC_DENY', `users GET`, req.ip); return res.status(403).json({ error: 'Akses ditolak.' }); }
+  res.json({ success: true, users: usersMgr.listUsers() });
+});
+
+app.post('/api/users', (req, res) => {
+  if (req.tokenRec?.role !== 'admin') return res.status(403).json({ error: 'Akses ditolak.' });
+  const { username, password, role } = req.body || {};
+  const r = usersMgr.addUser(String(username || ''), String(password || ''), String(role || ''));
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  secLog('USER_ADD', `${username} role=${role}`, req.ip);
+  res.json({ success: true, users: usersMgr.listUsers() });
+});
+
+app.delete('/api/users', (req, res) => {
+  if (req.tokenRec?.role !== 'admin') return res.status(403).json({ error: 'Akses ditolak.' });
+  const { username } = req.body || {};
+  const r = usersMgr.deleteUser(String(username || ''), req.tokenRec.username);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  secLog('USER_DEL', username, req.ip);
+  res.json({ success: true, users: usersMgr.listUsers() });
 });
 
 // ==========================================

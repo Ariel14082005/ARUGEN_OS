@@ -1,0 +1,98 @@
+'use strict';
+/* RBAC User store ARUGEN OS.
+ * Multi-user (maks 5). Role: 'admin' (penuh) atau 'user' (viewer).
+ * Disimpan: data/users.json — setiap user disimpan password-nya dalam bentuk
+ * bcrypt hash. Default admin di-seed dari ADMIN_HASH (fail-closed bila env kosong). */
+
+const fs = require('fs');
+const path = require('path');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+
+const ROOT = path.join(__dirname, '..');
+const DATA_DIR = path.join(ROOT, 'data');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const MAX_USERS = 5;
+
+function defaults() {
+  return { users: [] };
+}
+
+function loadRaw() {
+  try {
+    if (!fs.existsSync(USERS_FILE)) return null;
+    const d = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+    return { users: Array.isArray(d.users) ? d.users : [] };
+  } catch { return null; }
+}
+
+function saveRaw(data) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(USERS_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+}
+
+// Seed admin default dari ADMIN_HASH bila users.json belum ada / belum punya admin
+function seedFromEnv(adminHash) {
+  const raw = loadRaw();
+  const list = (raw && raw.users) || [];
+  if (!list.some(u => u.role === 'admin')) {
+    // Buat/pastikan user admin ada; gunakan ADMIN_HASH bila tersedia, else fail-closed
+    if (!adminHash || !/^\$2[aby]\$/.test(adminHash)) adminHash = createHash();
+    list.push({ username: 'admin', role: 'admin', hash: adminHash, createdAt: Date.now(), updatedAt: Date.now() });
+    saveRaw({ users: list });
+  }
+  return list;
+}
+
+function createHash() {
+  return bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
+}
+
+function listUsers() {
+  const raw = loadRaw();
+  return (raw && raw.users || []).map(u => ({ username: u.username, role: u.role, createdAt: u.createdAt }));
+}
+
+function findByUsername(username) {
+  const raw = loadRaw();
+  return (raw && raw.users || []).find(u => u.username === username) || null;
+}
+
+function verifyPassword(username, password) {
+  const user = findByUsername(username);
+  if (!user) return { ok: false, reason: 'User tidak ada' };
+  const valid = bcrypt.compareSync(String(password || ''), user.hash);
+  if (!valid) return { ok: false, reason: 'Password salah' };
+  return { ok: true, user: { username: user.username, role: user.role } };
+}
+
+// Tambah user baru (role harus diberikan oleh admin yang sudah login)
+function addUser(username, password, role) {
+  if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) return { ok: false, error: 'Username 3-32 karakter (huruf/angka/._-).' };
+  if (findByUsername(username)) return { ok: false, error: 'Username sudah dipakai.' };
+  if (!/^(admin|user)$/.test(role)) return { ok: false, error: 'Role harus admin atau user.' };
+  const raw = loadRaw();
+  const list = raw ? raw.users : [];
+  if (list.length >= MAX_USERS) return { ok: false, error: `Maksimum ${MAX_USERS} user tercapai.` };
+  if (typeof password !== 'string' || password.length < 8) return { ok: false, error: 'Password minimal 8 karakter.' };
+  const hash = bcrypt.hashSync(password, 12);
+  list.push({ username, role, hash, createdAt: Date.now(), updatedAt: Date.now() });
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+// Hapus user (bukan admin yang sedang aktif, agar tidak self-lockout)
+function deleteUser(username, currentUser) {
+  if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) return { ok: false, error: 'Username tidak valid.' };
+  if (username === currentUser) return { ok: false, error: 'Tidak bisa menghapus akun yang sedang dipakai.' };
+  const raw = loadRaw();
+  const list = raw ? raw.users : [];
+  if (list.length <= 1) return { ok: false, error: 'Tidak bisa menghapus satu-satunya user.' };
+  const target = list.find(u => u.username === username);
+  if (!target) return { ok: false, error: 'User tidak ditemukan.' };
+  const next = list.filter(u => u.username !== username);
+  saveRaw({ users: next });
+  return { ok: true };
+}
+
+module.exports = { MAX_USERS, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, USERS_FILE };
