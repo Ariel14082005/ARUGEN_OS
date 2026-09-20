@@ -3,7 +3,7 @@ let timers = {};
 
 const META = {
   dashboard:  ['DASHBOARD',    'Ringkasan sistem (CPU, RAM, Storage, Network)'],
-  files:      ['FILE MANAGER', 'Kelola file di /mnt/harddisk'],
+  files:      ['FILE MANAGER', 'Kelola file di data directory (ARUGEN_DATA_DIR)'],
   docker:     ['DOCKER & APPS', 'Container & install aplikasi'],
   'app-store': ['APP STORE',    'Katalog aplikasi terverifikasi'],
   network:    ['NETWORK & VLAN', 'Interface & VLAN management'],

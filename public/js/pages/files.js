@@ -1,7 +1,16 @@
 /* ================== FILE MANAGER ================== */
-let fmCurrentPath = '/mnt/harddisk';
+let fmCurrentPath = null;
 
-async function loadFiles(path = fmCurrentPath) {
+// Ambil root data default dari server (bukan hardcode di klien)
+async function fmDefaultRoot() {
+  try {
+    const d = await api('/api/system/config').then(r => r.json()).catch(() => null);
+    return (d && d.dataDir) || '/data';
+  } catch { return '/data'; }
+}
+
+async function loadFiles(path) {
+  if (!path) path = fmCurrentPath || (fmCurrentPath = await fmDefaultRoot());
   fmCurrentPath = path;
   $('fmPath').innerText = path;
   const tbody = $('fmBody');

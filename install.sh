@@ -1,13 +1,24 @@
 #!/usr/bin/env bash
 # ==========================================================================
-# ARUGEN OS — Installer / Distribusi
-# Menyiapkan Arugen OS di server baru (debian-based, Raspberry Pi / VM).
-# Prasyarat: root, git, node (>=18), npm, docker.
+# ARUGEN OS — Installer / Distribusi (v2 — preflight + rollback + configurable)
+# Menyiapkan ARUGEN OS di server baru (debian-based, Raspberry Pi / VM).
+#
+# Prasyarat: root, git, node (>=20), npm, docker (opsional utk App Store).
 # Penggunaan: sudo bash install.sh
+#
+# Variabel env yang bisa disetel:
+#   ARUGEN_INSTALL_DIR   direktori instalasi (default: /mnt/harddisk/ARUGEN_OS)
+#   ARUGEN_DATA_DIR      lokasi data root (default: /mnt/harddisk)
+#   ARUGEN_APP_DATA      data aplikasi (default: $ARUGEN_DATA_DIR/app_data)
+#   ARUGEN_BACKUP_DIR    backup (default: $ARUGEN_DATA_DIR/backups)
+#   ARUGEN_FIREWALL_DIR  rules firewall (default: $ARUGEN_DATA_DIR/firewall)
+#   ARUGEN_REPO          URL repo git (private? gunakan SSH deploy key atau clone manual)
+#   ARUGEN_BRANCH        branch (default: main)
+#   ARUGEN_SKIP_DOCKER=1 lewati cek docker ketat
 # ==========================================================================
 set -euo pipefail
 
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; NC='\033[0m'
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 say(){ printf '%b\n' "${GREEN}[+]${NC} $*"; }
 warn(){ printf '%b\n' "${YELLOW}[!]${NC} $*"; }
 err(){ printf '%b\n' "${RED}[x]${NC} $*"; exit 1; }
@@ -15,62 +26,186 @@ err(){ printf '%b\n' "${RED}[x]${NC} $*"; exit 1; }
 REPO_URL="${ARUGEN_REPO:-https://github.com/Ariel14082005/ARUGEN_OS.git}"
 BRANCH="${ARUGEN_BRANCH:-main}"
 INSTALL_DIR="${ARUGEN_INSTALL_DIR:-/mnt/harddisk/ARUGEN_OS}"
-DATA_DIR="$INSTALL_DIR/data"
-VERSION="5.0.0"
+DATA_DIR="${ARUGEN_DATA_DIR:-/mnt/harddisk}"
+APP_DATA_DIR="${ARUGEN_APP_DATA:-$DATA_DIR/app_data}"
+BACKUP_DIR="${ARUGEN_BACKUP_DIR:-$DATA_DIR/backups}"
+FIREWALL_DIR="${ARUGEN_FIREWALL_DIR:-$DATA_DIR/firewall}"
+VERSION="5.1.0"
+
+DBG_STEP=""
+set_step(){ DBG_STEP="$1"; }
+rollback(){
+  warn "[rollback] gagal pada langkah: ${DBG_STEP:-?}"
+  if [ -n "${_rollback_dir:-}" ] && [ -d "$_rollback_dir" ]; then
+    warn "[rollback] memulihkan state dari $_rollback_dir …"
+    [ -f "$_rollback_dir/.env" ] && cp "$_rollback_dir/.env" "$INSTALL_DIR/.env"
+    [ -d "$_rollback_dir/node_modules" ] && rm -rf "$INSTALL_DIR/node_modules" && cp -a "$_rollback_dir/node_modules" "$INSTALL_DIR/node_modules"
+    [ -d "$_rollback_dir/data" ] && rm -rf "$DATA_DIR/data" && cp -a "$_rollback_dir/data" "$DATA_DIR/data"
+    say "[rollback] selesai."
+  fi
+  err "Instalasi GAGAL — state telah di-rollback. Lihat pesan di atas."
+}
 
 [ "$(id -u)" -eq 0 ] || err "Jalankan sebagai root: sudo bash install.sh"
 
+NODE_BIN="$(command -v node || true)"
+NPM_BIN="$(command -v npm || true)"
+GIT_BIN="$(command -v git || true)"
+DOCKER_BIN="$(command -v docker || true)"
+SYSTEMCTL_BIN="$(command -v systemctl || true)"
+
 say "ARUGEN OS $VERSION — Installer"
+say "  instal dir : $INSTALL_DIR"
+say "  data dir   : $DATA_DIR"
+say "  node       : ${NODE_BIN:-<none>}"
 
-# ---------- 1. Cek & instal dependencies ----------
+# ---------- 0. PREFLIGHT --------------------------------
+say "== PREFLIGHT =="
+set_step "preflight:root"; [ "$(id -u)" -eq 0 ] || err "harus root"
+
+# 0.1 OS & arsitektur
+set_step "preflight:os"
+if [ -f /etc/os-release ]; then
+  . /etc/os-release
+  OS_ID="${ID:-unknown}"; OS_NAME="${NAME:-unknown}"
+  say "  OS: $OS_NAME ($OS_ID)"
+  case "$ID" in
+    debian|ubuntu|raspbian) : ;;
+    *) warn "  Distribusi '$ID' memang sebagian tidak resmi didukung; lanjut dengan hati-hati." ;;
+  esac
+else
+  warn "  Tidak dapat deteksi OS (/etc/os-release absen)."
+fi
+set_step "preflight:arch"
+ARCH="$(uname -m)"; say "  arch: $ARCH"
+case "$ARCH" in
+  x86_64|aarch64|armv7l|armv6l) : ;;
+  *) warn "  Arsitektur '$ARCH' tidak umum untuk ARUGEN OS." ;;
+esac
+
+# 0.2 Node.js & npm (dinamis)
+set_step "preflight:node"
+[ -n "$NODE_BIN" ] || err "  Node.js tidak ditemukan. Instal >=20 (curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt-get install -y nodejs)"
+NODE_VER="$("$NODE_BIN" -v | sed 's/^v//')"
+say "  node $NODE_VER ($NODE_BIN)"
+case "$NODE_VER" in
+  20.*|22.*|24.*) : ;;
+  18.*) warn "  Node 18 didukung namun baseline ARUGEN adalah Node 20; pertimbangkan upgrade." ;;
+  *) err "  Node $NODE_VER tidak didukung. Minimal Node 20." ;;
+esac
+set_step "preflight:npm"
+[ -n "$NPM_BIN" ] || err "  npm tidak ditemukan."
+say "  npm $("$NPM_BIN" -v)"
+
+# 0.3 systemd
+set_step "preflight:systemd"
+if [ -n "$SYSTEMCTL_BIN" ] && [ -d /run/systemd/system ]; then
+  say "  systemd: OK"
+else
+  warn "  systemd tidak terdeteksi — service auto-start dilewati."
+fi
+
+# 0.4 Docker CLI + daemon
+set_step "preflight:docker"
+if [ -n "$DOCKER_BIN" ]; then
+  say "  docker CLI: OK ($DOCKER_BIN)"
+  if docker info >/dev/null 2>&1; then
+    say "  docker daemon: OK"
+  else
+    if [ "${ARUGEN_SKIP_DOCKER:-0}" = "1" ]; then
+      warn "  docker daemon bukan running — SKIP (ARUGEN_SKIP_DOCKER=1)."
+    else
+      err "  docker daemon tidak berjalan. Cek: systemctl start docker   (atau set ARUGEN_SKIP_DOCKER=1 untuk lanjut)"
+    fi
+  fi
+else
+  warn "  docker CLI tidak ada — App Store (install container) nonaktif sampai Docker diinstal."
+  warn "  Instal: curl -fsSL https://get.docker.com | sh"
+fi
+
+# 0.5 git
+set_step "preflight:git"; [ -n "$GIT_BIN" ] || err "  git tidak ditemukan."
+
+# 0.6 storage writable + free space (min 1 GB)
+set_step "preflight:storage"
+STORAGE="$(dirname "$INSTALL_DIR")"
+[ -d "$STORAGE" ] || mkdir -p "$STORAGE"
+[ -w "$STORAGE" ] || err "  '$STORAGE' tidak writable."
+FREE_KB="$(df -Pk "$STORAGE" 2>/dev/null | awk 'NR==2{print $4}')"
+FREE_KB="${FREE_KB:-0}"
+if [ "${FREE_KB:-0}" -lt 1048576 ]; then
+  err "  Ruang disk < 1 GB (ada ${FREE_KB} KB). Batalkan."
+else
+  say "  storage: writable, ~$((FREE_KB/1024)) MB tersedia."
+fi
+
+# 0.7 cek port konflik (53, 8080, 8088)
+set_step "preflight:ports"
+for port in 53 8080 8088; do
+  if ss -lntu 2>/dev/null | grep -q ":$port\b"; then
+    warn "  Port $port SUDAH dipakai. Pastikan Pi-hole/8080/8088 tidak bentrok."
+  else
+    say "  port $port: bebas"
+  fi
+done
+
+# ---------- 1. Dependencies ---------------
+set_step "apt-deps"
 say "Memeriksa dependencies…"
-need(){ command -v "$1" >/dev/null 2>&1 || { warn "Menginstal $1…"; apt-get install -y "$1" >/dev/null 2>&1 && say "  $1 OK"; chk "$1"; }; }
-chk(){ command -v "$1" >/dev/null 2>&1 || err "$1 tidak tersedia"; }
-
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y >/dev/null 2>&1 || true
-need git
-need curl
-chk node || err "Node.js belum terinstal. Instal Node >= 18 (mis: curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt-get install -y nodejs)"
-chk npm
 
-# Docker (opt-in, butuh untuk App Store)
-if command -v docker >/dev/null 2>&1; then
-  say "Docker terdeteksi"
-else
-  warn "Docker tidak terdeteksi. App Store (install container) tidak akan berfungsi hingga Docker diinstal."
-  warn "Instal manual: curl -fsSL https://get.docker.com | sh"
-fi
-
-# ---------- 2. Clone / update repo ----------
+# ---------- 2. Repo (private? tanpa token) ----------
+set_step "clone"
 if [ -d "$INSTALL_DIR/.git" ]; then
   say "Repo sudah ada di $INSTALL_DIR — menarik pembaruan…"
-  git -C "$INSTALL_DIR" fetch origin --quiet
+  git -C "$INSTALL_DIR" fetch origin --quiet || warn "  fetch gagal (offline / auth?)."
   git -C "$INSTALL_DIR" checkout "$BRANCH" --quiet
-  git -C "$INSTALL_DIR" pull --quiet || warn "pull gagal (ada perubahan lokal)."
+  git -C "$INSTALL_DIR" pull --quiet || warn "  pull gagal (ada perubahan lokal)."
 else
+  case "$REPO_URL" in
+    *github.com/Ariel14082005/*)
+      warn "  Repo private — pastikan akses disiapkan:"
+      warn "    • SSH deploy key (git@github.com:.../ARUGEN_OS.git) — DIREKOMENDASIKAN, tanpa token di script."
+      warn "    • atau clone manual lalu jalankan installer di folder tersebut."
+      warn "    • JANGAN pernah menaruh token GitHub/GH PAT di script ini."
+      ;;
+  esac
   mkdir -p "$INSTALL_DIR"
   say "Meng-clone repo…"
-  git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$INSTALL_DIR"
+  git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$INSTALL_DIR" || err "  Gagal clone. Periksa akses repo (private?)."
 fi
-
 cd "$INSTALL_DIR"
 
-# ---------- 3. Quipuz .env (bila belum ada) ----------
-if [ -f .env ]; then
+# ---------- 3. Rollback preparasi + .env ----------
+set_step "backup-env"
+_rollback_dir="$INSTALL_DIR/.rollback-$(date +%s)"
+mkdir -p "$_rollback_dir"
+[ -f "$INSTALL_DIR/.env" ] && cp "$INSTALL_DIR/.env" "$_rollback_dir/.env"
+[ -d "$INSTALL_DIR/node_modules" ] && mv "$INSTALL_DIR/node_modules" "$_rollback_dir/node_modules"
+[ -d "$DATA_DIR/data" ] && mv "$DATA_DIR/data" "$_rollback_dir/data"
+trap rollback EXIT
+say "Backup state lama ke $_rollback_dir (utk rollback saat gagal)."
+
+if [ -f "$INSTALL_DIR/.env" ]; then
   say ".env sudah ada"
 else
   say "Membuat .env (password admin dihasilkan acak)…"
   ADMIN_PASS="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)"
-  HASH="$(node -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" "$ADMIN_PASS")"
-  cat > .env <<EOF
+  HASH="$("$NODE_BIN" -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" "$ADMIN_PASS")"
+  cat > "$INSTALL_DIR/.env" <<EOF
 PORT=8080
 ADMIN_USER=admin
 ADMIN_HASH=$HASH
 LOGIN_LIMIT_MAX=5
 BACKUP_RETENTION=7
+ARUGEN_DATA_DIR=$DATA_DIR
+ARUGEN_APP_DATA=$APP_DATA_DIR
+ARUGEN_BACKUP_DIR=$BACKUP_DIR
+ARUGEN_FIREWALL_DIR=$FIREWALL_DIR
+TERMINAL_ENABLED=false
 EOF
-  chmod 600 .env
+  chmod 600 "$INSTALL_DIR/.env"
   echo ""
   warn "*** ADMIN DEFAULT (SIMPAN) ***"
   warn "  username : admin"
@@ -78,44 +213,25 @@ EOF
   echo ""
 fi
 
-# ---------- 4. Instal dependensi Node ----------
+# ---------- 4. Direktori data ----------
+set_step "mkdir-data"
+mkdir -p "$DATA_DIR" "$APP_DATA_DIR" "$BACKUP_DIR" "$FIREWALL_DIR"
+chmod 700 "$BACKUP_DIR" "$FIREWALL_DIR" 2>/dev/null || true
+say "Direktori data siap."
+
+# ---------- 5. Instal dependensi Node ----------
+set_step "npm-install"
 say "Instal dependensi…"
-npm install --omit=dev --no-audit --no-fund >/dev/null 2>&1 || err "npm install gagal"
+"$NPM_BIN" install --omit=dev --no-audit --no-fund >/dev/null 2>&1 || err "npm install gagal"
 
-# ---------- 5. Smart / storage cek (instruksi) ----------
-say "Cek penyimpanan…"
-if command -v smartctl >/dev/null 2>&1; then
-  smartctl -H /dev/mmcblk2 >/dev/null 2>&1 && say "  SMART: OK" || warn "  SMART tidak tersedia untuk mmcblk (normal pd eMMC)"
-else
-  warn "smartmontools tidak terpasang (opsional)."
-fi
+# ---------- 6. Health check DLL ----------
+set_step "pm2-check"
 
-# ---------- 6. Buat data dir ----------
-mkdir -p "$DATA_DIR"
-touch "$DATA_DIR/users.json" 2>/dev/null || true
-
-# ---------- 7. Seed admin user (pertama kali) ----------
-if [ -f "$DATA_DIR/users.json" ]; then
-  HAS_ADMIN="$(node -e "try{const d=require('$DATA_DIR/users.json');process.stdout.write(String(d.users&&d.users.some(u=>u.role==='admin')))}catch(e){process.stdout.write('false')}")"
-  if [ "$HAS_ADMIN" != "true" ]; then
-    say "Menyiapkan user admin pertama…"
-    node -e "
-      const fs=require('fs');const bcrypt=require('bcryptjs');const p=require('path');
-      const {loadEnv}=require('dotenv').parse||(()=>{});
-      const hash=fs.readFileSync('$INSTALL_DIR/.env','utf8').match(/^ADMIN_HASH=(.+)$/m);      const h=hash?hash[1]:bcrypt.hashSync(require('crypto').randomBytes(12).toString('hex'),12);
-      const file='$DATA_DIR/users.json';
-      fs.mkdirSync(p.dirname(file),{recursive:true});
-      const existing=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{users:[]};
-      if(!existing.users.some(u=>u.role==='admin')){ existing.users.push({username:'admin',role:'admin',hash:h,createdAt:Date.now(),updatedAt:Date.now()}); }
-      fs.writeFileSync(file,JSON.stringify(existing,null,2),{mode:0o600});
-      console.log('  admin user siap');
-    "
-  fi
-fi
-
-# ---------- 8. Systemd service (auto-start) ----------
-say "Memasang service systemd…"
-cat > /etc/systemd/system/arugen-os.service <<EOF
+# ---------- 7. Systemd service (auto-start) ----------
+set_step "systemd"
+if [ -n "$SYSTEMCTL_BIN" ] && [ -d /run/systemd/system ]; then
+  say "Memasang service systemd…"
+  cat > /etc/systemd/system/arugen-os.service <<EOF
 [Unit]
 Description=ARUGEN OS — Network Command Center
 After=network-online.target
@@ -124,7 +240,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=$INSTALL_DIR
-ExecStart=/usr/bin/node $INSTALL_DIR/server.js
+ExecStart=$NODE_BIN $INSTALL_DIR/server.js
 Restart=always
 RestartSec=5
 Environment=NODE_ENV=production
@@ -133,24 +249,40 @@ LimitNOFILE=65536
 [Install]
 WantedBy=multi-user.target
 EOF
-systemctl daemon-reload >/dev/null 2>&1 || true
-systemctl enable arugen-os >/dev/null 2>&1 || true
-
-# ---------- 9. Start service ----------
-if systemctl start arugen-os >/dev/null 2>&1; then
-  say "Service dimulai"
-else
-  warn "Gagal start via systemd; coba langsung (debug):"
-  warn "  cd $INSTALL_DIR && node server.js"
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  systemctl enable arugen-os >/dev/null 2>&1 || true
 fi
 
-sleep 3
-PORT="$(grep -E '^PORT=' "$INSTALL_DIR/.env" | cut -d= -f2)"
+# ---------- 8. Start + verifikasi ----------
+set_step "start"
+if [ -n "$SYSTEMCTL_BIN" ] && systemctl start arugen-os >/dev/null 2>&1; then
+  say "Service dimulai via systemd"
+else
+  set +e
+  nohup "$NODE_BIN" "$INSTALL_DIR/server.js" >/dev/null 2>&1 &
+  set -e
+  warn "  Gagal/tdk systemd; mulai langsung via nohup."
+fi
+
+sleep 4
+PORT="$(grep -E '^PORT=' "$INSTALL_DIR/.env" 2>/dev/null | cut -d= -f2)"
 PORT="${PORT:-8080}"
+if ss -ltn 2>/dev/null | grep -q ":$PORT\b"; then
+  say "  Health: port $PORT terbuka — server aktif."
+else
+  warn "  Health: port $PORT belum terlihat; cek & tail log manual."
+fi
+
+trap - EXIT
+rm -rf "$_rollback_dir" 2>/dev/null || true
+say "Rollback snapshot dihapus (instalasi sukses)."
 
 echo ""
 echo "=============================================================="
 echo " ARUGEN OS $VERSION terpasang."
-echo " Akses:  http://<IP-server>:$PORT"
-echo " status: systemctl status arugen-os"
+echo " Data dir : $DATA_DIR"
+echo " Akses   : http://<IP-server>:$PORT"
+echo " Status  : systemctl status arugen-os"
+echo " Catatan : docker socket = privileged; jangan expose ke network."
+echo "           jalankan via LAN/VPN/Tailscale/reverse proxy HTTPS."
 echo "=============================================================="

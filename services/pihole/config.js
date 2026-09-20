@@ -3,8 +3,9 @@
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { APP_DATA_PIHOLE } = require('../paths');
 
-const HOST_PATH = process.env.PIHOLE_APP_DATA || '/mnt/harddisk/app_data/pihole';
+const HOST_PATH = process.env.PIHOLE_APP_DATA || APP_DATA_PIHOLE;
 const ETC_PIHOLE = path.join(HOST_PATH, 'etc-pihole');
 
 const PIHOLE_URL = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';

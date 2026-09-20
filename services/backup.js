@@ -9,9 +9,9 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
+const { BACKUP_DIR, DATA_DIR } = require('./paths');
 
 const ROOT = path.join(__dirname, '..');
-const BACKUP_DIR = process.env.BACKUP_DIR || path.join('/mnt/harddisk', 'backups');
 const DEFAULT_RETENTION = process.env.BACKUP_RETENTION || 7;
 
 // Direktori/data yang ikut diarsipkan (relatif ke ROOT).

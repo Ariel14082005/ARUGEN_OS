@@ -9,8 +9,9 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
+const { FIREWALL_DIR } = require('./paths');
 
-const RULES_DIR = process.env.FIREWALL_DIR || '/mnt/harddisk/firewall';
+const RULES_DIR = process.env.FIREWALL_DIR || FIREWALL_DIR;
 const RULES_FILE = path.join(RULES_DIR, 'rules.json');
 const CHAIN = 'ARUGEN-FW';
 

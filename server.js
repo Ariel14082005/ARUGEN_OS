@@ -29,6 +29,7 @@ const phHealth = require('./services/pihole/health');
 const phUtil = require('./services/pihole/util');
 const phCfg = require('./services/pihole/config');
 const phHealthChecker = phHealth.createHealthChecker(3000);
+const { DATA_DIR, APP_DATA, ALLOWED_ROOTS, BACKUP_DIR: PATHS_BACKUP_DIR } = require('./services/paths');
 let phInstallBusy = false; // cegah instalasi ganda
 
 // Helper: tulis/update nilai pada file .env (pakai konvensi KEY=value, aman dari injeksi)
@@ -669,6 +670,11 @@ app.get('/api/system/uptime', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+app.get('/api/system/config', (req, res) => {
+  // jalur terpusat untuk frontend — hindari hardcode /mnt/harddisk di klien
+  res.json({ dataDir: DATA_DIR, appData: APP_DATA, allowedRoots: ALLOWED_ROOTS });
+});
+
 app.get('/api/system/network', async (req, res) => {
   try {
     const nets = await si.networkStats();
@@ -892,7 +898,7 @@ app.post('/api/apps/install', async (req, res) => {
         try {
           // volume: host dir di app_data/arugen-<id>/<suffix> (kecuali system mount)
           const binds = [];
-          const baseHost = path.join('/mnt/harddisk/app_data', containerName);
+          const baseHost = path.join(APP_DATA, containerName);
           for (const v of m.volumes || []) {
             if (v.system) { binds.push(v.host + ':' + v.container + (v.readonly ? ':ro' : '')); continue; }
             const sub = v.host_suffix || 'data';
@@ -944,7 +950,6 @@ app.get('/api/apps/port-check', async (req, res) => {
 // ==========================================
 // 3. FILE MANAGER (PATH JAIL — SYMLINK SAFE)
 // ==========================================
-const ALLOWED_ROOTS = ['/mnt/harddisk', '/mnt/harddisk/ARUGEN_OS'];
 
 function safeRealpath(p) {
   try { return fs.realpathSync(p); } catch { return path.resolve(p); }
@@ -980,7 +985,7 @@ app.get('/api/download', (req, res) => {
 });
 
 app.get('/api/files', (req, res) => {
-  const tp = req.query.path || '/mnt/harddisk';
+  const tp = req.query.path || DATA_DIR;
   if (!isPathAllowed(tp)) return res.status(403).json({ error: 'Akses di luar area ditolak.' });
   try {
     const items = fs.readdirSync(tp, { withFileTypes: true }).map(item => {
@@ -997,13 +1002,13 @@ app.get('/api/files', (req, res) => {
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      const tp = req.query.path || '/mnt/harddisk';
+      const tp = req.query.path || DATA_DIR;
       if (!isPathAllowed(tp)) return cb(new Error('Path tujuan tidak diizinkan'));
       cb(null, tp);
     },
     filename: (req, file, cb) => {
       const safe = path.basename(file.originalname).replace(/[^\w.\- ]/g, '_').slice(0, 120) || ('upload_' + Date.now());
-      const dir = req.query.path || '/mnt/harddisk';
+      const dir = req.query.path || DATA_DIR;
       let final = safe, i = 1;
       const ext = path.extname(safe), base = path.basename(safe, ext);
       while (fs.existsSync(path.join(dir, final)) && i < 1000) { final = `${base}(${i})${ext}`; i++; }
@@ -1016,7 +1021,7 @@ const upload = multer({
 app.post('/api/upload', (req, res, next) => {
   upload.single('file')(req, res, err => {
     if (err) return next(err);
-    secLog('FS_UPLOAD', `${req.file?.filename} → ${req.query.path || '/mnt/harddisk'}`, req.ip);
+    secLog('FS_UPLOAD', `${req.file?.filename} → ${req.query.path || DATA_DIR}`, req.ip);
     res.json({ success: true, message: 'File berhasil diupload', filename: req.file?.filename });
   });
 });
@@ -1430,7 +1435,7 @@ app.get('/api/diag', async (req, res) => {
     throw new Error('modul 8021q tidak ada (modprobe 8021q)');
   });
   add('disk_write', async () => {
-    const f = '/mnt/harddisk/.arugen_diag.tmp';
+    const f = path.join(DATA_DIR, '.arugen_diag.tmp');
     fs.writeFileSync(f, 'x'); fs.unlinkSync(f);
     return 'OK';
   });
