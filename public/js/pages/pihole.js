@@ -53,17 +53,34 @@ async function phAppAction(action) {
 
 /* ================== PI-HOLE PAGE ================== */
 async function loadPihole() {
-  const lists = ['topBlocked', 'topPermitted', 'topClients'].map(id => $(id)).filter(Boolean);
-  lists.forEach(el => showSkeleton(el, 4, 'text'));
+  // Show skeletons for new elements
+  ['phStatTotal', 'phStatBlocked', 'phStatPct', 'phStatDomains'].forEach(id => {
+    const el = $(id);
+    if (el) el.innerHTML = '<div class="skeleton skeleton-stat"></div>';
+  });
+  ['queryTypes', 'forwardDestinations', 'topBlocked', 'topPermitted', 'topClients', 'adlistBody', 'clientsBody'].forEach(id => {
+    const el = $(id);
+    if (el) showSkeleton(el, 4, 'text');
+  });
+
   try {
-    const [blk, sum, tb, tp, tc, cfg] = await Promise.all([
+    const [blk, sum, tb, tp, tc, cfg, qtypes, fwds, adlists, clients, dnsSettings, version, history] = await Promise.all([
       phJ('dns/blocking').catch(() => null),
       phJ('stats/summary').catch(() => null),
       phJ('stats/top_domains?blocked=true&count=8').catch(() => null),
       phJ('stats/top_domains?blocked=false&count=8').catch(() => null),
       phJ('stats/top_clients?count=8').catch(() => null),
-      phJ('config/dns/upstreams').catch(() => null)
+      phJ('config/dns/upstreams').catch(() => null),
+      phJ('stats/querytypes').catch(() => null),
+      phJ('stats/forward_destinations').catch(() => null),
+      phJ('adlists').catch(() => null),
+      phJ('clients').catch(() => null),
+      phJ('config/dns').catch(() => null),
+      phJ('info/version').catch(() => null),
+      phJ('history?interval=3600').catch(() => null)
     ]);
+
+    // Blocking status
     const st = $('phState');
     if (!blk) {
       st.className = 'badge off'; st.innerText = 'FTL OFFLINE'; $('phToggle').checked = false;
@@ -73,16 +90,77 @@ async function loadPihole() {
       st.className = 'badge ' + (enabled ? 'on' : 'off');
       st.innerText = enabled ? 'BLOCKING AKTIF' : 'BLOCKING NONAKTIF';
     }
-    if (sum) { $('gvCount').innerText = fmt(sum.gravity?.domains_being_blocked); phBadgeSum(sum); }
+
+    // Summary stats
+    if (sum) {
+      const q = sum.queries || {};
+      $('phStatTotal').innerText = fmt(q.total);
+      $('phStatBlocked').innerText = fmt(q.blocked);
+      $('phStatPct').innerText = (q.percent_blocked || 0).toFixed(1) + '%';
+      $('phStatDomains').innerText = fmt(sum.gravity?.domains_being_blocked);
+      $('gvCount').innerText = fmt(sum.gravity?.domains_being_blocked);
+      phBadgeSum(sum);
+    }
+
+    // Top lists
     fillList('topBlocked',   tb?.domains || tb?.top_domains || [], 'name');
     fillList('topPermitted', tp?.domains || tp?.top_domains || [], 'name');
     fillList('topClients',   tc?.clients || [], x => x.name || x.ip);
+
+    // Query Types (handle 404)
+    if (qtypes?.types || qtypes?.querytypes) {
+      renderQueryTypes(qtypes);
+    } else {
+      const el = $('queryTypes');
+      if (el) el.innerHTML = '<li class="muted">Tidak tersedia di versi API ini</li>';
+    }
+
+    // Forward Destinations (handle 404)
+    if (fwds?.forward_destinations || fwds?.destinations) {
+      renderForwardDestinations(fwds);
+    } else {
+      const el = $('forwardDestinations');
+      if (el) el.innerHTML = '<li class="muted">Tidak tersedia di versi API ini</li>';
+    }
+
+    // Upstreams
     const ups = Array.isArray(cfg) ? cfg : (cfg?.upstreams || cfg?.dns?.upstreams || []);
     if (ups.length && !$('upInput').dataset.loaded) {
       $('upInput').value = ups.filter(u => typeof u === 'string').join(', ');
     }
     $('upInput').dataset.loaded = '1';
-    phJ('info/version').then(v => { $('phVer').innerText = 'FTL ' + (v?.version?.ftl?.string || ''); }).catch(() => {});
+
+    // Version
+    if (version) { $('phVer').innerText = 'FTL ' + (version?.version?.ftl?.string || ''); }
+
+    // Gravity last update
+    if (sum?.gravity?.last_update) {
+      const d = new Date(sum.gravity.last_update * 1000);
+      $('gvLastUpdate').innerText = 'Last update: ' + d.toLocaleString('id-ID');
+    }
+
+    // Adlists (handle 404)
+    if (adlists?.adlists || adlists?.lists) {
+      renderAdlists(adlists);
+    } else {
+      const tbody = $('adlistBody');
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="muted">Tidak tersedia di versi API ini</td></tr>';
+    }
+
+    // Clients table (handle empty)
+    if (clients?.clients?.length) {
+      renderClientsTable(clients);
+    } else {
+      const tbody = $('clientsBody');
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="muted">Tidak ada data client</td></tr>';
+    }
+
+    // DNS Settings from config/dns
+    populateDnsSettings(dnsSettings);
+
+    // Long-term data chart
+    renderLongTermChart(history);
+
   } catch (e) { console.warn(e); }
 }
 
@@ -93,6 +171,167 @@ function fillList(id, arr, key) {
   }).join('') || '<li class="muted">Tidak ada data.</li>';
 }
 
+function renderQueryTypes(data) {
+  const container = $('queryTypes');
+  if (!container) return;
+  const types = data?.types || data?.querytypes || {};
+  const entries = Object.entries(types).sort((a,b) => b[1] - a[1]);
+  container.innerHTML = entries.map(([type, count]) => `
+    <li><span class="nm">${esc(type)}</span><span class="ct">${fmt(count)}</span></li>
+  `).join('') || '<li class="muted">Tidak ada data.</li>';
+}
+
+function renderForwardDestinations(data) {
+  const container = $('forwardDestinations');
+  if (!container) return;
+  const fwds = data?.forward_destinations || data?.destinations || {};
+  const entries = Object.entries(fwds).sort((a,b) => b[1] - a[1]);
+  container.innerHTML = entries.map(([dest, count]) => `
+    <li><span class="nm">${esc(dest)}</span><span class="ct">${fmt(count)}</span></li>
+  `).join('') || '<li class="muted">Tidak ada data.</li>';
+}
+
+function renderAdlists(data) {
+  const tbody = $('adlistBody');
+  if (!tbody) return;
+  const lists = data?.adlists || data?.lists || [];
+  tbody.innerHTML = lists.map(a => `
+    <tr>
+      <td class="mono">${esc(a.id)}</td>
+      <td><span class="badge ${a.enabled ? 'on' : 'off'}">${a.enabled ? 'Enabled' : 'Disabled'}</span></td>
+      <td class="mono muted" style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.address)}</td>
+      <td class="mono">${fmt(a.domains || a.domain_count || 0)}</td>
+      <td class="muted">${esc(a.comment || '-')}</td>
+      <td>
+        <button class="btn btn-ghost" onclick="toggleAdlist('${esc(a.id)}', ${!a.enabled})" style="padding:4px 8px;font-size:11px">
+          <img src="icons/${a.enabled ? 'pause' : 'play'}.svg" alt="" class="btn-icon"> ${a.enabled ? 'Disable' : 'Enable'}
+        </button>
+        <button class="btn btn-red" onclick="deleteAdlist('${esc(a.id)}')" style="padding:4px 8px;font-size:11px">
+          <img src="icons/delete.svg" alt="" class="btn-icon">
+        </button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="muted">Tidak ada adlist.</td></tr>';
+}
+
+function renderClientsTable(data) {
+  const tbody = $('clientsBody');
+  if (!tbody) return;
+  const clients = data?.clients || [];
+  tbody.innerHTML = clients.map(c => `
+    <tr>
+      <td class="mono">${esc(c.ip || c.name || '-')}</td>
+      <td>${esc(c.name || c.hostname || '-')}</td>
+      <td class="mono">${fmt(c.queries || c.count || 0)}</td>
+      <td class="mono t-blk">${fmt(c.blocked || 0)}</td>
+      <td class="mono">${c.total ? ((c.blocked / c.total * 100).toFixed(1) + '%') : '—'}</td>
+      <td><span class="badge ${c.active !== false ? 'on' : 'off'}">${c.active !== false ? 'Active' : 'Inactive'}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="muted">Tidak ada data client.</td></tr>';
+}
+
+function populateDnsSettings(cfg) {
+  if (!cfg) return;
+  const dns = cfg?.dns || cfg;
+  if (dns.interface && $('dnsInterface')) {
+    const opts = Array.from($('dnsInterface').options).map(o => o.value);
+    if (!opts.includes(dns.interface)) {
+      const opt = document.createElement('option');
+      opt.value = dns.interface;
+      opt.textContent = dns.interface;
+      $('dnsInterface').appendChild(opt);
+    }
+    $('dnsInterface').value = dns.interface;
+  }
+  if (dns.listeningMode && $('dnsListeningMode')) $('dnsListeningMode').value = dns.listeningMode;
+  if (dns.blockingMode && $('dnsBlockingMode')) $('dnsBlockingMode').value = dns.blockingMode;
+  if (dns.edns0 !== undefined && $('dnsEdns0')) $('dnsEdns0').value = dns.edns0 ? 'true' : 'false';
+}
+
+let ltChart = null;
+function renderLongTermChart(history) {
+  const canvas = $('ltChart');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const h = history?.history || [];
+  if (!h.length) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = '14px system-ui';
+    ctx.fillStyle = 'var(--muted)';
+    ctx.textAlign = 'center';
+    ctx.fillText('Tidak ada data history', canvas.width/2, canvas.height/2);
+    return;
+  }
+  const labels = h.map(x => new Date(x.timestamp * 1000).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'}));
+  const total = h.map(x => x.total || 0);
+  const blocked = h.map(x => x.blocked || 0);
+  const w = canvas.width = canvas.parentElement.clientWidth;
+  const hCanvas = canvas.height = 150;
+  const padding = 40;
+  const plotW = w - padding * 2;
+  const plotH = hCanvas - padding * 2;
+  const maxVal = Math.max(...total, ...blocked, 1);
+
+  ctx.clearRect(0, 0, w, hCanvas);
+  // Grid
+  ctx.strokeStyle = 'var(--chart-grid)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = padding + (i/5) * plotH;
+    ctx.beginPath(); ctx.moveTo(padding, y); ctx.lineTo(w - padding, y); ctx.stroke();
+  }
+  // Labels
+  ctx.fillStyle = 'var(--chart-text)';
+  ctx.font = '10px system-ui';
+  ctx.textAlign = 'center';
+  labels.forEach((l, i) => {
+    const x = padding + (i / (labels.length-1 || 1)) * plotW;
+    ctx.fillText(l, x, hCanvas - 8);
+  });
+  // Y axis labels
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 5; i++) {
+    const y = padding + (i/5) * plotH;
+    const val = Math.round(maxVal * (1 - i/5));
+    ctx.fillText(fmt(val), padding - 8, y + 4);
+  }
+  // Total line
+  ctx.beginPath();
+  ctx.strokeStyle = 'var(--cyan)';
+  ctx.lineWidth = 2;
+  total.forEach((v, i) => {
+    const x = padding + (i / (total.length-1 || 1)) * plotW;
+    const y = padding + plotH - (v / maxVal) * plotH;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  // Blocked area
+  ctx.beginPath();
+  ctx.fillStyle = 'rgba(230,57,70,0.2)';
+  blocked.forEach((v, i) => {
+    const x = padding + (i / (blocked.length-1 || 1)) * plotW;
+    const y = padding + plotH - (v / maxVal) * plotH;
+    if (i === 0) { ctx.moveTo(x, y); ctx.lineTo(x, padding + plotH); }
+    else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(padding + plotH, padding + plotH);
+  ctx.closePath();
+  ctx.fill();
+  // Legend
+  ctx.fillStyle = 'var(--cyan)';
+  ctx.fillRect(10, 10, 12, 12);
+  ctx.fillStyle = 'var(--txt)';
+  ctx.font = '11px system-ui';
+  ctx.fillText('Total', 26, 20);
+  ctx.fillStyle = 'rgba(230,57,70,0.6)';
+  ctx.fillRect(80, 10, 12, 12);
+  ctx.fillStyle = 'var(--txt)';
+  ctx.fillText('Blocked', 96, 20);
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":"'"}[c])); }
+
+/* ================== EVENTS ================== */
 $('phToggle').onchange = async e => {
   const enable = e.target.checked;
   try {
@@ -142,8 +381,79 @@ async function saveUpstreams() {
   setLoading(b, false);
 }
 
+async function loadAdlists() { loadPihole(); }
+
+async function addAdlist() {
+  const url = $('adlistUrl').value.trim();
+  const comment = $('adlistComment').value.trim();
+  if (!url) return toast('URL adlist wajib diisi');
+  const b = $('adlistUrl').parentElement.querySelector('.btn-cyan');
+  setLoading(b, true);
+  try {
+    const r = await ph('adlists', { method: 'POST', body: JSON.stringify({ address: url, comment: comment || 'via ARUGEN', enabled: true }) });
+    if (!r.ok) throw new Error(await phErr(r));
+    toast('✅ Adlist ditambahkan');
+    $('adlistUrl').value = ''; $('adlistComment').value = '';
+    loadPihole();
+  } catch (e) { toast('Gagal: ' + e.message); }
+  finally { setLoading(b, false); }
+}
+
+async function toggleAdlist(id, enable) {
+  try {
+    const r = await ph(`adlists/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ enabled: enable }) });
+    if (!r.ok) throw new Error(await phErr(r));
+    toast(enable ? '▶️ Adlist diaktifkan' : '⏸️ Adlist dinonaktifkan');
+    loadPihole();
+  } catch (e) { toast('Gagal: ' + e.message); }
+}
+
+async function deleteAdlist(id) {
+  const ok = await openDialog({ title: 'Hapus Adlist', message: 'Hapus adlist ini?', destructive: true, okText: 'Hapus' });
+  if (!ok) return;
+  try {
+    const r = await ph(`adlists/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!r.ok && r.status !== 404) throw new Error(await phErr(r));
+    toast('🗑 Adlist dihapus');
+    loadPihole();
+  } catch (e) { toast('Gagal: ' + e.message); }
+}
+
+async function loadClientsTable() { loadPihole(); }
+
+async function saveDnsSettings() {
+  const b = document.querySelector('#page-pihole .btn-cyan:last-of-type');
+  setLoading(b, true);
+  const settings = {
+    interface: $('dnsInterface').value || undefined,
+    listeningMode: $('dnsListeningMode').value,
+    blockingMode: $('dnsBlockingMode').value || undefined,
+    edns0: $('dnsEdns0').value === 'true'
+  };
+  try {
+    const r = await ph('config/dns', { method: 'PUT', body: JSON.stringify({ dns: settings }) });
+    if (!r.ok) throw new Error(await phErr(r));
+    toast('🔀 DNS Settings disimpan');
+    loadPihole();
+  } catch (e) { toast('Gagal: ' + e.message); }
+  finally { setLoading(b, false); }
+}
+
 function phBadgeSum(sum) {
   const b = $('phBadge');
   if (!sum) { b.className = 'badge off'; b.innerText = 'PI-HOLE: OFFLINE'; return; }
   b.className = 'badge on'; b.innerText = 'PI-HOLE: ONLINE';
 }
+
+window.loadPihole = loadPihole;
+window.loadPhApp = loadPhApp;
+window.phAppAction = phAppAction;
+window.phApplyTimer = phApplyTimer;
+window.gravityUpdate = gravityUpdate;
+window.saveUpstreams = saveUpstreams;
+window.loadAdlists = loadAdlists;
+window.addAdlist = addAdlist;
+window.toggleAdlist = toggleAdlist;
+window.deleteAdlist = deleteAdlist;
+window.loadClientsTable = loadClientsTable;
+window.saveDnsSettings = saveDnsSettings;

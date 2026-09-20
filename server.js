@@ -928,13 +928,15 @@ app.get('/api/health', async (req, res) => {
   try {
     const dockerOk = await docker.ping().catch(() => false);
     const app = await phHealthChecker(docker).then(c => ({ status: c.status.code, ok: c.status.ok, version: c.snapshot.api?.version, detail: c.status.detail })).catch(() => ({ status: 'UNKNOWN', ok: false }));
+    const piholeHealthy = app.ok && app.status === 'RUNNING';
     res.json({
       status: 'ok',
       uptime: Math.round(process.uptime()),
       memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
       node: process.version,
       docker: dockerOk ? 'connected' : 'disconnected',
-      pihole: app.ok && app.status === 'RUNNING' ? (app.version || 'v6') : 'offline',
+      pihole: piholeHealthy ? (app.version || 'v6') : 'offline',
+      piholeDetail: app.detail || (piholeHealthy ? 'OK' : 'FTL API issue'),
       apps: { pihole: app }
     });
   } catch (err) {

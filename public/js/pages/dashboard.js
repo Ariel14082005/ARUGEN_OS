@@ -6,7 +6,9 @@ let sparkNetTx = null;
 
 async function loadDashboard() {
   const container = $('page-dashboard');
-  if (container && !container.dataset.loaded) showSkeleton(container.querySelector('.grid'), 8, 'card');
+  if (container && !container.dataset.loaded) {
+    showCardSkeletons(container.querySelector('.grid'));
+  }
   try {
     const [sys, upt, net] = await Promise.all([
       api('/api/system').then(r => r.json()).catch(() => null),
@@ -31,6 +33,8 @@ async function loadDashboard() {
     }
     if (upt) $('stUptime').innerText = upt.uptime_human || upt.uptime_seconds + 's';
 
+    clearCardSkeletons($('page-dashboard')?.querySelector('.grid'));
+
     api('/api/health').then(r => r.json()).catch(() => null).then(health => {
       if (health) {
         const hb = $('hostBadge');
@@ -40,6 +44,34 @@ async function loadDashboard() {
       }
     });
   } catch (e) { console.warn(e); }
+}
+
+function showCardSkeletons(grid) {
+  if (!grid) return;
+  const cards = grid.querySelectorAll('.card');
+  cards.forEach(card => {
+    const stat = card.querySelector('.stat');
+    if (stat) stat.innerHTML = '<div class="skeleton skeleton-stat"></div>';
+    const canvas = card.querySelector('canvas.sparkline');
+    if (canvas) {
+      const skeleton = document.createElement('div');
+      skeleton.className = 'skeleton skeleton-card';
+      skeleton.style.cssText = 'height:60px;margin-top:8px';
+      canvas.parentNode.insertBefore(skeleton, canvas.nextSibling);
+      canvas.style.display = 'none';
+    }
+  });
+}
+
+function clearCardSkeletons(grid) {
+  if (!grid) return;
+  const cards = grid.querySelectorAll('.card');
+  cards.forEach(card => {
+    const skeleton = card.querySelector('.skeleton');
+    if (skeleton) skeleton.remove();
+    const canvas = card.querySelector('canvas.sparkline');
+    if (canvas) canvas.style.display = '';
+  });
 }
 
 function updateSparklines(cpu, ram) {

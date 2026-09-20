@@ -185,6 +185,13 @@
       <!-- ============ PI-HOLE ============ -->
       <div class="page hidden" id="page-pihole">
         <div class="grid">
+          <!-- Summary Stats -->
+          <div class="card c3"><h3><img src="icons/querylog.svg" alt="" class="h3-icon"> Total Queries</h3><div class="stat" id="phStatTotal">—</div></div>
+          <div class="card c3"><h3><img src="icons/blocked.svg" alt="" class="h3-icon"> Blocked</h3><div class="stat red" id="phStatBlocked">—</div></div>
+          <div class="card c3"><h3><img src="icons/shield.svg" alt="" class="h3-icon"> % Blocked</h3><div class="stat" id="phStatPct">—</div></div>
+          <div class="card c3"><h3><img src="icons/gravity.svg" alt="" class="h3-icon"> Domains</h3><div class="stat green" id="phStatDomains">—</div></div>
+
+          <!-- Blocking Control -->
           <div class="card c12">
             <h3><img src="icons/shield.svg" alt="" class="h3-icon"> Kontrol Blocking
               <span class="badge" id="phState">—</span>
@@ -196,10 +203,15 @@
             </div>
             <div class="sw-row">
               <div><b style="font-size:13px">Nonaktifkan Sementara</b><div class="muted">Pilih durasi lalu tekan Terapkan (timer FTL)</div></div>
-              <div style="display:flex;gap:8px">
-                <select class="input" id="phTimer" style="width:150px">
-                  <option value="0">Permanen off</option><option value="30">30 detik</option>
-                  <option value="60">1 menit</option><option value="300">5 menit</option>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <select class="input" id="phTimer" style="width:140px">
+                  <option value="0">Permanen off</option>
+                  <option value="10">10 detik</option>
+                  <option value="30">30 detik</option>
+                  <option value="60">1 menit</option>
+                  <option value="300">5 menit</option>
+                  <option value="600">10 menit</option>
+                  <option value="1800">30 menit</option>
                   <option value="3600">1 jam</option>
                 </select>
                 <button class="btn btn-ghost" onclick="phApplyTimer()"><img src="icons/timer.svg" alt="" class="btn-icon"> Terapkan</button>
@@ -207,9 +219,11 @@
             </div>
           </div>
 
+          <!-- Gravity & Upstream DNS -->
           <div class="card c6">
             <h3><img src="icons/gravity.svg" alt="" class="h3-icon"> Gravity <button class="btn btn-cyan" onclick="gravityUpdate()" id="gvBtn"><img src="icons/refresh.svg" alt="" class="btn-icon"> Update Gravity</button></h3>
             <div class="stat green" id="gvCount">—</div>
+            <div class="muted" id="gvLastUpdate" style="font-size:11px">Last update: —</div>
             <span class="muted">domain terblokir aktif • update setelah menambah list/domain</span>
           </div>
           <div class="card c6">
@@ -218,9 +232,73 @@
             <span class="muted">Menulis ke konfigurasi FTL (PUT /config/dns/upstreams)</span>
           </div>
 
+          <!-- Query Types & Forward Destinations -->
+          <div class="card c6">
+            <h3><img src="icons/querylog.svg" alt="" class="h3-icon"> Query Types</h3>
+            <ul class="lst" id="queryTypes"></ul>
+          </div>
+          <div class="card c6">
+            <h3><img src="icons/network.svg" alt="" class="h3-icon"> Forward Destinations</h3>
+            <ul class="lst" id="forwardDestinations"></ul>
+          </div>
+
+          <!-- Top Lists -->
           <div class="card c4"><h3><img src="icons/blocked.svg" alt="" class="h3-icon"> Top Diblokir</h3><ul class="lst" id="topBlocked"></ul></div>
           <div class="card c4"><h3><img src="icons/allowed.svg" alt="" class="h3-icon"> Top Domain Diizinkan</h3><ul class="lst" id="topPermitted"></ul></div>
           <div class="card c4"><h3><img src="icons/clients.svg" alt="" class="h3-icon"> Top Klien</h3><ul class="lst" id="topClients"></ul></div>
+
+          <!-- Adlists Management -->
+          <div class="card c12">
+            <h3><img src="icons/gravity.svg" alt="" class="h3-icon"> Adlists <button class="btn btn-cyan" onclick="loadAdlists()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
+            <div style="max-height:300px;overflow:auto">
+              <table><thead><tr><th>ID</th><th>Status</th><th>Address</th><th>Domains</th><th>Comment</th><th>Aksi</th></tr></thead>
+              <tbody id="adlistBody"></tbody></table>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+              <input class="input" id="adlistUrl" placeholder="URL adlist (https://...)" style="flex:1;min-width:300px">
+              <input class="input" id="adlistComment" placeholder="Komentar (opsional)" style="width:200px">
+              <button class="btn btn-cyan" onclick="addAdlist()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah Adlist</button>
+            </div>
+          </div>
+
+          <!-- Clients Table -->
+          <div class="card c12">
+            <h3><img src="icons/clients.svg" alt="" class="h3-icon"> Clients <button class="btn btn-ghost" onclick="loadClientsTable()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
+            <div style="max-height:400px;overflow:auto">
+              <table><thead><tr><th>IP</th><th>Hostname</th><th>Queries</th><th>Blocked</th><th>% Blocked</th><th>Status</th></tr></thead>
+              <tbody id="clientsBody"></tbody></table>
+            </div>
+          </div>
+
+          <!-- DNS Settings -->
+          <div class="card c6">
+            <h3><img src="icons/dns.svg" alt="" class="h3-icon"> DNS Settings</h3>
+            <div class="frm" style="grid-template-columns:1fr 1fr;gap:12px">
+              <div>
+                <label class="muted" style="font-size:11px">Interface</label>
+                <select class="input" id="dnsInterface"><option value="">Auto</option></select>
+              </div>
+              <div>
+                <label class="muted" style="font-size:11px">Listening Mode</label>
+                <select class="input" id="dnsListeningMode"><option value="single">Single</option><option value="all">All Interfaces</option></select>
+              </div>
+              <div>
+                <label class="muted" style="font-size:11px">Blocking Mode</label>
+                <select class="input" id="dnsBlockingMode"><option value="null">Default</option><option value="null">Null</option><option value="nxdomain">NXDOMAIN</option><option value="nodata">NODATA</option></select>
+              </div>
+              <div>
+                <label class="muted" style="font-size:11px">Edns0</label>
+                <select class="input" id="dnsEdns0"><option value="true">Enabled</option><option value="false">Disabled</option></select>
+              </div>
+            </div>
+            <button class="btn btn-cyan" onclick="saveDnsSettings()" style="margin-top:12px"><img src="icons/save.svg" alt="" class="btn-icon"> Simpan DNS Settings</button>
+          </div>
+
+          <!-- Long-term Data Chart -->
+          <div class="card c12">
+            <h3><img src="icons/querylog.svg" alt="" class="h3-icon"> Long-term Data (24h)</h3>
+            <canvas id="ltChart" class="sparkline" width="800" height="150" style="width:100%"></canvas>
+          </div>
         </div>
       </div>
 
