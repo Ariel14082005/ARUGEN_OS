@@ -9,6 +9,16 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 ### Added
 - Phase 5.7: refactor arsitektur bertahap per-domain (mulai `routes/` & `services/`).
 
+## [5.7.0-beta] — 2026-09-21
+
+### Added
+- **Security hardening** (phase 7.x): constant-time login (anti username enumeration), Pi-hole fail-closed (tanpa default `admin`), canonical user store di `ARUGEN_DATA_DIR` (atomic write, permission 0600/0700, migrasi legacy aman), CSP `Report-Only` + diagnostics admin-only, WebSocket origin + terminal single-use ticket, filesystem jail + sensitive-file policy, HTML escaping XSS.
+- **Release & dependency hardening** (phase 7.2): harness integration test **hermetik** (`test/helpers/`) — instance server temporer (port acak, data/env ke tmpdir, Pi-hole auto-bootstrap dimatikan), CI terpecah menjadi `unit` / `integration` (ephemeral) / `audit`, audit gate `npm audit --omit=dev --audit-level=high` tanpa `|| true`.
+- **Metadata**: `package.json` kini berisi `name`/`version 5.7.0-beta`/`engines >=20`/`license MIT`/`repository`; `install.sh` & README disinkronkan ke versi yang sama; lisensi MIT.
+
+### Changed
+- Env-file path dapat diarahkan via `ARUGEN_ENV_FILE` (aman untuk instance test).
+
 ## [5.6] — 2026-09-20
 
 ### Added

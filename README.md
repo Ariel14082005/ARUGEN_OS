@@ -1,8 +1,12 @@
 # ARUGEN OS
 
+> **Versi saat ini: `5.7.0-beta`**
+
 **Network Command Center** — dashboard berbasis web untuk mengelola sebuah perangkat / server jaringan (Raspberry Pi, VM, mini-PC). ARUGEN mengintegrasikan Pi-hole, Docker/App Store, firewall, backup, update, storage & manajemen file dalam satu antarmuka.
 
 > Status: **Release-stabil (phase 5)** — dictionary dibuat untuk stabilitas. Lihat `docs/` dan `CHANGELOG.md`.
+
+> Lisensi: MIT — lihat `LICENSE`.
 
 ---
 
@@ -258,6 +262,7 @@ Uninstaller TIDAK menghapus root filesystem, user, konfigurasi SSH, ataupun memu
 | Testing + CI | Stabil (v5.5) |
 | Dokumen (file ini) | Stabil (v5.6) |
 | Arsitektur refactor bertahap | Bertahap (v5.7) |
+| Security hardening (auth/CSP/file/terminal/pi-hole/storage) + test hermetik CI | 5.7.0-beta |
 
 ## Pengembangan
 

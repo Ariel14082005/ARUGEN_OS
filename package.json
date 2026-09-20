@@ -1,4 +1,15 @@
 {
+  "name": "arugen-os",
+  "version": "5.7.0-beta",
+  "description": "ARUGEN OS — operator panel untuk Pi-hole/Docker/terminal/firewall di atas LAN/VPN.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ariel14082005/ARUGEN_OS.git"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "dockerode": "^5.0.1",
@@ -17,7 +28,8 @@
     "dev": "node server.js",
     "test:unit": "node --test test/manifest.test.js test/pihole-health.test.js test/xss-escape.test.js test/users-store.test.js test/pihole-failclosed.test.js",
     "test:integration": "node test/helpers/run-integration.js",
-    "test": "npm run test:unit && npm run test:integration"
+    "test": "npm run test:unit && npm run test:integration",
+    "preflight": "node --check server.js && npm run test:unit"
   },
   "main": "server.js",
   "devDependencies": {

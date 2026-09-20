@@ -30,7 +30,7 @@ DATA_DIR="${ARUGEN_DATA_DIR:-/mnt/harddisk}"
 APP_DATA_DIR="${ARUGEN_APP_DATA:-$DATA_DIR/app_data}"
 BACKUP_DIR="${ARUGEN_BACKUP_DIR:-$DATA_DIR/backups}"
 FIREWALL_DIR="${ARUGEN_FIREWALL_DIR:-$DATA_DIR/firewall}"
-VERSION="5.1.0"
+VERSION="5.7.0-beta"
 
 DBG_STEP=""
 set_step(){ DBG_STEP="$1"; }
