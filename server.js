@@ -82,7 +82,10 @@ if (!ADMIN_HASH_RAW || !ADMIN_HASH_RAW.startsWith('$2')) {
   console.error('[FATAL] Generate hash: node -e "console.log(require(\'bcryptjs\').hashSync(\'passwordanda\', 12))"');
   process.exit(1);
 }
-const ADMIN_HASH = ADMIN_HASH_RAW;
+// `let` (bukan const): ADMIN_HASH sengaja MUTABLE — akan di-update saat runtime
+// oleh /api/change-password dan dipersist ke .env. Meski di-modify, ia tetap
+// fail-closed karena hanya bisa berubah dari hash bcrypt yang valid.
+let ADMIN_HASH = ADMIN_HASH_RAW;
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 
 const ACCESS_TOKEN_EXPIRY = 15 * 60 * 1000;
@@ -113,8 +116,11 @@ function secLog(event, detail, ip) {
   } catch {}
 }
 
+// Rate limit login dapat dikonfigurasi via env (default aman: 5/15mnt).
+// Dinaikkan untuk environment uji/development tanpa menonaktifkan fitur.
+const LOGIN_LIMIT_MAX = Math.max(3, parseInt(process.env.LOGIN_LIMIT_MAX || '5', 10) || 5);
 const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false,
+  windowMs: 15 * 60 * 1000, max: LOGIN_LIMIT_MAX, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Terlalu banyak percobaan login. Coba lagi dalam 15 menit.' },
   handler: (req, res, next, opts) => {
     secLog('RATE_LIMIT', 'Login dibanjiri', req.ip);
@@ -612,7 +618,7 @@ app.put('/api/files', (req, res) => {
 // ==========================================
 // 4. GANTI PASSWORD
 // ==========================================
-const changePwLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak percobaan.' } });
+const changePwLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: LOGIN_LIMIT_MAX, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak percobaan.' } });
 app.post('/api/change-password', changePwLimiter, async (req, res) => {
   const { oldPassword, newPassword } = req.body || {};
   if (!oldPassword || !newPassword) return res.status(400).json({ error: 'Field tidak lengkap.' });
@@ -650,7 +656,7 @@ function phSaveEnv(url, pass) {
 
 const PH = {
   url: process.env.PIHOLE_URL || '',
-  pass: process.env.PIHOLE_PASSWORD || '',
+  pass: process.env.PIHOLE_PASSWORD || phCfg.PIHOLE_PASSWORD || '',
   sid: null, csrf: null, exp: 0
 };
 
@@ -659,7 +665,21 @@ function phHdr(s) {
 }
 
 async function phLogin() {
-  if (!PH.url || !PH.pass) throw new Error('Pi-hole belum dikonfigurasi (isi di halaman Pengaturan).');
+  if (!PH.url || !PH.pass) {
+    // Jika password belum di-set, ambil dari config / generate & persist
+    if (!PH.url) PH.url = phCfg.PIHOLE_URL || '';
+    if (!PH.pass) PH.pass = phCfg.PIHOLE_PASSWORD || (phCfg.resolvePassword ? phCfg.resolvePassword() : '');
+    if (!PH.url || !PH.pass) throw new Error('Pi-hole belum dikonfigurasi (isi di halaman Pengaturan).');
+  }
+  // Tutup sesi FTL LAMA (jika ada) lebih dulu — mencegah penumpukan "seats" API
+  if (PH.sid) {
+    try {
+      await fetch(PH.url.replace(/\/$/, '') + '/api/auth', {
+        method: 'DELETE', headers: { 'X-FTL-SID': PH.sid, 'X-FTL-CSRF': PH.csrf || '' },
+        signal: AbortSignal.timeout(5000)
+      });
+    } catch {}
+  }
   const r = await fetch(PH.url.replace(/\/$/, '') + '/api/auth', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password: PH.pass }),
@@ -1046,26 +1066,77 @@ const PORT = process.env.PORT || 8080;
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ noServer: true });
 
+// Konfigurasi terminal (via .env untuk keamanan & fleksibilitas)
+const TERMINAL_ENABLED = String(process.env.TERMINAL_ENABLED || 'true').toLowerCase() !== 'false';
+const TERMINAL_MAX_SESSIONS = Math.max(1, Math.min(8, parseInt(process.env.TERMINAL_MAX_SESSIONS || '4', 10) || 4));
+const TERMINAL_IDLE_MS = Math.max(60000, parseInt(process.env.TERMINAL_IDLE_MS || '1800000', 10) || 1800000); // 30m
+const TERMINAL_OUTPUT_LIMIT = Math.max(64 * 1024, parseInt(process.env.TERMINAL_OUTPUT_LIMIT || '1048576', 10) || 1048576); // 1MB
+let terminalSessions = 0;
+
+// Origin yang diizinkan: sama-host (tanpa host header) + daftar eksplisit dari env
+const allowedOrigins = (process.env.TERMINAL_ALLOWED_ORIGINS || '')
+  .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+
+function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // non-browser client / tool
+  try {
+    const host = req.headers.host;
+    // origin http(s)://host:port — bandingkan host (izinkan beda scheme port)
+    const oHost = new URL(origin).host;
+    if (host && oHost === host) return true;
+    return allowedOrigins.includes(origin.toLowerCase());
+  } catch { return false; }
+}
+
 wss.on('connection', (ws, req) => {
-  secLog('TERMINAL_OPEN', 'Sesi terminal dibuka', req?.socket?.remoteAddress);
+  const ip = req?.socket?.remoteAddress;
+  if (!TERMINAL_ENABLED) { try { ws.close(1008, 'Terminal dinonaktifkan'); } catch {} return; }
+  if (terminalSessions >= TERMINAL_MAX_SESSIONS) {
+    secLog('TERMINAL_LIMIT', 'Sesi maksimal tercapai', ip);
+    try { ws.send('\r\n\x1b[31m[TERMINAL] Batas sesi tercapai. Tutup sesi lain dulu.\x1b[0m\r\n'); } catch {}
+    try { ws.close(1013, 'Max sessions'); } catch {}
+    return;
+  }
+  terminalSessions++;
+  secLog('TERMINAL_OPEN', 'Sesi terminal dibuka', ip);
   const shell = os.platform() === 'win32' ? 'powershell.exe' : (fs.existsSync('/bin/bash') ? 'bash' : 'sh');
+  let outBytes = 0, closed = false;
+  const idleTimer = setTimeout(() => { if (!closed) { secLog('TERMINAL_IDLE', 'Idle timeout', ip); try { ws.send('\r\n\x1b[31m[TERMINAL] Sesi idle — ditutup otomatis.\x1b[0m\r\n'); } catch {} try { ws.close(1001, 'Idle'); } catch {} } }, TERMINAL_IDLE_MS);
+  idleTimer.unref();
+  const resetIdle = () => { clearTimeout(idleTimer); idleTimer.refresh(); };
+  const closeSession = () => { if (closed) return; closed = true; clearTimeout(idleTimer); try { p.kill(); } catch {} try { ws.close(); } catch {} terminalSessions = Math.max(0, terminalSessions - 1); };
   try {
     const p = pty.spawn(shell, [], {
       name: 'xterm-color', cols: 100, rows: 30,
       cwd: process.env.HOME || '/root',
-      env: { ...process.env, TERM: 'xterm-256color' }
+      env: { ...process.env, TERM: 'x256color' }
     });
-    p.on('data', d => { try { ws.send(d); } catch {} });
-    ws.on('message', m => p.write(m.toString()));
-    ws.on('close', () => { p.kill(); secLog('TERMINAL_CLOSE', 'Sesi ditutup'); });
-    p.onExit(() => { try { ws.close(); } catch {} });
+    p.on('data', d => {
+      outBytes += Buffer.byteLength(String(d), 'utf8');
+      if (outBytes > TERMINAL_OUTPUT_LIMIT) {
+        secLog('TERMINAL_OVERFLOW', 'Output melebihi batas', ip);
+        try { ws.send('\r\n\x1b[31m[TERMINAL] Output berlebihan — sesi ditutup.\x1b[0m\r\n'); } catch {}
+        closeSession(); return;
+      }
+      resetIdle();
+      try { ws.send(d); } catch {}
+    });
+    ws.on('message', m => { resetIdle(); try { p.write(m.toString()); } catch {} });
+    ws.on('close', () => { closeSession(); secLog('TERMINAL_CLOSE', 'Sesi ditutup', ip); });
+    ws.on('error', () => closeSession());
+    p.onExit(() => closeSession());
   } catch (err) {
-    ws.send(`\r\n\x1b[31mError Terminal: ${err.message}\x1b[0m\r\n`);
+    secLog('TERMINAL_ERROR', 'Spawn gagal: ' + err.message, ip);
+    try { ws.send(`\r\n\x1b[31mError Terminal: ${err.message}\x1b[0m\r\n`); } catch {}
+    closeSession();
   }
 });
 
 server.on('upgrade', (request, socket, head) => {
   try {
+    if (!TERMINAL_ENABLED) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
+    if (!originAllowed(request)) { secLog('TERMINAL_ORIGIN', 'Origin tidak diizinkan', request.headers.origin); socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     const url = new URL(request.url, `http://${request.headers.host}`);
     if (url.pathname === '/api/terminal') {
       const token = url.searchParams.get('token');
