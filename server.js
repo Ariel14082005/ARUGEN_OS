@@ -203,7 +203,9 @@ app.post('/api/logout', (req, res) => {
 // ==========================================
 app.get('/api/system', async (req, res) => {
   try {
-    const [mem, cpu, fsList] = await Promise.all([si.mem(), si.currentLoad(), si.fsSize()]);
+    const [mem, cpu, fsList, osInfo, temp] = await Promise.all([
+      si.mem(), si.currentLoad(), si.fsSize(), si.osInfo(), si.cpuTemperature()
+    ]);
     // Agregasi physical disk: setiap partition/mount ditimbang ke parent disk.
     // zram/loop/swap TIDAK dihitung sebagai physical disk.
     let disks = [];
@@ -288,13 +290,53 @@ app.get('/api/system', async (req, res) => {
     for (const n of nets) { if (n.iface !== 'lo') { totalRx += n.rx_bytes || 0; totalTx += n.tx_bytes || 0; } }
     const fmt = b => { const u = ['B','KB','MB','GB','TB']; let i = 0; while (b >= 1024 && i < u.length-1) { b /= 1024; i++; } return b.toFixed(1) + ' ' + u[i]; };
 
+    // swap & zram dihitung dari mem + fsSize (zram muncul sebagai filesystem zramN)
+    let swapUsed = mem.swapused || 0, swapTotal = mem.swaptotal || 0;
+    let zramTotal = 0, zramUsed = 0;
+    for (const f of fsList) {
+      if (/^\/dev\/zram\d?$|^zram\d?$/.test(f.fs) || String(f.fs).toLowerCase().includes('zram')) {
+        zramTotal += f.size || 0;
+        zramUsed += f.used || 0;
+      }
+    }
+    const swapPct = swapTotal > 0 ? Math.round((swapUsed / swapTotal) * 100) : 0;
+    const tempC = temp?.main ?? null;
+
     res.json({
       hostname: os.hostname() || 'Arugen OS Device',
+      system: {
+        os: osInfo?.distro || 'Linux',
+        release: osInfo?.release || '',
+        kernel: osInfo?.kernel || '',
+        arch: osInfo?.arch || process.arch,
+        platform: osInfo?.platform || os.platform()
+      },
+      cpu: {
+        load: Math.round(cpu.currentLoad),
+        cores: cpu.cpus?.length ?? os.cpus().length,
+        physicalCores: cpu.physicalCores ?? null,
+        threads: cpu.cpus?.length ?? os.cpus().length,
+        load1: cpu.avgLoad?.[0] ?? os.loadavg()[0],
+        load5: cpu.avgLoad?.[1] ?? os.loadavg()[1],
+        load15: cpu.avgLoad?.[2] ?? os.loadavg()[2],
+        temperature: tempC
+      },
       cpu_load: Math.round(cpu.currentLoad),
       ram: {
         used: (mem.active / 1073741824).toFixed(2),
         total: (mem.total / 1073741824).toFixed(2),
-        percentage: Math.round((mem.active / mem.total) * 100)
+        available: (mem.available / 1073741824).toFixed(2),
+        percentage: Math.round((mem.active / mem.total) * 100),
+        swap: {
+          total: (swapTotal / 1073741824).toFixed(2),
+          used: (swapUsed / 1073741824).toFixed(2),
+          percentage: swapPct
+        },
+        zram: {
+          total: (zramTotal / 1073741824).toFixed(2),
+          used: (zramUsed / 1073741824).toFixed(2),
+          percentage: zramTotal > 0 ? Math.round((zramUsed / zramTotal) * 100) : 0
+        }
       },
       network: {
         total_rx_tx: fmt(totalRx) + ' / ' + fmt(totalTx),
@@ -310,6 +352,40 @@ app.post('/api/system/reboot', (req, res) => {
   secLog('REBOOT', 'Perintah reboot', req.ip);
   res.json({ success: true, message: 'Server direstart...' });
   setTimeout(() => execFile('reboot', [], () => {}), 500);
+});
+
+// ==========================================
+// 1.1 SERVICES — status layanan utama (anti hardcode, data aktual)
+// ==========================================
+app.get('/api/services', async (req, res) => {
+  const out = {};
+  // Arugen OS (proses ini sendiri)
+  out['arugen-os'] = { name: 'Arugen OS', status: 'RUNNING', detail: 'PID ' + process.pid };
+  // Docker daemon
+  try {
+    const v = await docker.ping();
+    out['docker'] = { name: 'Docker', status: 'RUNNING', detail: 'daemon OK' };
+  } catch { out['docker'] = { name: 'Docker', status: 'ERROR', detail: 'daemon tidak merespons' }; }
+  // Pi-hole (via health checker, dari services/pihole)
+  try {
+    const c = await phHealthChecker(docker).catch(() => null);
+    const code = c?.status?.code || 'UNKNOWN';
+    out['pihole'] = {
+      name: 'Pi-hole',
+      status: code === 'RUNNING' ? 'RUNNING' : (code === 'NOT_INSTALLED' ? 'NOT_INSTALLED' : (code === 'PORT_CONFLICT' ? 'ERROR' : 'DEGRADED')),
+      detail: c?.status?.detail || 'tidak tersedia'
+    };
+  } catch { out['pihole'] = { name: 'Pi-hole', status: 'OFFLINE', detail: 'tidak merespons' }; }
+  // Tailscale
+  try {
+    const r = await execFileAsync('tailscale', ['status'], { timeout: 4000 }).catch(() => null);
+    const ip = (r?.stdout || '').match(/100\.\d{1,3}\.\d{1,3}\.\d{1,3}/)?.[0];
+    out['tailscale'] = { name: 'Tailscale', status: ip ? 'RUNNING' : 'STOPPED', detail: ip ? ('IP ' + ip) : 'tidak aktif' };
+  } catch {
+    const installed = await run('which', ['tailscale']);
+    out['tailscale'] = { name: 'Tailscale', status: installed.ok ? 'STOPPED' : 'NOT_INSTALLED', detail: 'tidak aktif' };
+  }
+  res.json({ success: true, services: out });
 });
 
 // ==========================================

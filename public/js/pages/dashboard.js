@@ -13,26 +13,48 @@ async function loadDashboard() {
 
   const settle = async (fn) => { try { return await fn(); } catch { return null; } };
 
-  const [sys, upt, net, health] = await Promise.all([
+  const [sys, upt, net, health, svc] = await Promise.all([
     settle(() => api('/api/system').then(r => r.ok ? r.json() : null)),
     settle(() => api('/api/system/uptime').then(r => r.ok ? r.json() : null)),
     settle(() => api('/api/system/network').then(r => r.ok ? r.json() : null)),
-    settle(() => api('/api/health').then(r => r.ok ? r.json() : null))
+    settle(() => api('/api/health').then(r => r.ok ? r.json() : null)),
+    settle(() => api('/api/services').then(r => r.ok ? r.json() : null))
   ]);
 
   if ($('page-dashboard')) $('page-dashboard').dataset.loaded = '1';
   clearCardSkeletons(grid);
 
   if (!sys) {
-    ['stCpu','stRam','stHost','stUptime','stStorage','stNet'].forEach(id => setWidgetError(id, 'Gagal memuat'));
+    ['stCpu','stRam','stHost','stUptime','stStorage','stNet','stLoad','stSwap','stZram','stTemp'].forEach(id => setWidgetError(id, 'Gagal memuat'));
     return;
   }
 
   $('stCpu').innerText = (sys.cpu_load ?? 0) + '%';
   $('stRam').innerText = (sys.ram?.percentage ?? 0) + '%';
   $('stHost').innerText = sys.hostname || '—';
+  if (sys.cpu) {
+    const tempTxt = sys.cpu.temperature ? (sys.cpu.temperature > 0 ? Math.round(sys.cpu.temperature) + '°C' : '—') : '—';
+    $('stLoad').innerText = (sys.cpu.load1 ?? '—').toFixed ? (sys.cpu.load1.toFixed(2) + ' / ' + (sys.cpu.load5||0).toFixed(2) + ' / ' + (sys.cpu.load15||0).toFixed(2)) : '—';
+    $('stCpuDetail').innerText = (sys.cpu.cores ?? '—') + ' core' + (sys.cpu.physicalCores ? ' / ' + sys.cpu.physicalCores + ' fisik' : '');
+    $('stTemp').innerText = tempTxt;
+  }
+  if (sys.ram) {
+    if (sys.ram.swap) {
+      $('stSwap').innerText = (sys.ram.swap.percentage ?? 0) + '%';
+    }
+    if (sys.ram.zram) {
+      $('stZram').innerText = (sys.ram.zram.percentage ?? 0) + '%';
+    }
+  }
+  if (sys.system) {
+    $('stSysName').innerText = (sys.system.os || '—').split(' ').slice(0,2).join(' ');
+    const arch = sys.system.arch || '';
+    $('stSysDetail').innerText = [sys.system.kernel, arch].filter(Boolean).join(' | ') || 'OS / kernel / arch';
+    $('stSysName').title = [sys.system.arch, sys.system.kernel].filter(Boolean).join(' / ');
+  }
   updateSparklines(sys.cpu_load, sys.ram?.percentage);
   renderPhysicalDisks(sys.disks || []);
+  renderServices(svc?.services || null);
 
   if (net) {
     $('stNet').innerText = net.total_rx_tx || '—';
@@ -134,6 +156,22 @@ function renderPhysicalDisks(disks) {
       </div>
     `;
   }).join('');
+}
+
+function renderServices(services) {
+  const container = $('stServices');
+  if (!container) return;
+  if (!services || Object.keys(services).length === 0) {
+    container.innerHTML = '<span class="muted">Layanan tidak tersedia</span>';
+    return;
+  }
+  const statusColor = s => s === 'RUNNING' ? 'on' : s === 'ERROR' ? 'off' : 'warn';
+  container.innerHTML = Object.values(services).slice(0, 6).map(s => `
+    <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+      <span style="font-size:12px">${esc(s.name)}</span>
+      <span class="badge ${statusColor(s.status)}" title="${esc(s.detail || '')}">${esc(s.status)}</span>
+    </div>
+  `).join('') || '<span class="muted">—</span>';
 }
 
 window.loadDashboard = loadDashboard;
