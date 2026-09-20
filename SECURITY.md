@@ -62,6 +62,24 @@ Log **auto-rotate** pada 5 MB (menyimpan `security.log.1`).
   - **Tailscale**
   - di belakang **reverse proxy HTTPS** (nginx/caddy/traefik) dengan pembatasan origin terminal.
 
+### No Direct Public Exposure
+
+- **Jangan pernah** mengekspos port aplikasi langsung ke internet tanpa autentikasi di depan (HTTPS + auth).
+- Akses publik hanya diperbolehkan melalui **VPN / Tailscale** atau **reverse proxy HTTPS** yang membatasi origin (terutama untuk WebSocket terminal).
+- Jika harus tercapai dari luar, gunakan tunnel yang ter-otentikasi (Tailscale/WireGuard), bukan membuka port ke `0.0.0.0` secara terbuka.
+
+### Dependency & Audit
+
+- Keamanan dependency dijaga dengan `npm audit --omit=dev --audit-level=high`.
+- Di **CI**, audit ini adalah **gate nyata** (gagal bila ada high/critical), bukan `|| true`.
+- Kebijakan: perbaiki high/critical sebelum release; bila ada pengecualian terpaksa, dokumentasikan dependency yang terdampak + alasan di `CHANGELOG`/tiket.
+- Direktori yang tidak ikut terdampak pengecualian: tidak menambahkan dependency sebelum memverifikasi apakah capability native Node/OS sudah cukup.
+
+### Isolation Instance Test
+
+- Test integration memakai `test/helpers/` yang meluncurkan instance **temporer** (port acak, `ARUGEN_DATA_DIR`/`USERS`/`BACKUP`/`FIREWALL` ke `tmpdir`, `ARUGEN_ENV_FILE` terpisah, `TERMINAL_ENABLED=false`, auto-bootstrap Pi-hole dimatikan).
+- File `.env` produksi **tidak** ikut dibaca/ditulis oleh instance test — migrasi store user di-skip bila `ARUGEN_DATA_DIR`/`ARUGEN_USERS_DIR` di-set.
+
 ### Terminal
 
 - **Nonaktif secara default** (`TERMINAL_ENABLED=false`).
@@ -76,7 +94,8 @@ Log **auto-rotate** pada 5 MB (menyimpan `security.log.1`).
 
 | Versi | Dukungan |
 |---|---|
-| 5.x (main) | Aktif |
+| 5.7.0-beta (main) | Aktif |
+| 5.x terbaru | Aktif |
 | < 5.0 | Tidak didukung |
 
 ## Deployment Aman (ringkas)
