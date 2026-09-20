@@ -9,7 +9,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
-const { BACKUP_DIR, DATA_DIR } = require('./paths');
+const { BACKUP_DIR, DATA_DIR, USERS_FILE } = require('./paths');
 
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_RETENTION = process.env.BACKUP_RETENTION || 7;
@@ -75,12 +75,21 @@ async function createBackup() {
   // Buat file "network-note" sementara untuk diarsipkan
   const tmpDir = fs.mkdtempSync(path.join('/tmp', 'arugen-bk-'));
   fs.writeFileSync(path.join(tmpDir, 'network-note.txt'), networkNote());
+  // Sertakan users.json canonical (M7) ke dalam arsip via staging (aman, 0600).
+  let hasUsers = false;
+  if (fs.existsSync(USERS_FILE)) {
+    try {
+      copyToStaging(USERS_FILE, path.join(tmpDir, 'users.json'), 0o600);
+      hasUsers = true;
+    } catch (e) { console.error('[backup] users.json staging gagal:', e.message); }
+  }
 
   const files = sources();
   // tar -czf dest -C root src1 src2 ... + network-note
   const args = ['-czf', dest, '-C', ROOT];
   for (const s of files) args.push(s.src);
   args.push('-C', tmpDir, 'network-note.txt');
+  if (hasUsers) args.push('users.json');
   await execFileAsync('tar', args, { timeout: 120000 });
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -128,11 +137,14 @@ async function restoreBackup(name) {
     // pindahkan file/folder sesuai mapping
   }
   // Mapping restore (dari staging ke aktif)
+  // Mapping restore (dari staging ke aktif). users.json (M7) bila arsip memuatnya.
+  const usersPresent = fs.existsSync(path.join(tmpDir, 'users.json'));
   const mapRestore = [
     [path.join(tmpDir, '.env'), path.join(ROOT, '.env'), (src, dst) => { safeCopy(src, dst, 0o600); }],
     [path.join(tmpDir, 'apps'), path.join(ROOT, 'apps'), (src, dst) => { fs.rmSync(dst, { recursive: true, force: true }); fs.cpSync(src, dst, { recursive: true }); }],
-    [path.join(tmpDir, 'app_data/pihole/etc-pihole'), path.join(ROOT, 'app_data/pihole/etc-pihole'), (src, dst) => { fs.cpSync(src, dst, { recursive: true }); }]
-  ];
+    [path.join(tmpDir, 'app_data/pihole/etc-pihole'), path.join(ROOT, 'app_data/pihole/etc-pihole'), (src, dst) => { fs.cpSync(src, dst, { recursive: true }); }],
+    (usersPresent ? [path.join(tmpDir, 'users.json'), USERS_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }] : null)
+  ].filter(Boolean);
   for (const [src, dst, copier] of mapRestore) {
     if (fs.existsSync(src)) { try { copier(src, dst); restored.push(path.basename(dst)); } catch (e) { console.error('[backup] restore fail ' + dst, e.message); } }
   }
@@ -146,6 +158,12 @@ function safeCopy(src, dst, mode) {
   fs.copyFileSync(src, tmp);
   if (mode) fs.chmodSync(tmp, mode);
   fs.renameSync(tmp, dst);
+}
+
+// Staging copy utk backup (dari path canonical luar ROOT ke /tmp staging), mode aman.
+function copyToStaging(src, dst, mode) {
+  fs.copyFileSync(src, dst);
+  if (mode) fs.chmodSync(dst, mode);
 }
 
 module.exports = { createBackup, listBackups, restoreBackup, applyRetention, BACKUP_DIR };

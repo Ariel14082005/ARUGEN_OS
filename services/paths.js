@@ -9,6 +9,11 @@ const APP_DATA = process.env.ARUGEN_APP_DATA || path.join(DATA_DIR, 'app_data');
 const BACKUP_DIR = process.env.ARUGEN_BACKUP_DIR || path.join(DATA_DIR, 'backups');
 const FIREWALL_DIR = process.env.ARUGEN_FIREWALL_DIR || path.join(DATA_DIR, 'firewall');
 
+// Lokasi canonical store user (M7). Berasal dari trusted config/env, BUKAN dari
+// input browser. Di bawah ARUGEN_DATA_DIR agar terpusat & mudah dipindah.
+const USERS_DATA_DIR = process.env.ARUGEN_USERS_DIR || path.join(APP_DATA, 'auth');
+const USERS_FILE = path.join(USERS_DATA_DIR, 'users.json');
+
 const APP_DATA_PIHOLE = process.env.PIHOLE_APP_DATA || path.join(APP_DATA, 'pihole');
 const APP_DATA_DOCKER = path.join(APP_DATA, 'docker');
 
@@ -26,6 +31,8 @@ module.exports = {
   APP_DATA_DOCKER,
   BACKUP_DIR,
   FIREWALL_DIR,
+  USERS_DATA_DIR,
+  USERS_FILE,
   INSTALL_DIR,
   ALLOWED_ROOTS
 };

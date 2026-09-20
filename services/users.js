@@ -1,18 +1,61 @@
 'use strict';
 /* RBAC User store ARUGEN OS.
  * Multi-user (maks 5). Role: 'admin' (penuh) atau 'user' (viewer).
- * Disimpan: data/users.json — setiap user disimpan password-nya dalam bentuk
- * bcrypt hash. Default admin di-seed dari ADMIN_HASH (fail-closed bila env kosong). */
+ * Disimpan: canonical di ARUGEN_DATA_DIR (services/paths -> USERS_FILE).
+ * Setiap user disimpan password-nya dalam bentuk bcrypt hash. Default admin
+ * di-seed dari ADMIN_HASH (fail-closed bila env kosong).
+ * M7: lokasi canonical via paths.js (ARUGEN_USERS_DIR / {DATA_DOT}/auth).
+ * Legacy <Source>/data/users.json di-migrasi sekali (aman & idempoten). */
 
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const { USERS_FILE, USERS_DATA_DIR } = require('./paths');
 
 const ROOT = path.join(__dirname, '..');
-const DATA_DIR = path.join(ROOT, 'data');
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const LEGACY_USERS_FILE = path.join(ROOT, 'data', 'users.json');
 const MAX_USERS = 5;
+
+// Jalankan migrasi legacy->canonical SEKALI saat modul dibebani (sebelum seed/read).
+migrateLegacy();
+
+// --- Safe atomic write (M7): temp file -> fsync -> rename. Perm: dir 0700, file 0600. ---
+function atomicWriteJSON(file, data) {
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.tmp`);
+  const fd = fs.openSync(tmp, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, JSON.stringify(data, null, 2), 'utf8');
+    fs.chmodSync(tmp, 0o600);
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, file);
+  try { fs.chmodSync(file, 0o600); } catch {}
+}
+
+// M7: migrasi sekali dari lokasi legacy ke canonical. Idempoten & aman:
+//  - canonical sudah ada -> authoritative, legacy TIDAK ditimpa (deteksi-conflict utk log).
+//  - canonical tidak ada + legacy ada -> migrasi atomic.
+function migrateLegacy() {
+  if (fs.existsSync(USERS_FILE)) {
+    // canonical authoritative; kalau legacy juga ada & beda, jangan timpa — catat saja.
+    if (fs.existsSync(LEGACY_USERS_FILE)) {
+      const a = fs.readFileSync(USERS_FILE); const b = fs.readFileSync(LEGACY_USERS_FILE);
+      if (!a.equals(b)) console.warn('[users] canonical & legacy berbeda; canonical dipertahankan (legacy data/users.json dibiarkan, butuh keputusan manual).');
+    }
+    return;
+  }
+  if (!fs.existsSync(LEGACY_USERS_FILE)) return;
+  // canonical tidak ada -> pindahkan legacy (copy+rename agar tidak setengah).
+  fs.mkdirSync(path.dirname(USERS_FILE), { recursive: true, mode: 0o700 });
+  const tmp = USERS_FILE + '.migrate-tmp';
+  fs.copyFileSync(LEGACY_USERS_FILE, tmp);
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, USERS_FILE);
+  fs.chmodSync(USERS_FILE, 0o600);
+}
 
 function defaults() {
   return { users: [] };
@@ -27,8 +70,7 @@ function loadRaw() {
 }
 
 function saveRaw(data) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(USERS_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  atomicWriteJSON(USERS_FILE, data);
 }
 
 // Seed admin default dari ADMIN_HASH bila users.json belum ada / belum punya admin
@@ -108,4 +150,4 @@ function deleteUser(username, currentUser) {
   return { ok: true };
 }
 
-module.exports = { MAX_USERS, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, USERS_FILE };
+module.exports = { MAX_USERS, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };
