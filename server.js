@@ -300,8 +300,16 @@ app.delete('/api/users', (req, res) => {
 // ==========================================
 // 1. MONITORING SISTEM
 // ==========================================
+// Cache TTL pendek (2s) untuk /api/system — di-poll dashboard tapi mahal
+// (lsblk + si.* subproses). Mencegah lsblk berjalan tiap-poll pada banyak client.
+let systemCache = null, systemCacheAt = 0;
+const SYSTEM_CACHE_TTL = 2000;
 app.get('/api/system', async (req, res) => {
   try {
+    const now = Date.now();
+    if (systemCache && now - systemCacheAt < SYSTEM_CACHE_TTL) {
+      return res.json(systemCache);
+    }
     const [mem, cpu, fsList, osInfo, temp] = await Promise.all([
       si.mem(), si.currentLoad(), si.fsSize(), si.osInfo(), si.cpuTemperature()
     ]);
@@ -401,7 +409,7 @@ app.get('/api/system', async (req, res) => {
     const swapPct = swapTotal > 0 ? Math.round((swapUsed / swapTotal) * 100) : 0;
     const tempC = temp?.main ?? null;
 
-    res.json({
+    const payload = {
       hostname: os.hostname() || 'Arugen OS Device',
       system: {
         os: osInfo?.distro || 'Linux',
@@ -443,7 +451,10 @@ app.get('/api/system', async (req, res) => {
         total_tx_bytes: totalTx
       },
       disks
-    });
+    };
+    systemCache = payload;
+    systemCacheAt = Date.now();
+    res.json(payload);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
