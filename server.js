@@ -193,6 +193,9 @@ function secLog(event, detail, ip) {
 // Rate limit login dapat dikonfigurasi via env (default aman: 5/15mnt).
 // Dinaikkan untuk environment uji/development tanpa menonaktifkan fitur.
 const LOGIN_LIMIT_MAX = Math.max(3, parseInt(process.env.LOGIN_LIMIT_MAX || '5', 10) || 5);
+// Batas upload (default 200 MB; dibatasi agar tidak jadi disk-fill DoS di
+// hardware terbatas). Dapat dinaikkan via env MAX_UPLOAD_MB bila perlu.
+const MAX_UPLOAD_MB = Math.max(1, parseInt(process.env.MAX_UPLOAD_MB || '200', 10) || 200);
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, max: LOGIN_LIMIT_MAX, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Terlalu banyak percobaan login. Coba lagi dalam 15 menit.' },
@@ -1098,6 +1101,18 @@ function isSensitivePath(p) {
   catch { return SENSITIVE_BASENAME.test(path.basename(String(p || ''))); }
 }
 
+// Defense-in-depth (7.4.4): browser TIDAK boleh memodifikasi (upload/rename/delete/
+// mkdir/write) direktori source aplikasi itu sendiri. Karena ARUGEN_DATA_DIR bisa
+// menaungi Source tree, kita blokir MUTASI pada subtree instalasi (server.js,
+// routes/, services/, public/, package.json, dll) — memutus jalur overwriting kode
+// yang sedang berjalan. READ (list/download) tetap diizinkan utk file non-sensitif.
+const SOURCE_ROOT = path.resolve(__dirname);
+function isProtectedSourcePath(p) {
+  if (typeof p !== 'string' || !p) return false;
+  const real = safeRealpath(p) || path.resolve(p);
+  return real === SOURCE_ROOT || real.startsWith(SOURCE_ROOT + path.sep);
+}
+
 // RBAC guard utk endpoint File Manager & audit: wajib role admin.
 function requireAdmin(req, res) {
   if (req.tokenRec?.role !== 'admin') {
@@ -1112,10 +1127,11 @@ app.post('/api/folder', (req, res) => {
   if (!requireAdmin(req, res)) return;
   const { path: fp } = req.body || {};
   if (!fp || !isPathAllowed(fp)) return res.status(400).json({ error: 'Path tidak valid / di luar area.' });
+  if (isProtectedSourcePath(fp)) return res.status(403).json({ error: 'Modifikasi direktori source aplikasi ditolak.' });
   try {
-    if (fs.existsSync(fp)) return res.status(400).json({ error: 'Folder sudah ada' });
-    fs.mkdirSync(fp, { recursive: true });
-    secLog('FS_MKDIR', fp, req.ip);
+     if (fs.existsSync(fp)) return res.status(400).json({ error: 'Folder sudah ada' });
+     fs.mkdirSync(fp, { recursive: true });
+secLog('FS_MKDIR', fp, req.ip);
     res.json({ success: true, message: 'Folder dibuat' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -1153,19 +1169,21 @@ const upload = multer({
     destination: (req, file, cb) => {
       const tp = req.query.path || DATA_DIR;
       if (!isPathAllowed(tp)) return cb(new Error('Path tujuan tidak diizinkan'));
+      if (isProtectedSourcePath(tp)) return cb(new Error('Modifikasi direktori source aplikasi ditolak.'));
       cb(null, tp);
     },
     filename: (req, file, cb) => {
       const safe = path.basename(file.originalname).replace(/[^\w.\- ]/g, '_').slice(0, 120) || ('upload_' + Date.now());
       const dir = req.query.path || DATA_DIR;
       if (isSensitivePath(safe)) return cb(new Error('Nama file sensitif tidak diizinkan diupload.'));
+      if (isProtectedSourcePath(path.join(dir, safe))) return cb(new Error('Menimpa berkas source aplikasi ditolak.'));
       let final = safe, i = 1;
       const ext = path.extname(safe), base = path.basename(safe, ext);
       while (fs.existsSync(path.join(dir, final)) && i < 1000) { final = `${base}(${i})${ext}`; i++; }
       cb(null, final);
     }
   }),
-  limits: { fileSize: 2 * 1024 * 1024 * 1024 }
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 }
 });
 
 app.post('/api/upload', (req, res, next) => {
@@ -1183,6 +1201,7 @@ app.delete('/api/files', (req, res) => {
     return res.status(400).json({ error: 'Path tidak valid untuk dihapus' });
   }
   if (isSensitivePath(tp)) return res.status(403).json({ error: 'Akses ke file sensitif ditolak.' });
+  if (isProtectedSourcePath(tp)) return res.status(403).json({ error: 'Modifikasi direktori source aplikasi ditolak.' });
   try {
     fs.rmSync(tp, { recursive: true, force: true });
     secLog('FS_DELETE', tp, req.ip);
@@ -1197,10 +1216,12 @@ app.put('/api/files', (req, res) => {
   if (!oldPath || !newName || !isPathAllowed(oldPath)) return res.status(400).json({ error: 'Path/nama tidak valid' });
   if (newName.includes('/') || newName.includes('\\') || newName.includes('..')) return res.status(400).json({ error: 'Nama baru tidak boleh mengandung / atau ..' });
   if (isSensitivePath(oldPath) || isSensitivePath(newNameStr)) return res.status(403).json({ error: 'Akses ke file sensitif ditolak.' });
+  if (isProtectedSourcePath(oldPath)) return res.status(403).json({ error: 'Modifikasi direktori source aplikasi ditolak.' });
   try {
     const np = path.join(path.dirname(oldPath), newName);
     if (!isPathAllowed(np)) return res.status(400).json({ error: 'Hasil rename keluar area.' });
     if (isSensitivePath(np)) return res.status(403).json({ error: 'Akses ke file sensitif ditolak.' });
+    if (isProtectedSourcePath(np)) return res.status(403).json({ error: 'Modifikasi direktori source aplikasi ditolak.' });
     if (fs.existsSync(np)) return res.status(400).json({ error: 'Nama sudah ada' });
     fs.renameSync(oldPath, np);
     secLog('FS_RENAME', `${oldPath} → ${np}`, req.ip);
