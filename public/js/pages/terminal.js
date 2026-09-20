@@ -1,17 +1,31 @@
 /* ================== TERMINAL ================== */
 let termWs = null;
 
-function termConnect() {
+async function termConnect() {
   if (termWs) return;
   if (!AT) return toast('Login diperlukan');
   const btn = $('termConnBtn');
   setLoading(btn, true);
-  const url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/api/terminal?token=' + AT;
-  termWs = new WebSocket(url);
-  termWs.onopen = () => { updateTermUI(true); toast('🔌 Terminal terhubung'); setLoading(btn, false); };
-  termWs.onmessage = e => { appendTerm(e.data); };
-  termWs.onclose = () => { updateTermUI(false); toast('🔌 Terminal terputus'); termWs = null; setLoading(btn, false); };
-  termWs.onerror = () => { updateTermUI(false); toast('❌ Terminal error'); termWs = null; setLoading(btn, false); };
+  try {
+    // M4: dapatkan one-time ticket (auth+admin+CSRF via api()) — bukan token query permanen.
+    const res = await api('/api/terminal/ticket', { method: 'POST', body: JSON.stringify({}) });
+    const d = await res.json().catch(() => ({}));
+    if (!d.ticket) {
+      toast('Gagal mendapatkan akses terminal');
+      setLoading(btn, false);
+      return;
+    }
+    const url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/api/terminal?ticket=' + encodeURIComponent(d.ticket);
+    termWs = new WebSocket(url);
+    termWs.onopen = () => { updateTermUI(true); toast('🔌 Terminal terhubung'); setLoading(btn, false); };
+    termWs.onmessage = e => { appendTerm(e.data); };
+    termWs.onclose = () => { updateTermUI(false); toast('🔌 Terminal terputus'); termWs = null; setLoading(btn, false); };
+    termWs.onerror = () => { updateTermUI(false); toast('❌ Terminal error'); termWs = null; setLoading(btn, false); };
+  } catch (e) {
+    toast('Gagal mendapatkan akses terminal');
+    termWs = null;
+    setLoading(btn, false);
+  }
 }
 
 function termDisconnect() {

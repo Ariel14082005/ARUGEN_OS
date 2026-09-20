@@ -122,6 +122,13 @@ setInterval(() => {
   if (failedAttempts.size > 10000) failedAttempts.clear();
 }, 10 * 60 * 1000).unref();
 
+// ---------- One-time terminal tickets (M4) ----------
+// Browser WebSocket tidak bisa set header Authorization; gunakan ticket
+// sekali-pakai yang pendek (30s), terikat sesi, dan dikonsumsi saat upgrade.
+const TERMINAL_TICKET_TTL = 30 * 1000;
+const terminalTickets = require('./services/terminal-ticket').createTicketStore({ ttlMs: TERMINAL_TICKET_TTL });
+setInterval(() => { try { terminalTickets.prune(); } catch {} }, 60 * 1000).unref();
+
 const SECURITY_LOG_MAX = 5 * 1024 * 1024; // 5 MB sebelum di-rotasi
 const SECURITY_LOG_KEEP = 2; // security.log + security.log.1
 
@@ -1339,16 +1346,17 @@ let terminalSessions = 0;
 const allowedOrigins = (process.env.TERMINAL_ALLOWED_ORIGINS || '')
   .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 
+// Origin STRICT: tolak origin kosong/null/tidak dikenal (M4.1).
+// Klien non-browser (tanpa Origin) HANYA boleh bilamana
+// TERMINAL_ALLOW_EMPTY_ORIGIN=true (explicit opt-in). Logika di
+// services/origin.js (pure, di-unit-test).
+const TERMINAL_ALLOW_EMPTY_ORIGIN = String(process.env.TERMINAL_ALLOW_EMPTY_ORIGIN || 'false').toLowerCase() === 'true';
+const { isOriginAllowed } = require('./services/origin');
 function originAllowed(req) {
-  const origin = req.headers.origin;
-  if (!origin) return true; // non-browser client / tool
-  try {
-    const host = req.headers.host;
-    // origin http(s)://host:port — bandingkan host (izinkan beda scheme port)
-    const oHost = new URL(origin).host;
-    if (host && oHost === host) return true;
-    return allowedOrigins.includes(origin.toLowerCase());
-  } catch { return false; }
+  return isOriginAllowed(req.headers.origin, req.headers.host, {
+    allowedOrigins,
+    allowEmpty: TERMINAL_ALLOW_EMPTY_ORIGIN
+  });
 }
 
 wss.on('connection', (ws, req) => {
@@ -1395,15 +1403,31 @@ wss.on('connection', (ws, req) => {
   }
 });
 
+// ---------- REST: issue one-time terminal ticket (auth + admin + CSRF via /api middleware) ----------
+// Django: tidak log ticket / full URL. Body berisi { } (tanpa secret dari klien).
+app.post('/api/terminal/ticket', (req, res) => {
+  if (!TERMINAL_ENABLED) return res.status(403).json({ error: 'Terminal dinonaktifkan.' });
+  // auth+admin+CSRF sudah dipaksakan oleh middleware /api untuk POST.
+  const ip = req.ip || req.socket?.remoteAddress || '';
+  const ticket = terminalTickets.issue(req.tokenRec?.username);
+  if (!ticket) return res.status(500).json({ error: 'Gagal membuat ticket.' });
+  secLog('TERMINAL_TICKET', 'ticket dikeluarkan (TTL 30s) ip=' + ip, ip);
+  res.json({ ticket, ttl: TERMINAL_TICKET_TTL / 1000 });
+});
+
 server.on('upgrade', (request, socket, head) => {
   try {
     if (!TERMINAL_ENABLED) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     if (!originAllowed(request)) { secLog('TERMINAL_ORIGIN', 'Origin tidak diizinkan', request.headers.origin); socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     const url = new URL(request.url, `http://${request.headers.host}`);
     if (url.pathname === '/api/terminal') {
-      const token = url.searchParams.get('token');
-      const expiry = token && validAccessTokens.get(token);
-      if (!expiry || Date.now() > expiry) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+      // M4: gunakan one-time ticket (bukan token query permanen).
+      const ticket = url.searchParams.get('ticket');
+      const ip = request.socket?.remoteAddress || '';
+      const username = terminalTickets.consume(ticket);
+      if (!username) { secLog('TERMINAL_TICKET_FAIL', 'ticket invalid/expired/digunakan ulang', ip); socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+      // session binding: simpan username sesi untuk audit/kontrol
+      request.__terminalUser = username;
       wss.handleUpgrade(request, socket, head, ws => wss.emit('connection', ws, request));
     } else socket.destroy();
   } catch { socket.destroy(); }
