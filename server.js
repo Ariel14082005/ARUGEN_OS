@@ -48,7 +48,24 @@ function fs_appendEnv(key, value) {
 // Helmet: CSP & CORP MATI agar CSS/JS/CDN terload normal
 app.set('trust proxy', 1);
 app.use(helmet({
-  contentSecurityPolicy: false,
+  // M8: CSP Report-Only — mengamati compatibility frontend TANPA memblokir UI.
+  // Baseline default-src 'self'. Tidak ada CDN, tidak ada default-src *, tidak
+  // ada wildcard ws:*. WebSocket same-origin diamati lewat report-only (bila
+  // ada pelanggaran, terekam tanpa memutus koneksi terminal).
+  contentSecurityPolicy: {
+    useDefaults: true,
+    directives: {
+      'default-src': ["'self'"],
+      'script-src': ["'self'"],
+      'style-src': ["'self'", "'unsafe-inline'"], // inline style umum; hanya dilaporkan
+      'img-src': ["'self'", 'data:'],
+      'font-src': ["'self'"],
+      'connect-src': ["'self'"],
+      'object-src': ["'none'"],
+      'base-uri': ["'self'"]
+    },
+    reportOnly: true
+  },
   crossOriginResourcePolicy: false,
   crossOriginEmbedderPolicy: false
 }));
@@ -1213,6 +1230,9 @@ async function autoBootstrapPihole() {
 // 6. PUSAT UJI COBA (DIAGNOSTIK)
 // ==========================================
 app.get('/api/diag', async (req, res) => {
+  // M8: diagnostics penuh TIDAK boleh diakses user non-admin (mengekspos
+  // detail docker/pihole/sistem). Admin-only via RBAC existing.
+  if (!requireAdmin(req, res)) return;
   const checks = [];
   const add = (label, fn) => checks.push((async () => {
     const t0 = Date.now();
@@ -1298,6 +1318,14 @@ app.get('/api/logs/security', (req, res) => {
 // 7. HEALTH CHECK
 // ==========================================
 app.get('/api/health', async (req, res) => {
+  // M8: anonymous liveness MINIMAL ({status:'ok'}). Detail (node/docker/
+  // pihole/memory) hanya bila request membawa access token valid. Frontend
+  // boot-check (nav.js) hanya butuh status 'ok'; dashboard/settings memakai
+  // api() (ber-token) sehingga tetap menerima data lengkap.
+  const h = req.headers['authorization'];
+  const authed = !!(h && h.startsWith('Bearer ') && validAccessTokens.has(h.slice(7)));
+  if (!authed) return res.json({ status: 'ok' });
+
   try {
     const dockerOk = await docker.ping().catch(() => false);
     const app = await phHealthChecker(docker).then(c => ({ status: c.status.code, ok: c.status.ok, version: c.snapshot.api?.version, detail: c.status.detail })).catch(() => ({ status: 'UNKNOWN', ok: false }));
