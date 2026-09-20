@@ -1,4 +1,4 @@
-require('dotenv').config({ path: require('path').join(__dirname, '.env') });
+require('dotenv').config({ path: process.env.ARUGEN_ENV_FILE || require('path').join(__dirname, '.env') });
 const http = require('http');
 const WebSocket = require('ws');
 const os = require('os');
@@ -32,7 +32,7 @@ const phHealthChecker = phHealth.createHealthChecker(3000);
 const { DATA_DIR, APP_DATA, ALLOWED_ROOTS } = require('./services/paths');
 
 // Helper: tulis/update nilai pada file .env (pakai konvensi KEY=value, aman dari injeksi)
-const ENV_FILE = path.join(__dirname, '.env');
+const ENV_FILE = require('./services/paths').ENV_FILE;
 function fs_appendEnv(key, value) {
   if (!/^[A-Z0-9_]+$/.test(key)) return;
   const clean = String(value).replace(/[\r\n]/g, '');
@@ -1180,7 +1180,7 @@ app.post('/api/change-password', changePwLimiter, async (req, res) => {
   const ok = await bcrypt.compare(oldPassword, ADMIN_HASH);
   if (!ok) { secLog('CHANGE_PW_FAIL', 'Password lama salah', req.ip); return res.status(401).json({ error: 'Password lama salah.' }); }
   const newHash = await bcrypt.hash(newPassword, 12);
-  const envPath = path.join(__dirname, '.env');
+  const envPath = ENV_FILE;
   let env = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
   env = env.includes('ADMIN_HASH=') ? env.replace(/^ADMIN_HASH=.*$/m, 'ADMIN_HASH=' + newHash) : env + '\nADMIN_HASH=' + newHash;
   fs.writeFileSync(envPath, env, { mode: 0o600 });
@@ -1477,7 +1477,7 @@ if (missingEnv.length > 0) {
 
 // Harden file permissions
 try {
-  const envPath = path.join(__dirname, '.env');
+  const envPath = ENV_FILE;
   if (fs.existsSync(envPath)) fs.chmodSync(envPath, 0o600);
   const logPath = path.join(__dirname, 'security.log');
   if (fs.existsSync(logPath)) fs.chmodSync(logPath, 0o600);
@@ -1489,5 +1489,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('=================================');
   console.log(`🚀 Arugen OS berjalan di port ${PORT}`);
   console.log('=================================');
-  autoBootstrapPihole();
+  // Auto-bootstrap Pi-hole (install bila belum ada) hanya utk instalasi normal.
+  // Instance test/CI (ARUGEN_NO_AUTOBOOTSTRAP=1) tidak boleh memicu install Pi-hole penuh.
+  if (!process.env.ARUGEN_NO_AUTOBOOTSTRAP) autoBootstrapPihole();
 });

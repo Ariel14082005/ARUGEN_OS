@@ -38,7 +38,11 @@ function atomicWriteJSON(file, data) {
 // M7: migrasi sekali dari lokasi legacy ke canonical. Idempoten & aman:
 //  - canonical sudah ada -> authoritative, legacy TIDAK ditimpa (deteksi-conflict utk log).
 //  - canonical tidak ada + legacy ada -> migrasi atomic.
+// Hanya berjalan utk instalasi default (tanpa override env). Bila ARUGEN_DATA_DIR
+// / ARUGEN_USERS_DIR di-set (mis. instance test temporer), JANGAN migrasi — mencegah
+// users produksi bocor ke environment test.
 function migrateLegacy() {
+  if (process.env.ARUGEN_USERS_DIR || process.env.ARUGEN_DATA_DIR) return;
   if (fs.existsSync(USERS_FILE)) {
     // canonical authoritative; kalau legacy juga ada & beda, jangan timpa — catat saja.
     if (fs.existsSync(LEGACY_USERS_FILE)) {

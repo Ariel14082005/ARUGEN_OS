@@ -9,6 +9,10 @@ const APP_DATA = process.env.ARUGEN_APP_DATA || path.join(DATA_DIR, 'app_data');
 const BACKUP_DIR = process.env.ARUGEN_BACKUP_DIR || path.join(DATA_DIR, 'backups');
 const FIREWALL_DIR = process.env.ARUGEN_FIREWALL_DIR || path.join(DATA_DIR, 'firewall');
 
+// Lokasi file env (default <Source>/.env). Bisa diarahkan (ARUGEN_ENV_FILE) agar
+// test/instance temporer tidak menimpa .env produksi.
+const ENV_FILE = process.env.ARUGEN_ENV_FILE || path.join(__dirname, '..', '.env');
+
 // Lokasi canonical store user (M7). Berasal dari trusted config/env, BUKAN dari
 // input browser. Di bawah ARUGEN_DATA_DIR agar terpusat & mudah dipindah.
 const USERS_DATA_DIR = process.env.ARUGEN_USERS_DIR || path.join(APP_DATA, 'auth');
@@ -33,6 +37,7 @@ module.exports = {
   FIREWALL_DIR,
   USERS_DATA_DIR,
   USERS_FILE,
+  ENV_FILE,
   INSTALL_DIR,
   ALLOWED_ROOTS
 };

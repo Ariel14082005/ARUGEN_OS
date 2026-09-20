@@ -10,7 +10,7 @@
 const path = require('path');
 const fs = require('fs');
 
-const PH_ENV = path.join(__dirname, '..', '.env');
+const PH_ENV = require('../services/paths').ENV_FILE;
 const PIHOLE_URL = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';
 // M6 fail-closed: TIDAK ada credential default/'admin'. Bila credential
 // Pi-hole tidak tersedia, autentikasi backend gagal (fail-closed), bukan

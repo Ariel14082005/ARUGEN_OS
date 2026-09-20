@@ -1,0 +1,74 @@
+'use strict';
+/* ============================================================
+ * INTEGRATION TEST RUNNER (Phase 7.2.1)
+ * Meluncurkan satu instance ARUGEN OS temporer (hermetik:
+ * port acak, data/env ke tmpdir, terminal off) lalu menjalankan
+ * seluruh test integration terhadap instance itu VIA env override.
+ * Tidak bergantung pada server produksi yang hidup.
+ *
+ * Usage:
+ *   node test/helpers/run-integration.js
+ * Variabel:
+ *   ARUGEN_TEST_SUITES  -> koma-pisah daftar file (opsional; default semua
+ *                          file integration terdeteksi)
+ * ============================================================ */
+const path = require('path');
+const { spawn } = require('child_process');
+const { spawnTestServer } = require('./spawn-server');
+
+const TEST_DIR = path.join(__dirname, '..');
+
+// File integration = yang menimpa menjalankan terhadap server hidup (memuat
+// penanda BASE server). Unit murni TIDAK dimasukkan.
+const INTEGRATION_FILES = [
+  'auth-constant-time.test.js',
+  'files-access.test.js',
+  'pihole-config.test.js',
+  'security.test.js',
+  'security2.test.js',
+  'terminal-security.test.js',
+  'web-hardening.test.js'
+];
+
+async function main() {
+  const suites = (process.env.ARUGEN_TEST_SUITES
+    ? process.env.ARUGEN_TEST_SUITES.split(',')
+    : INTEGRATION_FILES).map(s => path.join(TEST_DIR, s));
+
+  console.log('[integration] spawning ephemeral ARUGEN OS server...');
+  const ctx = await spawnTestServer({ onStderr: undefined });
+
+  const env = {
+    ...process.env,
+    ARUGEN_TEST_URL: ctx.base,
+    ARUGEN_TEST_ADMIN: ctx.adminUser,
+    ARUGEN_TEST_ADMIN_PW: ctx.adminPass,
+    // beberapa suite memakai var lama: USER/PASS dan ADMIN/ADMIN_PW
+    ARUGEN_TEST_USER: ctx.adminUser,
+    ARUGEN_TEST_PASS: ctx.adminPass,
+    // selaraskan jalur data test dengan instance temporer supaya test yang
+    // menurunkan DATA_DIR/root cocok dgn server (bukan /mnt/harddisk).
+    ARUGEN_DATA_DIR: ctx.dataDir,
+    ARUGEN_USERS_DIR: ctx.usersDir,
+    ARUGEN_BACKUP_DIR: ctx.backupDir,
+    ARUGEN_FIREWALL_DIR: ctx.firewallDir,
+    ARUGEN_ENV_FILE: ctx.envFile
+  };
+
+  console.log('[integration] BASE=' + ctx.base + '  suites=' + suites.length);
+  try {
+    const child = spawn('node', ['--test', ...suites], { env, stdio: 'inherit' });
+    const code = await new Promise(resolve => child.once('exit', resolve));
+    process.exitCode = code;
+    if (code !== 0) {
+      console.error(`[integration] FAILED (exit ${code}).`);
+    } else {
+      console.log('[integration] PASS');
+    }
+  } finally {
+    await ctx.close();
+  }
+  process.exit(process.exitCode || 0);
+}
+
+main().catch(e => { console.error('[integration] runner error:', e); process.exit(1); });

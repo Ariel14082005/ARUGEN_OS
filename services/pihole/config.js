@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { APP_DATA_PIHOLE } = require('../paths');
+const { APP_DATA_PIHOLE, ENV_FILE } = require('../paths');
 
 const HOST_PATH = process.env.PIHOLE_APP_DATA || APP_DATA_PIHOLE;
 const ETC_PIHOLE = path.join(HOST_PATH, 'etc-pihole');
@@ -13,7 +13,7 @@ const PIHOLE_URL = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';
 // password acak & persist ke .env (lihat resolvePassword di bawah).
 const PIHOLE_PASSWORD = process.env.PIHOLE_PASSWORD || '';
 
-const ENV_PATH = path.join(__dirname, '..', '..', '.env');
+const ENV_PATH = ENV_FILE;
 
 // Pastikan selalu ada password Pi-hole:
 // - gunakan nilai dari .env jika tersedia,
