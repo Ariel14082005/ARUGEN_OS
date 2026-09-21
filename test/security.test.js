@@ -290,13 +290,17 @@ test('[PI-HOLE] Endpoint public → 200', async () => {
   }
 });
 
-test('[PI-HOLE] Proxy stats/summary (auth) → 200 + data (skip bila FTL tidak healthy)', async (t) => {
+test('[PI-HOLE] Proxy stats/summary (auth) → 200 + data', async (t) => {
+  // Bedakan:
+  //  - FTL/container Pi-hole benar-benar tidak sehat/environment tanpa Pi-hole
+  //    -> SKIP (ketergantungan environment yang sah).
+  //  - FTL SEHAT tapi proxy kembali non-200 -> GAGAL (regresi nyata), TIDAK di-skip.
+  const h = await fetch(BASE + '/api/apps/pihole/health', { method: 'GET' }).then(r => r.json()).catch(() => ({ ok: false }));
+  if (!h || h.ok === false) return t.skip('Pi-hole/FTL tidak sehat (environment); summary tidak dapat diuji');
+
   const { status, data } = await jreq('GET', '/api/ph/stats/summary');
-  // Ketergantungan environment: bila FTL/upstream Pi-hole tidak tersedia, proxy
-  // mengembalikan 502. Ini bukan kegagalan keamanan -> di-skip, bukan gagal.
-  if (status === 502 || status === 500) return t.skip('Pi-hole/FTL tidak healthy; summary tidak tersedia');
-  assert.strictEqual(status, 200);
-  assert.ok(data.queries || data.gravity);
+  assert.strictEqual(status, 200, 'proxy mesti 200 saat FTL sehat, dapat: ' + status);
+  assert.ok(data.queries || data.gravity, 'data summary mesti ada');
 });
 
 test('[DASHBOARD] /api/system → 200 + angka aktual', async () => {
