@@ -811,6 +811,10 @@ app.get('/api/system/uptime', async (req, res) => {
 });
 
 app.get('/api/system/config', (req, res) => {
+  // Detail filesystem (dataDir/appData/allowedRoots) hanya utk admin; File
+  // Manager (satu-satunya pemakai) adalah admin-only. Non-admin tidak perlu
+  // melihat jalur internal.
+  if (!requireAdmin(req, res)) return;
   // jalur terpusat untuk frontend — hindari hardcode /mnt/harddisk di klien
   res.json({ dataDir: DATA_DIR, appData: APP_DATA, allowedRoots: ALLOWED_ROOTS });
 });
@@ -1099,7 +1103,14 @@ app.get('/api/apps/catalog', (req, res) => {
 });
 
 app.get('/api/apps/port-check', async (req, res) => {
-  const desired = [8080, 8088, 53, 80, 443].concat((req.query.port ? [Number(req.query.port)] : []).filter(Boolean));
+  if (!requireAdmin(req, res)) return;
+  let extra = null;
+  if (req.query.port !== undefined && req.query.port !== '') {
+    const p = Number(req.query.port);
+    if (!Number.isInteger(p) || p < 1 || p > 65535) return res.status(400).json({ error: 'port tidak valid (1-65535).' });
+    extra = p;
+  }
+  const desired = [8080, 8088, 53, 80, 443].concat(extra !== null ? [extra] : []);
   const used = [];
   for (const hp of desired) { if (hp && await portInUse(hp)) used.push(hp); }
   res.json({ success: true, ports: { used, free: desired.filter(p => !used.includes(p)) } });
