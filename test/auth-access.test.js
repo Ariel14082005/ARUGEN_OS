@@ -63,19 +63,37 @@ describe('Session & refresh (7.3.2)', () => {
   });
 });
 
+// Reboot denial test helper.
+// Reboot butuh re-auth password. Jalur DENIAL menentukan (403) terjadi SEBELUM
+// mutex diakuisisi. Namun test integration berjalan CONCURRENT terhadap satu
+// server bersama; jika suite lain sedang memegang mutex (mis. backup panjang),
+// rute reboot sementara mengembalikan 409 "sibuk". 409 bukan denial auth — jadi
+// kita tunggu deterministik sampai diperoleh 403 (denial yang sebenarnya), dan
+// GAGAL bila stabil tidak kunjung 403.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function expectRebootDenied(body) {
+  const a = await login(U, P);
+  let last = null;
+  for (let i = 0; i < 8; i++) {
+    const r = await jreq('POST', '/api/system/reboot', a.data.accessToken, a.data.csrf, body);
+    if (r.status !== 409) return r.status; // selain 409 = hasil final (403/429)
+    last = r.status;
+    await sleep(150); // beri waktu suite lain melepas mutex
+  }
+  throw new Error('reboot mesti ditolak (403), tapi selalu 409 (mutex): last=' + last);
+}
+
 describe('Destructive action re-auth (7.3.4)', () => {
   test('reboot TANPA re-auth (password) ditolak (403)', async () => {
-    const a = await login(U, P);
-    // hmm reboot berbahaya: kita tidak benar-benar reboot server uji.
+    // reboot berbahaya: kita tidak benar-benar reboot server uji.
     // Uji hanya jalur denial agar tidak mengeksekusi reboot sungguhan.
-    const r = await jreq('POST', '/api/system/reboot', a.data.accessToken, a.data.csrf, {});
-    assert.ok([400, 403, 429].includes(r.status), 'reboot tanpa password ditolak: ' + r.status);
+    const status = await expectRebootDenied({});
+    assert.ok([400, 403, 429].includes(status), 'reboot tanpa password ditolak: ' + status);
   });
 
   test('reboot dengan password SALAH ditolak (403)', async () => {
-    const a = await login(U, P);
-    const r = await jreq('POST', '/api/system/reboot', a.data.accessToken, a.data.csrf, { password: 'wrong-password-999' });
-    assert.ok([403, 429].includes(r.status));
+    const status = await expectRebootDenied({ password: 'wrong-password-999' });
+    assert.ok([403, 429].includes(status), 'reboot password salah ditolak: ' + status);
   });
 });
 
