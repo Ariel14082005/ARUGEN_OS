@@ -38,6 +38,8 @@ async function dkInstall() {
   const portBinding = $('dkPort').value ? parseInt($('dkPort').value, 10) : null;
   const volumePath = $('dkVol').value.trim() || null;
   if (!imageName || !containerName) { setLoading(b, false); return toast('Image & nama container wajib diisi'); }
+  const okM = await openDialog({ title: 'Instal container', message: 'Pull & jalankan "' + imageName + '" sebagai "' + containerName + '"?', destructive: false, okText: 'Instal' });
+  if (!okM) { setLoading(b, false); return; }
   try {
     const r = await api('/api/apps/install', { method: 'POST', body: JSON.stringify({ imageName, containerName, portBinding, volumePath }) });
     const d = await r.json();

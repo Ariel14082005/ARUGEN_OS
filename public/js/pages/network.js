@@ -127,6 +127,8 @@ async function fwToggle() {
 
 async function fwApply() {
   const btn = event.target.closest('button');
+  const ok = await openDialog({ title: 'Terapkan firewall', message: 'Sinkronkan aturan ke iptables sekarang? Perubahan bersifat langsung.', destructive: false, okText: 'Terapkan' });
+  if (!ok) return;
   setLoading(btn, true);
   try {
     const r = await api('/api/firewall/apply', { method: 'POST' });
