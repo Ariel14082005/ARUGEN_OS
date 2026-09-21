@@ -118,19 +118,26 @@ if (savedMsg) {
 
 $('loginForm').onsubmit = async e => {
   e.preventDefault();
+  const btn = $('loginBtn');
+  if (btn && btn.disabled) return; // cegah double-submit saat login berjalan
   $('loginErr').innerText = '';
-  const r = await fetchWithTimeout('/api/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: $('loginUser').value, password: $('loginPass').value })
-  });
-  const d = await r.json();
-  if (!r.ok) { $('loginErr').innerText = d.error || 'Gagal'; return; }
-  AT = d.accessToken; RT = d.refreshToken; CF = d.csrf;
-  localStorage.setItem('at', AT); localStorage.setItem('rt', RT); localStorage.setItem('cf', CF);
-  localStorage.setItem('username', d.username || ''); localStorage.setItem('role', d.role || 'user');
-  window.__currentUser = d.username || 'admin';
-  window.__currentRole = d.role || 'user';
-  enter();
+  setLoading(btn, true);
+  try {
+    const r = await fetchWithTimeout('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('loginUser').value, password: $('loginPass').value })
+    });
+    const d = await r.json();
+    if (!r.ok) { $('loginErr').innerText = d.error || 'Gagal'; return; }
+    AT = d.accessToken; RT = d.refreshToken; CF = d.csrf;
+    localStorage.setItem('at', AT); localStorage.setItem('rt', RT); localStorage.setItem('cf', CF);
+    localStorage.setItem('username', d.username || ''); localStorage.setItem('role', d.role || 'user');
+    window.__currentUser = d.username || 'admin';
+    window.__currentRole = d.role || 'user';
+    enter();
+  } finally {
+    setLoading(btn, false);
+  }
 };
 
 function enter() {
