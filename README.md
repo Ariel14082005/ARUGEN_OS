@@ -204,6 +204,7 @@ Port 53 bisa dipakai sistem (systemd-resolved) atau layanan DNS lain. Bila bentr
 ## Restore
 
 - `restore` memvalidasi nama backup (anti `../`).
+- Seluruh entri arsip **divalidasi sebelum ekstraksi**: path absolut, `..`, symlink/hardlink/special ditolak; ekstraksi memakai `--no-same-owner`. Bila ada entri tidak aman atau penerapan gagal, resto dibatalkan dan staging dibersihkan (tanpa menyisakan artifact parsial).
 - Setelah restore, service harus di-restart untuk menerapkan.
 
 ## Update
@@ -247,6 +248,8 @@ Uninstaller TIDAK menghapus root filesystem, user, konfigurasi SSH, ataupun memu
 - **Terminal nonaktif secara default**; bisa dimatikan total.
 - Audit log (`security.log`, mode `0600`) mencakup login, password, terminal, container install/delete, firewall, DNS, file upload/delete, backup, restore, update, reboot; **auto-rotate** pada 5 MB.
 - Secret tidak disimpan di source/API-response/log/git diff/frontend. CI menjalankan secret-scan.
+- **Executor allowlist**: command eksternal hanya diizinkan untuk binary yang terdaftar (arg array, tanpa shell-join umum); pembacaan file sistem via `fs`, bukan `cat`.
+- **Backup/restore hardening**: nama arsip divalidasi, entri tar tidak aman (absolut/`..`/symlink) ditolak sebelum ekstraksi, dan restore fail-safe (tidak meninggalkan state/artifact parsial).
 - **Docker socket** (bila digunakan) diperlakukan **privileged** dan **tidak** diexpose ke network.
 - Dashboard **tidak** diasumsikan aman untuk internet langsung. Deploy melalui **LAN terpercaya**, **VPN**, **Tailscale**, atau **reverse proxy HTTPS**.
 - Lihat `SECURITY.md` dan `docs/DEPLOYMENT.md` (panduan lengkap LAN/VPN/Tailscale/reverse-proxy HTTPS, tanpa exposure publik langsung).
@@ -269,8 +272,13 @@ Uninstaller TIDAK menghapus root filesystem, user, konfigurasi SSH, ataupun memu
 Lihat `CONTRIBUTING.md`, `SECURITY.md`, dan `CHANGELOG.md`. Jalankan pengujian:
 
 ```bash
-npm install
-npm test                 # atau: node --test test/
+npm run test:unit         # unit murni (tanpa server)
+npm run test:integration  # integration hermetik (server temporer, suite berurutan)
+npm test                  # unit + integration
 node --check server.js
 git diff --check
 ```
+
+> Catatan: `test:integration` menjalankan setiap suite secara **berurutan** terhadap satu
+> instance temporer (via `test/helpers/run-integration.js`) untuk menghilangkan race
+> koneksi antar-suite terhadap server yang sama.

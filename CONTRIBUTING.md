@@ -46,15 +46,17 @@ Jalankan & pastikan PASS:
 1. `git diff --check`
 2. `node --check server.js`
 3. Semua file JS frontend (`node --check public/js/**/*.js`)
-4. `npm test` (atau `node --test test/`) — unit + integration
-5. Secret scan: `grep -rInE "ghp_|github_pat_" --exclude-dir=node_modules .` harus kosong
-6. Runtime: `pm2 status` + `/api/health` → `ok`
+4. `npm run test:unit` — unit murni (tanpa server)
+5. `npm run test:integration` — integration hermetik (server temporer; suite dijalankan berurutan)
+6. `npm test` — unit + integration
+7. Secret scan: `grep -rInE "ghp_|github_pat_" --exclude-dir=node_modules .` harus kosong
+8. Runtime: systemd (`systemctl status arugen-os`) + `/api/health` → `ok`
 
 ## Test
 
-- Unit test murni (tanpa server): `test/pihole-health.test.js`, `test/manifest.test.js`, unit bagian `test/security2.test.js`.
-- Integration (butuh server `:8080`): `test/security.test.js`, integration bagian `test/security2.test.js`.
-- Jalankan semua: `node --test test/`.
+- **Unit murni** (tanpa server): `npm run test:unit` — mencakup manifest, pihole-health, XSS/escaping, users-store, pihole fail-closed, executor allowlist, config/jobs, files-nav, restore-hardening.
+- **Integration hermetik**: `npm run test:integration` — `test/helpers/run-integration.js` meluncurkan instance temporer dan menjalankan setiap suite (app-input, auth-access, auth-constant-time, files-access, pihole-config, security, security2, terminal-security, web-hardening) secara **berurutan** agar tidak saling berebut koneksi ke server yang sama.
+- Jalankan semua: `npm test`.
 
 Jika satu test gagal, **jangan lanjut ke fase berikutnya** — perbaiki sampai PASS.
 
@@ -67,5 +69,6 @@ Jika satu test gagal, **jangan lanjut ke fase berikutnya** — perbaiki sampai P
 ## Keamanan
 
 - Review semua endpoint mutasi: auth + RBAC admin + validasi input + CSRF + audit log.
+- **Perubahan security-sensitive** (auth/session, RBAC, CSRF, executor allowlist, path jail, terminal, backup/restore, Docker manifest) **wajib ditinjau** sebelum digabung.
 - Jangan expose Docker socket ke network.
 - Jangan log secret (password, token, hash) ke `security.log`.
