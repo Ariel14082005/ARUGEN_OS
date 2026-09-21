@@ -111,51 +111,102 @@ function validateArchive(name) {
   return true;
 }
 
+// Keamanan restore: pastikan TIDAK ada entri berbahaya sebelum ekstraksi.
+// Taruh di jalur TANPA shell: parse `tar -tvf` (verbose listing), per entri:
+//   - tolak path absolut (diawali '/')
+//   - tolak komponen '..' (parent traversal)
+//   - tolak symlink (l), hardlink (h), char (c), block (b), fifo (p)
+// Hanya izinkan file biasa (-) dan direktori (d). Ini juga menghentikan
+// symlink-follow yang bisa menulis keluar staging saat ekstraksi/copy.
+const TAR_SAFE_TYPE = new Set(['-', 'd']);
+// True bila entri tidak aman, dengan pesan alasan.
+function unsafeTarEntry(mode, nameRaw) {
+  const name = String(nameRaw || '').replace(/ -> .*$/, '').trim(); // buang target symlink
+  if (!name) return 'entri kosong';
+  const abs = name.startsWith('/') || name.includes('//');
+  const hasDotDot = name.split('/').some(seg => seg === '..');
+  if (abs) return 'path absolut: ' + name;
+  if (hasDotDot) return 'path traversal (..): ' + name;
+  const m0 = String(mode || '')[0] || '';
+  if (m0 !== '-' && m0 !== 'd') return 'entri non-regular (' + m0 + '): ' + name;
+  return null;
+}
+
+// Cek daftar verbose dari `tar -tvf`. Mengembalikan error pertama bila ada
+// entri tidak aman; else null.
+// Format GNU (long): <mode> <owner/group> <size> <YYYY-MM-DD> <HH:MM> <name> [-> target]
+// type = char ke-0 dari mode: '-' file, 'd' dir, 'l' symlink, 'h' hardlink, dst.
+function validateTarListing(stdout) {
+  if (typeof stdout !== 'string') return 'listing kosong';
+  for (const line of stdout.split('\n')) {
+    if (!line.trim()) continue;
+    const toks = line.split(/\s+/).filter(Boolean);
+    if (toks.length < 6) continue; // baris tak dikenal -> lewati (defensive)
+    const type = toks[0][0] || '';
+    if (type !== '-' && type !== 'd') return 'entri non-regular (' + type + '): ' + line;
+    const name = toks.slice(5).join(' ').replace(/ -> .*$/, '').trim();
+    const reason = unsafeTarEntry(type, name);
+    if (reason) return reason;
+  }
+  return null;
+}
+
 // Restore: ekstrak .env & apps/ (aman). Data Pi-hole mungkin dipulihkan saat container restart.
+// Alur:
+//   1) Validasi nama arsip.
+//   2) Validasi SELURUH entri (tar -tvf) — tolak path absolut / '..' / symlink /
+//      hardlink / special — SEBELUM ekstraksi (cegah symlink-follow keluar staging).
+//   3) Ekstrak ke staging (--no-same-owner --no-same-permissions).
+//   4) Validasi manifest yang mungkin ada.
+//   5) COMMIT: pindahkan dari staging ke lokasi aktif. Bila ada yang gagal,
+//      seluruh restore dibatalkan (fail-safe, tidak membiarkan state setengah).
 async function restoreBackup(name) {
   validateArchive(name);
   const file = path.join(BACKUP_DIR, name);
   const tmpDir = fs.mkdtempSync(path.join('/tmp', 'arugen-rs-'));
 
-  // 1) Lihat isi dulu (list, bukan ekstrak) untuk verifikasi
-  const listArgs = ['-tzf', file];
-  await execFileAsync('tar', listArgs, { timeout: 30000 });
+  try {
+    // 1) List + validasi entri (verbose) — tolak arsip tidak aman sebelum ekstrak
+    const listOut = await execFileAsync('tar', ['-tvf', file], { timeout: 30000 }).catch(e => { throw new Error('Arsip tidak dapat dibaca: ' + e.message); });
+    const unsafe = validateTarListing(listOut.stdout);
+    if (unsafe) throw new Error('Arsip ditolak (entri tidak aman): ' + unsafe);
 
-  // 2) Ekstrak ke staging, bukan langsung menimpa (fail-safe)
-  await execFileAsync('tar', ['-xzf', file, '-C', tmpDir], { timeout: 120000 });
+    // 2) Ekstrak ke staging, bukan langsung menimpa (fail-safe)
+    await execFileAsync('tar', ['-xzf', file, '-C', tmpDir, '--no-same-owner', '--no-same-permissions'], { timeout: 120000 });
 
-  // 3) Validasi manifest yang mungkin ada
-  const manifestPath = path.join(tmpDir, 'apps');
-  if (fs.existsSync(manifestPath)) {
-    for (const sub of fs.readdirSync(manifestPath)) {
-      const mp = path.join(manifestPath, sub, 'manifest.json');
-      if (fs.existsSync(mp)) {
-        const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
-        if (!/^[a-z0-9][a-z0-9_-]{0,48}$/.test(m.id)) throw new Error('Manifest tidak valid dalam arsip');
+    // 3) Validasi manifest yang mungkin ada
+    const manifestPath = path.join(tmpDir, 'apps');
+    if (fs.existsSync(manifestPath)) {
+      for (const sub of fs.readdirSync(manifestPath)) {
+        const mp = path.join(manifestPath, sub, 'manifest.json');
+        if (fs.existsSync(mp)) {
+          const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+          if (!/^[a-z0-9][a-z0-9_-]{0,48}$/.test(m.id)) throw new Error('Manifest tidak valid dalam arsip');
+        }
       }
     }
-  }
 
-  // 4) Pindahkan hasil restore ke lokasi aktif (backup .env lama dulu)
-  const restored = [];
-  for (const item of ['env', 'manifest', 'pihole']) {
-    // pindahkan file/folder sesuai mapping
-  }
-  // Mapping restore (dari staging ke aktif)
-  // Mapping restore (dari staging ke aktif). users.json (M7) bila arsip memuatnya.
-  const usersPresent = fs.existsSync(path.join(tmpDir, 'users.json'));
-  const mapRestore = [
-    [path.join(tmpDir, '.env'), ENV_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }],
-    [path.join(tmpDir, 'apps'), path.join(ROOT, 'apps'), (src, dst) => { fs.rmSync(dst, { recursive: true, force: true }); fs.cpSync(src, dst, { recursive: true }); }],
-    [path.join(tmpDir, 'app_data/pihole/etc-pihole'), path.join(ROOT, 'app_data/pihole/etc-pihole'), (src, dst) => { fs.cpSync(src, dst, { recursive: true }); }],
-    (usersPresent ? [path.join(tmpDir, 'users.json'), USERS_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }] : null)
-  ].filter(Boolean);
-  for (const [src, dst, copier] of mapRestore) {
-    if (fs.existsSync(src)) { try { copier(src, dst); restored.push(path.basename(dst)); } catch (e) { console.error('[backup] restore fail ' + dst, e.message); } }
-  }
+    // 4) Staging untuk commit: buat pohon temp, kumpulkan (src -> dst -> copier)
+    const usersPresent = fs.existsSync(path.join(tmpDir, 'users.json'));
+    const mapRestore = [
+      [path.join(tmpDir, '.env'), ENV_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }],
+      [path.join(tmpDir, 'apps'), path.join(ROOT, 'apps'), (src, dst) => { fs.rmSync(dst, { recursive: true, force: true }); fs.cpSync(src, dst, { recursive: true }); }],
+      [path.join(tmpDir, 'app_data/pihole/etc-pihole'), path.join(ROOT, 'app_data/pihole/etc-pihole'), (src, dst) => { fs.cpSync(src, dst, { recursive: true }); }],
+      (usersPresent ? [path.join(tmpDir, 'users.json'), USERS_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }] : null)
+    ].filter(Boolean);
 
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-  return { success: true, restored };
+    // 5) COMMIT. Gagal pada salah satu item -> batal (throw) -> tmpDir dibersihkan.
+    const restored = [];
+    for (const [src, dst, copier] of mapRestore) {
+      if (!fs.existsSync(src)) continue;
+      try { copier(src, dst); restored.push(path.basename(dst)); }
+      catch (e) { throw new Error('Restore gagal diterapkan ke ' + dst + ': ' + e.message); }
+    }
+    return { success: true, restored };
+  } finally {
+    // Selalu bersihkan staging, termasuk pada kegagalan (M3: no artifact left behind)
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  }
 }
 
 function safeCopy(src, dst, mode) {
@@ -171,4 +222,4 @@ function copyToStaging(src, dst, mode) {
   if (mode) fs.chmodSync(dst, mode);
 }
 
-module.exports = { createBackup, listBackups, restoreBackup, applyRetention, BACKUP_DIR };
+module.exports = { createBackup, listBackups, restoreBackup, applyRetention, BACKUP_DIR, unsafeTarEntry, validateTarListing };
