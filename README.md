@@ -4,7 +4,7 @@
 
 **Network Command Center** — dashboard berbasis web untuk mengelola sebuah perangkat / server jaringan (Raspberry Pi, VM, mini-PC). ARUGEN mengintegrasikan Pi-hole, Docker/App Store, firewall, backup, update, storage & manajemen file dalam satu antarmuka.
 
-> Status: **Release-stabil (phase 5)** — dictionary dibuat untuk stabilitas. Lihat `docs/` dan `CHANGELOG.md`.
+> Status: **Release-stabil (5.7.0-beta, phase 7.x)** — public-beta hardening (auth, host-control, core-ops). Lihat `docs/` (khususnya `DEPLOYMENT.md`, `OPERATIONS.md`, `ARCHITECTURE.md`) dan `CHANGELOG.md`.
 
 > Lisensi: MIT — lihat `LICENSE`.
 
