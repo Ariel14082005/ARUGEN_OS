@@ -92,3 +92,32 @@ async function fmRename(oldPath, oldName) {
 }
 
 function fmRefresh() { loadFiles(fmCurrentPath); }
+
+// Navigasi ke direktori induk (parent). Aman: tidak keluar dari root data.
+// fmParent: logika murni (testable) — hitung path induk dari `current`,
+// dibatasi agar TIDAK naik di atas `root` (data dir).
+function fmParent(root, current) {
+  const norm = s => { const t = String(s || '').replace(/\/+$/, ''); return t === '' ? '/' : t; };
+  const r = norm(root || '/');
+  const c = norm(current || r);
+  if (c === r) return r;                  // sudah di root -> tetap root
+  const parts = c.split('/').filter(Boolean);
+  parts.pop();
+  let p = '/' + parts.join('/');
+  if (r !== '/' && !(p === r || p.startsWith(r + '/'))) p = r; // clamp ke root
+  return p === '' ? '/' : p;
+}
+
+async function fmUp() {
+  const root = await fmDefaultRoot();
+  const target = fmParent(root, fmCurrentPath || root);
+  if (target === (fmCurrentPath || root)) return toast('Sudah di direktori teratas');
+  loadFiles(target);
+}
+
+if (typeof window !== 'undefined') { window.fmUp = fmUp; window.fmParent = fmParent; }
+
+// Ekspor logika murni untuk unit test di Node (tidak mengubah perilaku browser).
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { fmParent };
+}
