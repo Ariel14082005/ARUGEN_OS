@@ -301,6 +301,13 @@ td.mono,pre.mono,.mono{font-family:'JetBrains Mono',Consolas,monospace}
     overflow-wrap:anywhere;
   }
 
+  table{
+    max-width:100%;
+    display:block;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+
   #qRange,#qFilter{width:100%!important}
 
   .sw-row{flex-wrap:wrap;gap:10px}
