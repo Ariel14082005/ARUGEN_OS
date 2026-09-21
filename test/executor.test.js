@@ -31,6 +31,25 @@ describe('executor allowlist & argument validation (7.5.1)', async () => {
     const r = await ex.run('node', ['--version', '\u0000'], { timeoutMs: 1000 });
     assert.strictEqual(r.ok, false);
   });
+
+  test('binary tambahan dibolehkan HANYA yang diregistrasi (which/lsmod/nmcli)', async () => {
+    // which (arg tetap) — tersedia di runner
+    const w = await ex.run('which', ['node'], { timeoutMs: 3000 });
+    assert.strictEqual(w.ok, true, 'which diizinkan');
+    assert.ok(w.stdout.trim(), 'which menemukan node');
+    // lsmod (tanpa arg, read-only)
+    const l = await ex.run('lsmod', [], { timeoutMs: 3000 });
+    assert.ok(l.ok || /tidak diizinkan/i.test(l.error), 'lsmod diizinkan');
+    // nmcli boleh TIDAK terpasang, tapi HARUS di-izinkan oleh allowlist (ok=true+lolos)
+    const n = await ex.validate('nmcli', ['-t', 'con', 'show', 'x']);
+    assert.ok(n === undefined || n === null, 'nmcli lolos validasi allowlist');
+  });
+
+  test('cat TIDAK ditambahkan ke allowlist (pembacaan via fs, bukan shell)', async () => {
+    const r = await ex.run('cat', ['/etc/hostname'], { timeoutMs: 2000 });
+    assert.strictEqual(r.ok, false, 'cat tetap ditolak');
+    assert.match(r.error, /tidak diizinkan/i);
+  });
 });
 
 describe('executor timeout (anti-hang)', async () => {

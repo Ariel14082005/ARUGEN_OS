@@ -863,8 +863,10 @@ app.get('/api/network/vlans', async (req, res) => {
       if (m) vlans.push({ name: m[1], parent: m[2], id: parseInt(m[3], 10) });
     }
   } else {
-    const f = await run('cat', ['/proc/net/vlan/config']);
-    if (f.ok) for (const line of f.stdout.split('\n')) {
+    // Baca /proc/net/vlan/config via fs (tanpa menambah `cat` ke allowlist)
+    let cfg = '';
+    try { cfg = fs.readFileSync('/proc/net/vlan/config', 'utf8'); } catch {}
+    if (cfg) for (const line of cfg.split('\n')) {
       const m = line.match(/^\s*(\S+)\s*\|\s*(\d+)\s*\|\s*(\S+)\s*$/);
       if (m) vlans.push({ name: m[1], id: parseInt(m[2], 10), parent: m[3] });
     }
@@ -1369,8 +1371,9 @@ app.get('/api/diag', async (req, res) => {
     return r.answers > 0 ? 'Terblokir (jawaban: ' + r.answers + ')' : 'Tidak terblokir';
   });
   add('vlan_module_8021q', async () => {
-    const m = await run('cat', ['/proc/net/vlan/config']);
-    if (m.ok) return 'modul aktif';
+    let active = false;
+    try { active = fs.readFileSync('/proc/net/vlan/config', 'utf8').includes('VLAN'); } catch {}
+    if (active) return 'modul aktif';
     const l = await run('lsmod');
     if (l.ok && /\b8021q\b/.test(l.stdout)) return 'modul termuat, belum ada VLAN';
     throw new Error('modul 8021q tidak ada (modprobe 8021q)');
