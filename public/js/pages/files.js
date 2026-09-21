@@ -1,5 +1,6 @@
 /* ================== FILE MANAGER ================== */
 let fmCurrentPath = null;
+let fmUploading = false;
 
 // Ambil root data default dari server (bukan hardcode di klien)
 async function fmDefaultRoot() {
@@ -53,17 +54,23 @@ async function fmNewFolder() {
 function fmUpload() { $('fmFileInput').click(); }
 
 async function fmDoUpload() {
+  if (fmUploading) return; // cegah upload ganda
+  const btn = $('fmUploadBtn');
   const file = $('fmFileInput').files[0];
   if (!file) return;
+  fmUploading = true;
+  setLoading(btn, true);
+  toast('⬆️ Mengunggah ' + esc(file.name) + '…');
   const fd = new FormData(); fd.append('file', file);
   try {
     const r = await api('/api/upload?path=' + encodeURIComponent(fmCurrentPath), { method: 'POST', body: fd });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
-    toast('⬆️ Upload selesai');
+    toast('✅ Upload: ' + esc(file.name) + ' selesai');
     $('fmFileInput').value = '';
     loadFiles(fmCurrentPath);
-  } catch (e) { toast('❌ ' + e.message); }
+  } catch (e) { toast('❌ Upload gagal: ' + e.message); }
+  finally { fmUploading = false; setLoading(btn, false); }
 }
 
 async function fmDelete(path, isDir) {
