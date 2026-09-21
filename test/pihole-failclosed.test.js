@@ -67,3 +67,24 @@ describe('Fail-closed semantics (unit, non-live)', () => {
     assert.ok(!/['"]admin['"]\s*\|\|/i.test(src));
   });
 });
+
+describe('setpassword anti-injection (L1)', () => {
+  test('buildSetPasswordCmd: password sebagai argv tunggal, tanpa sh/-c', () => {
+    const { buildSetPasswordCmd } = require('../services/pihole/util');
+    const evil = "pwn'; touch /tmp/poc #";
+    const cmd = buildSetPasswordCmd(evil);
+    // arg array murni: tidak ada shell, tidak ada -c, password adalah SATU argv
+    assert.deepStrictEqual(cmd[0], 'pihole');
+    assert.deepStrictEqual(cmd[1], 'setpassword');
+    assert.deepStrictEqual(cmd[2], evil);
+    assert.ok(!cmd.some(a => a.includes('sh -c') || a === '-c' || a.endsWith('$')), 'tidak boleh ada shell');
+    // tidak boleh menangkap payload metachar sebagai perintah terpisah
+    assert.strictEqual(cmd.length, 3, 'tepat 3 arg (pihole setpassword <pw>)');
+  });
+
+  test('sumber ensurePassword TIDAK menggunakan sh -c + interpolasi password', () => {
+    const src = fs.readFileSync(path.join(ROOT, '..', 'services/pihole/util.js'), 'utf8');
+    assert.ok(!/setpassword '?['"`$]/.test(src), 'tidak boleh interpolasi shell utk password');
+    assert.ok(/buildSetPasswordCmd/.test(src), 'memakai argv builder');
+  });
+});

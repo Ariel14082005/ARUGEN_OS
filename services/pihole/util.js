@@ -209,12 +209,17 @@ async function ensureUpstream(docker, nameserver) {
   if (!r.ok) throw new Error('Set upstream DNS gagal HTTP ' + r.status);
 }
 
+// Bangun argv utk set password (pure, testable): password sebagai SATU argv,
+// tanpa sh/-c — ant-injeksi metachar shell.
+function buildSetPasswordCmd(password) {
+  return ['pihole', 'setpassword', String(password)];
+}
+
 async function ensurePassword(docker) {
   const ok = await api().then(() => true).catch(() => false);
   if (!ok) {
     const password = C.PIHOLE_PASSWORD || C.resolvePassword();
-    await hexec(docker.getContainer('pihole'),
-      ['sh', '-c', `pihole setpassword '${password}'`], 30000);
+    await hexec(docker.getContainer('pihole'), buildSetPasswordCmd(password), 30000);
     return true;
   }
   return false;
@@ -227,5 +232,6 @@ async function ensureGravity(docker) {
 module.exports = {
   sh, hexec, detectGateway, dnsQuery, port53Conflict, portProbe53,
   ensureContainerDns, ensureLocalAdlistFile, seedAdlistDb,
-  api, closeApiSession, ensureUpstream, ensurePassword, ensureGravity
+  api, closeApiSession, ensureUpstream, ensurePassword, ensureGravity,
+  buildSetPasswordCmd
 };
