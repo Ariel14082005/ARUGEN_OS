@@ -26,7 +26,13 @@ async function loadUpdates() {
     }
     if (btn) btn.disabled = !r.updateAvailable;
     if ($('upRollback')) $('upRollback').style.display = r.canRollback ? 'inline-flex' : 'none';
-  } catch (e) { console.warn(e); }
+  } catch (e) {
+    console.warn(e);
+    // State tidak diketahui → jangan biarkan tombol apply aktif (cegah update "buta").
+    if ($('upBadge')) { const el = $('upBadge'); el.className = 'badge'; el.textContent = 'STATUS TIDAK DIKETAHUI'; }
+    if ($('upMsg')) $('upMsg').innerText = 'Gagal membaca status update. Coba muat ulang halaman.';
+    if (btn) { btn.disabled = true; btn.title = 'Status tidak diketahui'; }
+  }
 }
 
 async function rollbackUpdate() {
