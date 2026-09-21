@@ -37,7 +37,11 @@ async function loadUpdates() {
 
 async function rollbackUpdate() {
   if (upBusy) return;
-  const ok = window.confirm('Rollback ke versi sebelumnya?\n\nPerubahan setelah update akan di-revert ke SHA sebelumnya, lalu server restart. Anda harus login ulang.');
+  const ok = await openDialog({
+    title: 'Rollback versi',
+    message: 'Rollback ke versi sebelumnya? Perubahan setelah update akan di-revert ke SHA sebelumnya, lalu server restart. Anda harus login ulang.',
+    destructive: true, okText: 'Rollback'
+  });
   if (!ok) return;
   upBusy = true;
   toast('⚠ Rollback berjalan… (server restart)');
@@ -56,7 +60,11 @@ async function rollbackUpdate() {
 async function applyUpdate() {
   if (upBusy) return;
   const btn = $('upBtn');
-  const ok = window.confirm('Terapkan update sekarang?\n\nPeringatan:\n• Backup otomatis dibuat dulu.\n• Perubahan lokal (bila ada) akan di-stash lalu dibuka kembali.\n• Setelah update Anda HARUS login ulang.');
+  const ok = await openDialog({
+    title: 'Terapkan update',
+    message: 'Terapkan update sekarang? Backup otomatis dibuat dulu. Perubahan lokal (bila ada) di-stash lalu dibuka kembali. Setelah update Anda HARUS login ulang.',
+    destructive: false, okText: 'Terapkan Update'
+  });
   if (!ok) return;
   upBusy = true; if (btn) { btn.disabled = true; btn.textContent = ' Mengupdate…'; }
   toast('⚠ Update berjalan… (server restart)');

@@ -40,12 +40,17 @@ async function createBackup() {
   finally { backupBusy = false; btn.disabled = false; btn.textContent = old; }
 }
 
-function restoreBackup(el) {
+async function restoreBackup(el) {
   const name = el.dataset.name;
   if (!name) return;
-  if (!window.confirm(`Restore dari "${name}"? File .env & manifest aplikasi akan dioverwrite. Data Pi-hole disinkron sera restart.`)) return;
+  const ok = await openDialog({
+    title: 'Restore backup',
+    message: 'Restore dari "' + name + '"? File .env & manifest aplikasi akan dioverwrite. Data Pi-hole disinkron lalu restart.',
+    destructive: true, okText: 'Restore'
+  });
+  if (!ok) return;
   el.disabled = true;
-  toast('⚠ Restore start… restaran layanan');
+  toast('⚠ Restore start… layanan akan restart');
   api('/api/backup/restore', { method: 'POST', body: JSON.stringify({ name }) })
     .then(r => r.json())
     .then(d => { if (d.error) throw new Error(d.error); toast('✅ ' + d.message); })
