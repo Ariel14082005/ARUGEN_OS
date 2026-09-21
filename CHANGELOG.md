@@ -8,6 +8,23 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 
 ### Added
 - Phase 5.7: refactor arsitektur bertahap per-domain (mulai `routes/` & `services/`).
+- **Core Operations Engine (phase 8)**: central config provider (`services/config.js`,
+  `publicConfig()` tanpa secret), job mutex in-process untuk serialisasi operasi privileged
+  (update/reboot/backup/restore), `/api/health/ready` memisah liveness vs readiness,
+  firewall rule **dry-run** (preview tanpa simpan). Commits: `30eb0d9`.
+- **Operasi UI (phase 9)**: `aria-label` pada input login & management; `updates.js`
+  aman saat status tak diketahui ("STATUS TIDAK DIKETAHUI", tombol apply terkunci);
+  tabel mobile scroll di <900px; konfirmasi sebelum apply-firewall & install-container.
+  Commits: `2d4874d`, `086a306`, `5fcdcc1`.
+- **Ops hardening (phase 10)**: graceful shutdown `SIGTERM`/`SIGINT` (tutup WS+HTTP,
+  force-exit 10 s) + `docs/OPERATIONS.md`. Commits: `1f58dc1`, `391905d`.
+- **Architecture decision record (phase 12)**: `docs/ARCHITECTURE.md` — eval kinerja
+  terukur (RSS ~35 MB, CPU ~1.4%, `/api/health` ~9 ms, audit 0 vuln); Node.js dipertahankan,
+  Laravel/PostgreSQL/Go/TypeScript = future trigger, boundary host-control & Neutron dijaga.
+
+### Security
+- Security-header/CSP posture terverifikasi pada phase 11 (helmet, `default-src 'self'`,
+  `object-src 'none'`, `base-uri 'self'`, report-only).
 
 ## [5.7.0-beta] — 2026-09-21
 
