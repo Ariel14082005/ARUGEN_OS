@@ -55,6 +55,37 @@ describe('File Manager: source-tree & sensitive protections (7.4.2/7.4.4)', () =
   });
 });
 
+describe('Health readiness & firewall dry-run (8.4/8.6)', () => {
+  let a;
+  before(async () => { a = await login(U, P); if (!a.data.accessToken) throw new Error('no login'); });
+
+  test('/api/health/ready mengembalikan {ready} (anon) & detail (authed)', async () => {
+    const anon = await fetch(BASE + '/api/health/ready');
+    assert.ok([200, 503].includes(anon.status), 'anon ready: ' + anon.status);
+    const dAnon = await anon.json();
+    assert.ok(typeof dAnon.ready === 'boolean');
+
+    const authed = await fetch(BASE + '/api/health/ready', { headers: { 'Authorization': 'Bearer ' + a.data.accessToken } });
+    assert.ok([200, 503].includes(authed.status));
+    const dAuthed = await authed.json();
+    // authed harus punya detail docker/pihole
+    assert.ok('docker' in dAuthed && 'pihole' in dAuthed, 'authed readiness detail');
+  });
+
+  test('firewall rule dry-run TIDAK menyimpan aturan (preview)', async () => {
+    const rule = { action: 'allow', protocol: 'tcp', port: 8081 };
+    const before = await (await jreq('GET', '/api/firewall', a.data.accessToken, a.data.csrf)).json();
+    const countBefore = (before.rules || []).length;
+    const r = await jreq('POST', '/api/firewall/rule', a.data.accessToken, a.data.csrf, { rule, dryRun: true });
+    assert.strictEqual(r.status, 200);
+    const d = await r.json();
+    assert.strictEqual(d.dryRun, true, 'responding dryRun=true');
+    assert.ok(d.wouldAdd, 'menyebutkan aturan yang akan ditambahkan');
+    const after = await (await jreq('GET', '/api/firewall', a.data.accessToken, a.data.csrf)).json();
+    assert.strictEqual((after.rules || []).length, countBefore, 'dry-run tidak menyimpan aturan');
+  });
+});
+
 describe('Input validation boundaries (7.4.1)', () => {
   let a;
   before(async () => { a = await login(U, P); if (!a.data.accessToken) throw new Error('no login'); });

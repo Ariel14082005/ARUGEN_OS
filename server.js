@@ -30,6 +30,9 @@ const phUtil = require('./services/pihole/util');
 const phCfg = require('./services/pihole/config');
 const phHealthChecker = phHealth.createHealthChecker(3000);
 const { DATA_DIR, APP_DATA, ALLOWED_ROOTS } = require('./services/paths');
+// Phase 8.5: mutex in-process untuk serialisasi operasi privileged (update/
+// backup/restore/reboot). Dilibatkan di route, bukan module-level side effect.
+const jobs = require('./services/jobs');
 
 // Helper: tulis/update nilai pada file .env (pakai konvensi KEY=value, aman dari injeksi)
 const ENV_FILE = require('./services/paths').ENV_FILE;
@@ -177,8 +180,8 @@ function rotateSecurityLog() {
   } catch {}
 }
 
-function secLog(event, detail, ip) {
-  const line = `${new Date().toISOString()} [${event}] ip=${ip || '-'} ${detail}`;
+function secLog(event, detail, ip, extra) {
+  const line = `${new Date().toISOString()} [${event}] ip=${ip || '-'} ${detail}${extra || ''}`;
   console.log(line);
   try {
     rotateSecurityLog();
@@ -186,6 +189,15 @@ function secLog(event, detail, ip) {
     if (!fs.existsSync(logPath)) fs.writeFileSync(logPath, '', { mode: 0o600 });
     fs.appendFileSync(logPath, line + '\n', { mode: 0o600 });
   } catch {}
+}
+
+// Variant 8.3: audit terstruktur dengan actor/request-id (additive, tetap
+// memproduksi baris yang TIDAK memuat password/token).
+function auditLog(action, resource, req, result = 'ok') {
+  const actor = (req.tokenRec && req.tokenRec.username) || 'anon';
+  const reqId = (req.headers && req.headers['x-request-id']) || '-';
+  const ip = req.ip || '-';
+  secLog(action, `actor=${actor} resource=${resource} result=${result}`, ip, ` reqid=${reqId}`);
 }
 
 // Rate limit login dapat dikonfigurasi via env (default aman: 5/15mnt).
@@ -287,7 +299,7 @@ app.post('/api/refresh', (req, res) => {
 });
 
 app.use('/api', (req, res, next) => {
-  if (['/login', '/refresh', '/health', '/bootstrap', '/system/uptime', '/pihole/health', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
+  if (['/login', '/refresh', '/health', '/health/ready', '/bootstrap', '/system/uptime', '/pihole/health', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
   // Token HANYA via Authorization: Bearer (TIDAK menerima token query string —
   // mencegah kebocoran token lewat Referer / URL yang dibagikan).
   const h = req.headers['authorization'];
@@ -510,7 +522,7 @@ app.get('/api/system', async (req, res) => {
 });
 
 let lastRebootAt = 0;
-app.post('/api/system/reboot', (req, res) => {
+app.post('/api/system/reboot', async (req, res) => {
   // Cooldown: hindari reboot beruntun karena mis-click / robot (proteksi 10 detik).
   const now = Date.now();
   if (now - lastRebootAt < 10000) {
@@ -523,10 +535,13 @@ app.post('/api/system/reboot', (req, res) => {
     secLog('REAUTH_DENY', 'reboot tanpa re-auth', req.ip);
     return res.status(403).json({ error: 'Konfirmasi diperlukan: masukkan password Anda untuk reboot.' });
   }
+  // Mutex: tidak boleh reboot saat ada operasi lain (update/backup/restore).
+  const lease = await jobs.acquire('reboot', { timeoutMs: 30000 }).catch(() => null);
+  if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan. Coba lagi setelah selesai.' });
   lastRebootAt = now;
   secLog('REBOOT', 'Perintah reboot (re-auth ok)', req.ip);
   res.json({ success: true, message: 'Server direstart...' });
-  setTimeout(() => execFile('reboot', [], () => {}), 500);
+  setTimeout(() => { lease.release(); execFile('reboot', [], () => {}); }, 500);
 });
 
 // ==========================================
@@ -612,22 +627,30 @@ app.get('/api/backup', (req, res) => {
 });
 
 app.post('/api/backup', async (req, res) => {
-  try {
-    const r = await backupMgr.createBackup();
-    secLog('BACKUP_CREATE', 'arsip: ' + (r.file || '-'), req.ip);
-    res.json({ success: true, ...r });
-  } catch (err) { secLog('BACKUP_CREATE_FAIL', err.message, req.ip); res.status(500).json({ error: err.message }); }
-});
+   let lease = null;
+   try {
+     lease = await jobs.acquire('backup', { timeoutMs: 300000 }).catch(() => null);
+     if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan. Coba lagi.' });
+     const r = await backupMgr.createBackup();
+     secLog('BACKUP_CREATE', 'arsip: ' + (r.file || '-'), req.ip);
+     res.json({ success: true, ...r });
+   } catch (err) { secLog('BACKUP_CREATE_FAIL', err.message, req.ip); res.status(500).json({ error: err.message }); }
+   finally { if (lease) lease.release(); }
+ });
 
-app.post('/api/backup/restore', async (req, res) => {
-  const { name } = req.body || {};
-  if (!name || typeof name !== 'string') return res.status(400).json({ error: 'Nama backup wajib diisi' });
-  try {
-    const r = await backupMgr.restoreBackup(name);
-    secLog('BACKUP_RESTORE', 'dari: ' + name, req.ip);
-    res.json({ success: true, ...r, message: 'Restore selesai. Restart layanan untuk menerapkan.' });
-  } catch (err) { secLog('BACKUP_RESTORE_FAIL', name + ': ' + err.message, req.ip); res.status(400).json({ error: err.message }); }
-});
+ app.post('/api/backup/restore', async (req, res) => {
+   const { name } = req.body || {};
+   if (!name || typeof name !== 'string') return res.status(400).json({ error: 'Nama backup wajib diisi' });
+   let lease = null;
+   try {
+     lease = await jobs.acquire('restore', { timeoutMs: 300000 }).catch(() => null);
+     if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan. Coba lagi.' });
+     const r = await backupMgr.restoreBackup(name);
+     secLog('BACKUP_RESTORE', 'dari: ' + name, req.ip);
+     res.json({ success: true, ...r, message: 'Restore selesai. Restart layanan untuk menerapkan.' });
+   } catch (err) { secLog('BACKUP_RESTORE_FAIL', name + ': ' + err.message, req.ip); res.status(400).json({ error: err.message }); }
+   finally { if (lease) lease.release(); }
+ });
 
 app.post('/api/backup/settings', (req, res) => {
   // NOTE: schedule/retention bersifat konfigurasi, disimpan ke .env konsisten dgn praktik Arugen.
@@ -676,6 +699,11 @@ app.post('/api/firewall/rule', async (req, res) => {
     r.action === v.value.action && r.protocol === v.value.protocol && r.port === v.value.port &&
     r.source === v.value.source && r.dest === v.value.dest);
   if (dup) return res.status(400).json({ error: 'Aturan identik sudah ada.' });
+  // DRY-RUN (8.6): validasi penuh tanpa menyimpan/menerapkan — preview aturan.
+  if (req.body?.dryRun === true) {
+    secLog('FW_DRYRUN', `${v.value.action} ${v.value.protocol}/${v.value.port || '*' } (preview)`, req.ip);
+    return res.json({ success: true, dryRun: true, wouldAdd: v.value, rules: data.rules });
+  }
   data.rules.push(v.value);
   fwMgr.save(data);
   secLog('FW_ADD', `${v.value.action} ${v.value.protocol}/${v.value.port || '*' }`, req.ip);
@@ -738,24 +766,32 @@ app.get('/api/update/status', async (req, res) => {
 });
 
 app.post('/api/update/apply', async (req, res) => {
-  try {
-    secLog('UPDATE_APPLY', 'mulai update (branch target)', req.ip);
-    const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false });
-    validAccessTokens.clear();
-    secLog('UPDATE_APPLY_OK', 'update selesai, re-login wajib', req.ip);
-    res.json({ success: true, ...r, reLoginRequired: true });
-  } catch (err) { secLog('UPDATE_APPLY_FAIL', err.message, req.ip); res.status(400).json({ error: err.message }); }
-});
+   let lease = null;
+   try {
+     lease = await jobs.acquire('update', { timeoutMs: 300000 }).catch(() => null);
+     if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan (update/pembackup/restore). Coba lagi.' });
+     secLog('UPDATE_APPLY', 'mulai update (branch target)', req.ip);
+     const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false });
+     validAccessTokens.clear();
+     secLog('UPDATE_APPLY_OK', 'update selesai, re-login wajib', req.ip);
+     res.json({ success: true, ...r, reLoginRequired: true });
+   } catch (err) { secLog('UPDATE_APPLY_FAIL', err.message, req.ip); res.status(400).json({ error: err.message }); }
+   finally { if (lease) lease.release(); }
+ });
 
-app.post('/api/update/rollback', async (req, res) => {
-  try {
-    secLog('UPDATE_ROLLBACK', 'mulai rollback', req.ip);
-    const r = await updateMgr.rollback();
-    validAccessTokens.clear();
-    secLog('UPDATE_ROLLBACK_OK', 'rollback selesai, re-login wajib', req.ip);
-    res.json({ success: true, ...r, reLoginRequired: true });
-  } catch (err) { secLog('UPDATE_ROLLBACK_FAIL', err.message, req.ip); res.status(400).json({ error: err.message }); }
-});
+ app.post('/api/update/rollback', async (req, res) => {
+   let lease = null;
+   try {
+     lease = await jobs.acquire('update', { timeoutMs: 300000 }).catch(() => null);
+     if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan (update/pembackup/restore). Coba lagi.' });
+     secLog('UPDATE_ROLLBACK', 'mulai rollback', req.ip);
+     const r = await updateMgr.rollback();
+     validAccessTokens.clear();
+     secLog('UPDATE_ROLLBACK_OK', 'rollback selesai, re-login wajib', req.ip);
+     res.json({ success: true, ...r, reLoginRequired: true });
+   } catch (err) { secLog('UPDATE_ROLLBACK_FAIL', err.message, req.ip); res.status(400).json({ error: err.message }); }
+   finally { if (lease) lease.release(); }
+ });
 
 // ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
@@ -1404,6 +1440,24 @@ app.get('/api/health', async (req, res) => {
 });
 
 // ==========================================
+
+// Readiness (Phase 8.4): pisah dari liveness. Liveness = proses hidup ({status}).
+// Readiness = dependensi siap terima traffic (Docker & Pi-hole). Detail authed.
+app.get('/api/health/ready', async (req, res) => {
+  const h = req.headers['authorization'];
+  const authed = !!(h && h.startsWith('Bearer ') && validAccessTokens.has(h.slice(7)));
+  try {
+    const dockerOk = await docker.ping().catch(() => false);
+    const app = await phHealthChecker(docker).then(c => ({ status: c.status.code, ok: c.status.ok })).catch(() => ({ status: 'UNKNOWN', ok: false }));
+    const ready = !!(dockerOk && app.ok);
+    const body = authed
+      ? { ready, docker: dockerOk ? 'connected' : 'disconnected', pihole: app.status, piholeOk: app.ok, uptime: Math.round(process.uptime()) }
+      : { ready };
+    res.status(ready ? 200 : 503).json(body);
+  } catch (err) {
+    res.status(503).json({ ready: false, error: err.message });
+  }
+});
 
 // ==========================================
 // ERROR HANDLER GLOBAL

@@ -26,7 +26,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test:unit": "node --test test/manifest.test.js test/pihole-health.test.js test/xss-escape.test.js test/users-store.test.js test/pihole-failclosed.test.js test/executor.test.js",
+    "test:unit": "node --test test/manifest.test.js test/pihole-health.test.js test/xss-escape.test.js test/users-store.test.js test/pihole-failclosed.test.js test/executor.test.js test/core-ops.test.js",
     "test:integration": "node test/helpers/run-integration.js",
     "test": "npm run test:unit && npm run test:integration",
     "preflight": "node --check server.js && npm run test:unit"
