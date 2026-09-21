@@ -29,10 +29,12 @@ function getBool(key, fallback = false) {
 }
 
 // Daftar konfigurasi/status key yang AMAN ditampilkan ke frontend (tanpa secret).
+// Hanya key yang benar-benar dibaca server. TERMINAL_OUTPUT_LIMIT (bukan
+// TERMINAL_MAX_OUTPUT) — konsisten dgn server.js & .env.example.
 const PUBLIC_KEYS = [
   // status-level / non-secret
   'PORT', 'TERMINAL_ENABLED', 'LOGIN_LIMIT_MAX', 'MAX_UPLOAD_MB',
-  'BACKUP_RETENTION', 'TERMINAL_IDLE_MS', 'TERMINAL_MAX_OUTPUT', 'PIHOLE_URL'
+  'BACKUP_RETENTION', 'TERMINAL_IDLE_MS', 'TERMINAL_OUTPUT_LIMIT', 'PIHOLE_URL'
 ];
 
 /** Subhimpunan config public (non-secret) utk endpoint /api/system/config. */

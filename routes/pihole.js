@@ -67,10 +67,6 @@ async function phRaw(method, apiPath, body) {
   return j;
 }
 
-function phEnsureSession() {
-  return PH.sid && PH.exp > Date.now();
-}
-
 async function phDetect({ phUtil, phCfg }) {
   try { await phLogin({ phUtil, phCfg }); await phRaw('GET', 'info/version'); return 'v6'; }
   catch { return 'v5'; }
@@ -185,7 +181,7 @@ module.exports = function createPiholeRouter(deps) {
 
   app.get('/api/pihole/health', async (req, res) => {
     try {
-      if (!PH.sid || PH.exp <= Date.now()) await login();
+      await login(); // phUtil.api() reuses valid FTL session (cheap)
       const v = await phRaw('GET', 'info/version');
       res.json({ ok: true, url: PH.url, version: v?.version?.ftl?.string || 'v6' });
     } catch (e) { res.json({ ok: false, url: PH.url, error: e.message }); }
@@ -209,7 +205,7 @@ module.exports = function createPiholeRouter(deps) {
     const qs = req.originalUrl.includes("?") ? "?" + req.originalUrl.split("?").slice(1).join("") : "";
     const method = req.method === "HEAD" ? "GET" : req.method;
     try {
-      if (!phEnsureSession()) await login();
+      await login(); // phUtil.api() reuses the cached FTL session (cheap); failure throws
       let out;
       try { out = await phRaw(method, apiPath + qs, req.body); }
       catch (e) {

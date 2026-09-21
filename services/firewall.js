@@ -2,7 +2,13 @@
 /* Firewall Manager ARUGEN OS.
  * Source of truth: /mnt/harddisk/firewall/rules.json (aman di-edit).
  * Negara aktif dideteksi dari keberadaan chain ARUGEN-FW di iptables.
- * apply() mensinkronkan aturan dari JSON ke iptables (non-destruktif). */
+ * apply() mensinkronkan aturan dari JSON ke iptables (non-destruktif).
+ *
+ * CATATAN defaultInput: field ini DORMANT — dipertahankan untuk kompatibilitas
+ * konfigurasi saja, TIDAK di-enforce. Tidak ada setter/UI/guard self-lockout
+ * yang dapat mengubah kebijakan INPUT global host ke DROP dengan aman; apply()
+ * hanya mengelola chain ARUGEN-FW tanpa menyentuh policy INPUT host. Jangan
+ * menganggap DROP-by-default sebagai aktif tanpa perubahan desain + guard. */
 
 const fs = require('fs');
 const path = require('path');

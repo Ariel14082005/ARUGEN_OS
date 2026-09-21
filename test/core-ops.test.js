@@ -39,6 +39,27 @@ describe('config provider (8.2)', () => {
   });
 });
 
+describe('firewall defaultInput (R3)', () => {
+  let fw;
+  before(() => { fw = require('../services/firewall'); });
+
+  test('defaultInput default ke ACCEPT & dipertahankan tanpa enforce DROP', () => {
+    const d = fw.defaults();
+    assert.strictEqual(d.defaultInput, 'ACCEPT');
+    // load() pada config kosong/rusak harus aman -> ACCEPT
+    const loaded = fw.load();
+    assert.ok(typeof loaded.enabled === 'boolean');
+    assert.ok(Array.isArray(loaded.rules));
+    // Hanya nilai eksplisit 'DROP' yang boleh dikenali; 'ACCEPT' default
+    assert.strictEqual(fw.load().defaultInput, 'ACCEPT');
+  });
+
+  test('validRule menolak action/sumber tidak valid', () => {
+    assert.ok(!fw.validRule({ action: 'x', protocol: 'tcp' }).ok);
+    assert.ok(!fw.validRule({ action: 'deny', protocol: 'tcp', source: '1.2.3.4;reboot' }).ok);
+  });
+});
+
 describe('jobs mutex (8.5)', () => {
   let jobs;
   before(() => { jobs = require('../services/jobs'); });
