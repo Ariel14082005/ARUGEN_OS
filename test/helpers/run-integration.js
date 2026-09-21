@@ -58,12 +58,24 @@ async function main() {
   };
 
   console.log('[integration] BASE=' + ctx.base + '  suites=' + suites.length);
+
+  // Jalankan suite SECARA SEKUENSIAL terhadap satu server bersama. Menjalankan
+  // semua file sekaligus ('node --test f1 f2 ...') membuat fetch ke server yang
+  // sama saling berebut/gugur ('fetch failed' TypeError undici) saat beberapa
+  // suite menyerang koneksi yang sama bersamaan. Urut-urutan eliminasi race
+  // silang-suite sepenuhnya & deterministik. Fail-fast pada suite pertama gagal.
   try {
-    const child = spawn('node', ['--test', ...suites], { env, stdio: 'inherit' });
-    const code = await new Promise(resolve => child.once('exit', resolve));
-    process.exitCode = code;
-    if (code !== 0) {
-      console.error(`[integration] FAILED (exit ${code}).`);
+    let failed = null;
+    for (const suite of suites) {
+      const name = path.basename(suite);
+      process.exitCode = 0;
+      const child = spawn('node', ['--test', suite], { env, stdio: 'inherit' });
+      const code = await new Promise(resolve => child.once('exit', resolve));
+      if (code !== 0) { failed = name; console.error(`[integration] FAILED suite: ${name}`); break; }
+    }
+    process.exitCode = failed ? 1 : 0;
+    if (failed) {
+      console.error(`[integration] FAILED (exit 1) pada suite ${failed}.`);
     } else {
       console.log('[integration] PASS');
     }
