@@ -1605,3 +1605,19 @@ server.listen(PORT, '0.0.0.0', () => {
   // Instance test/CI (ARUGEN_NO_AUTOBOOTSTRAP=1) tidak boleh memicu install Pi-hole penuh.
   if (!process.env.ARUGEN_NO_AUTOBOOTSTRAP) autoBootstrapPihole();
 });
+
+// ==========================================
+// GRACEFUL SHUTDOWN (Ops hardening)
+// ==========================================
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[SHUTDOWN] menerima ${signal}, menutup koneksi…`);
+  const force = setTimeout(() => { console.error('[SHUTDOWN] timeout, force exit'); process.exit(1); }, 10 * 1000);
+  force.unref();
+  try { wss.clients.forEach(c => { try { c.terminate(); } catch {} }); wss.close(); } catch {}
+  server.close(() => { clearTimeout(force); console.log('[SHUTDOWN] bersih, keluar.'); process.exit(0); });
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
