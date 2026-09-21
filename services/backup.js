@@ -118,7 +118,6 @@ function validateArchive(name) {
 //   - tolak symlink (l), hardlink (h), char (c), block (b), fifo (p)
 // Hanya izinkan file biasa (-) dan direktori (d). Ini juga menghentikan
 // symlink-follow yang bisa menulis keluar staging saat ekstraksi/copy.
-const TAR_SAFE_TYPE = new Set(['-', 'd']);
 // True bila entri tidak aman, dengan pesan alasan.
 function unsafeTarEntry(mode, nameRaw) {
   const name = String(nameRaw || '').replace(/ -> .*$/, '').trim(); // buang target symlink
