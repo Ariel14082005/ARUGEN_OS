@@ -33,16 +33,21 @@ describe('executor allowlist & argument validation (7.5.1)', async () => {
   });
 
   test('binary tambahan dibolehkan HANYA yang diregistrasi (which/lsmod/nmcli)', async () => {
-    // which (arg tetap) — tersedia di runner
-    const w = await ex.run('which', ['node'], { timeoutMs: 3000 });
-    assert.strictEqual(w.ok, true, 'which diizinkan');
-    assert.ok(w.stdout.trim(), 'which menemukan node');
-    // lsmod (tanpa arg, read-only)
+    // Properti keamanan = ALLOWLIST AUTHORIZATION, bukan ketersediaan runtime.
+    // ex.validate tidak throw => binary TERDAFTAR (diizinkan). Ini deterministik
+    // lintas lingkungan (CI runner, container, host) meski binary tidak ada.
+    for (const cmd of ['which', 'lsmod', 'nmcli']) {
+      assert.doesNotThrow(() => ex.validate(cmd, []), cmd + ' harus terdaftar di allowlist');
+    }
+    // nmcli dengan arg (persist VLAN) juga harus lolos validasi arg count.
+    assert.doesNotThrow(() => ex.validate('nmcli', ['-t', 'con', 'show', 'x']), 'nmcli dengan arg valid');
+
+    // Best-effort runtime: bila binary tersedia, harus jalan; bila tidak ada,
+    // TIDAK boleh jatuh ke error "tidak diizinkan" (karena memang terdaftar).
     const l = await ex.run('lsmod', [], { timeoutMs: 3000 });
-    assert.ok(l.ok || /tidak diizinkan/i.test(l.error), 'lsmod diizinkan');
-    // nmcli boleh TIDAK terpasang, tapi HARUS di-izinkan oleh allowlist (ok=true+lolos)
-    const n = await ex.validate('nmcli', ['-t', 'con', 'show', 'x']);
-    assert.ok(n === undefined || n === null, 'nmcli lolos validasi allowlist');
+    if (!l.ok) assert.ok(!/tidak diizinkan/i.test(l.error), 'lsmod terdaftar, bukan ditolak allowlist');
+    const w = await ex.run('which', ['node'], { timeoutMs: 3000 });
+    if (w.ok) assert.ok(w.stdout.trim(), 'which menemukan node');
   });
 
   test('cat TIDAK ditambahkan ke allowlist (pembacaan via fs, bukan shell)', async () => {
