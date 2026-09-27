@@ -308,7 +308,16 @@ app.post('/api/refresh', (req, res) => {
 });
 
 app.use('/api', (req, res, next) => {
-  if (['/login', '/refresh', '/health', '/health/ready', '/bootstrap', '/system/uptime', '/pihole/health', '/apps/pihole/status', '/apps/pihole/health'].includes(req.path)) return next();
+  // Daftar endpoint TANPA token. Seharusnya sekecil mungkin: setiap entri di
+  // sini adalah data yang bisa dibaca siapa pun yang menjangkau perangkat.
+  //  - /login, /refresh  : cara memperoleh token (wajib publik)
+  //  - /health, /health/ready : probe_; readiness sendiri cek token secara internal
+  //  - /bootstrap        : layar installer berjalan SEBELUM login
+  //  - /system/uptime    : hanya angka uptime
+  // Endpoint Pi-hole (/pihole/health, /apps/pihole/status, /apps/pihole/health)
+  // SENGAJA TIDAK ada di sini: frontend memanggilnya lewat api() yang sudah
+  // mengirim Bearer token, dan isinya membocorkan topologi LAN + data container.
+  if (['/login', '/refresh', '/health', '/health/ready', '/bootstrap', '/system/uptime'].includes(req.path)) return next();
   // Token HANYA via Authorization: Bearer (TIDAK menerima token query string —
   // mencegah kebocoran token lewat Referer / URL yang dibagikan).
   const h = req.headers['authorization'];

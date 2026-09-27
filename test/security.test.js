@@ -285,10 +285,19 @@ test('[RBAC] viewer role: GET allowed, POST mutasi → 403', async () => {
   await fetch(BASE + '/api/users', { method: 'DELETE', headers: { Authorization: 'Bearer ' + admin.accessToken, 'Content-Type': 'application/json', 'X-CSRF-Token': admin.csrf }, body: JSON.stringify({ username: 'tviewer' }) });
 });
 
-test('[PI-HOLE] Endpoint public → 200', async () => {
-  for (const p of ['/api/health', '/api/pihole/health']) {
-    const { status } = await jreq('GET', p, { auth: false });
-    assert.strictEqual(status, 200, p);
+test('[PI-HOLE] Endpoint health → health publik, detail Pi-hole butuh token', async () => {
+  // /api/health tetap publik untuk probe monitoring.
+  {
+    const { status } = await jreq('GET', '/api/health', { auth: false });
+    assert.strictEqual(status, 200, '/api/health harus tetap publik');
+  }
+  // Endpoint Pi-hole membocorkan URL internal, status container, dan proses
+  // pemilik port 53. Frontend sudah mengirim token, jadi tidak perlu publik.
+  for (const p of ['/api/pihole/health', '/api/apps/pihole/status', '/api/apps/pihole/health']) {
+    const anon = await jreq('GET', p, { auth: false });
+    assert.strictEqual(anon.status, 401, p + ' harus 401 tanpa token');
+    const authed = await jreq('GET', p);
+    assert.strictEqual(authed.status, 200, p + ' harus 200 dengan token admin');
   }
 });
 
@@ -297,7 +306,8 @@ test('[PI-HOLE] Proxy stats/summary (auth) → 200 + data', async (t) => {
   //  - FTL/container Pi-hole benar-benar tidak sehat/environment tanpa Pi-hole
   //    -> SKIP (ketergantungan environment yang sah).
   //  - FTL SEHAT tapi proxy kembali non-200 -> GAGAL (regresi nyata), TIDAK di-skip.
-  const h = await fetch(BASE + '/api/apps/pihole/health', { method: 'GET' }).then(r => r.json()).catch(() => ({ ok: false }));
+  // Endpoint ini butuh token sejak allowlist Pi-hole diperketat.
+  const h = await jreq('GET', '/api/apps/pihole/health').then(r => r.data).catch(() => ({ ok: false }));
   if (!h || h.ok === false) return t.skip('Pi-hole/FTL tidak sehat (environment); summary tidak dapat diuji');
 
   const { status, data } = await jreq('GET', '/api/ph/stats/summary');

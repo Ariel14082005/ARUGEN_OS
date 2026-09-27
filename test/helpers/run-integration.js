@@ -30,6 +30,7 @@ const INTEGRATION_FILES = [
   'log-injection.test.js',
   'mutation-authz.test.js',
   'pihole-config.test.js',
+  'public-api-surface.test.js',
   'rbac-network-read.test.js',
   'security.test.js',
   'security2.test.js',
