@@ -177,7 +177,10 @@ async function install(docker) {
 async function runGravity(docker) {
   const info = await containerInfo(docker);
   if (!info.exists) throw new Error('Pi-hole belum terinstal');
-  if (info.state !== 'running') await docker.getContainer(info.id).start().catch(() => {});
+  // Kegagalan start tidak boleh ditelan: tanpa container hidup, ensureGravity
+  // akan gagal dengan pesan yang menyesatkan (FTL tidak merespons), bukan
+  // "container tidak mau start".
+  if (info.state !== 'running') await docker.getContainer(info.id).start();
   await U.ensureGravity(docker);
 }
 
