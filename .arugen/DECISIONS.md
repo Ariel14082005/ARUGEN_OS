@@ -370,3 +370,36 @@ code path that would run one, plus a test. Production server untouched
   the following 11 runs. The flake is reduced, not proven eliminated, and the
   captured stderr is what will make the next occurrence diagnosable rather than
   another mystery.
+
+## 2026-09-27 - A skipped DENY rule is a security finding, not a log line
+- FINDING: `apply()` in services/firewall.js caught each rule's failure,
+  logged it with `console.error`, and continued, then returned `success: true`.
+  The route spread that over its own `success: true`, and network.js showed a
+  green "Aturan disinkron ke iptables (N ferramentas)". A DENY rule that
+  iptables refused was reported as applied while rules.json still listed it, so
+  the operator had a green checkmark for a block that does not exist. Same
+  family as the update-manager overclaiming fixed in 2090393, found by asking
+  the same question of every privileged code path.
+- DECISION: report the failure, do not roll it back. `apply()` returns
+  `failed: [{label, action, error}]`, `partial: true` and `success: false` when
+  any rule did not make it in, and the message says the firewall no longer
+  matches rules.json. Reverting was rejected: un-flipping the chain would remove
+  the rules that did apply, including protections, and the operator's real need
+  is to know which rule is missing, not to be handed a second wrong state.
+- DECISION: skipped rules go to security.log as FW_APPLY_SKIP. A missing
+  enforcement rule is audit information, not only a UI message.
+- DECISION: give `apply()` an optional `run` seam so it can be tested without
+  touching the host firewall. The alternative, testing against real iptables, is
+  not available here by policy, and an untestable privileged path is how the
+  original defect survived. The seam is a parameter with a real default, so
+  production behaviour is unchanged.
+- EVIDENCE: test/firewall-apply.test.js 7/7 with a stub runner and FIREWALL_DIR
+  in a temp dir; unit 124 pass 0 fail (16 files); integration PASS on three
+  consecutive full runs and on the suite alone; audit 0; production
+  `/api/health` 200, PID 1639 unchanged.
+- PROCESS NOTE: an integration run failed once on files-access.test.js during
+  this change and did not reproduce in three full runs plus an isolated run. The
+  cause was mine, not the runner's: the runner uses `stdio: 'inherit'`, so the
+  subtest failure was in the output, and my grep pattern required `^not ok`
+  while subtest failures are indented. Gate runs now save the full log to a file
+  and the log is what gets read, instead of a filtered pipe.

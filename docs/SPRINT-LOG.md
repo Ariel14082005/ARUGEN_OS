@@ -201,3 +201,24 @@ Run locally at the end of each phase:
   failures in the 6 runs before. One unexplained 116/117 run followed the last
   edit and did not reproduce in the next 11 runs; recorded as reduced, not
   eliminated.
+
+## Firewall apply() no longer calls a skipped DENY rule a success
+- `apply()` logged per-rule iptables failures to the console and still returned
+  `success: true`; the route and the dashboard repeated the claim, so a DENY
+  rule that never reached iptables looked applied to the operator while
+  rules.json still listed it.
+- `apply()` now returns the failed rules with label, action and error, sets
+  `partial: true` and `success: false`, and states that the firewall no longer
+  matches the config. Failures are reported rather than rolled back: reverting
+  would also remove the rules that did apply. Both routes log each skipped rule
+  to security.log as `FW_APPLY_SKIP`, and the network page lists them instead of
+  showing a green tick.
+- `apply()` accepts an optional `run` seam, letting `test/firewall-apply.test.js`
+  (7/7) exercise it with a stub and a temp `FIREWALL_DIR` — no iptables call,
+  no production file. Coverage: all rules applied, one failing deny rule, all
+  rules failing, disabled removing the chain, the INPUT jump added once and not
+  duplicated, and apply() never rewriting rules.json.
+- `toast()` gained an optional duration for the longer failure list; all 95
+  existing one-argument call sites are unchanged.
+- Verification: unit 124 pass 0 fail (16 files); integration PASS three times
+  full plus once isolated; audit 0; production `/api/health` 200.

@@ -7,15 +7,16 @@ DEADLINE_UTC:
 2026-09-29 07:18:33 UTC
 
 CURRENT_PHASE:
-Reliability of the update gate. A transient fork failure under load was being
-read as a broken tree, which would `git reset --hard` + `npm ci` a healthy
-install; checkSyntax() now separates a real SyntaxError from an ambiguous one.
-Two timing-sensitive tests made diagnosable. Pi-hole public exposure closed
-earlier. B8 done, B7 deferred. No P0/P1 open.
+Privileged-path honesty audit. The update gate could read a transient fork
+failure as a broken tree, and firewall apply() reported a skipped DENY rule as a
+successful sync with a green tick in the UI. Both now report what actually
+happened. Pi-hole public exposure closed earlier. B8 done, B7 deferred. No
+P0/P1 open.
 
 CURRENT_PRIORITY:
 P2 — no P0/P1 open
 LAST_VERIFIED_COMMIT:
+30e809c (fix(firewall): stop reporting a skipped DENY rule as a successful sync)
 654244a (fix(update): stop a loaded host from auto-rolling back a healthy install)
 26ddd9d (fix(security): stop exposing Pi-hole status, health and version publicly)
 
@@ -101,7 +102,16 @@ OPEN_BLOCKERS:
    change vs 2 failures in the 6 runs before; ONE 116/117 run right after the
    last edit did NOT reproduce in the following 11 runs, so the flake is
    reduced, not eliminated.
-12. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
+12. Firewall apply(), 30e809c: per-rule failures were caught, console-logged
+   and swallowed, then reported as success by the route and the dashboard, so a
+   DENY rule absent from iptables showed a green tick. apply() now returns the
+   failed rules, `partial: true`, `success: false`, and states the firewall no
+   longer matches rules.json; failures are logged to security.log as
+   FW_APPLY_SKIP and listed in the UI. Not rolled back, because un-flipping the
+   chain would drop the rules that did apply. apply() gained a `run` seam so
+   test/firewall-apply.test.js (7/7) can drive it with a stub and a temp
+   FIREWALL_DIR, with no iptables call and no production file involved.
+13. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
    against a throwaway git repository holding copies of the real
    `services/*.js`, so the shipped updater is the code under test while the
    real repo cannot be pulled/reset/stashed. Writing it exposed a real bug:
@@ -112,7 +122,7 @@ OPEN_BLOCKERS:
    0 leftover /tmp dirs, no orphans. B7 remains the only open backlog item.
 
 CURRENT_FILES:
-none — working tree clean at 654244a, in sync with origin/main.
+none — working tree clean at 30e809c, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -159,4 +169,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 18:03:00 UTC (elapsed 36267s of 172800s; remaining 136533s)
+2026-09-27 18:30:00 UTC (elapsed 37867s of 172800s; remaining 134933s)
