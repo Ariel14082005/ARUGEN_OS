@@ -21,7 +21,8 @@ const ADMIN_ONLY_ENDPOINTS = [
   '/api/storage',
   '/api/apps/catalog',
   '/api/proxy/status',
-  '/api/update/status'
+  '/api/update/status',
+  '/api/backup'
 ];
 
 let admin = null;

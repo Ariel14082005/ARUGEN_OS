@@ -642,6 +642,7 @@ app.get('/api/storage', async (req, res) => {
 // 1.3 BACKUP & RESTORE — arsip data penting ke /mnt/harddisk/backups
 // ==========================================
 app.get('/api/backup', (req, res) => {
+  if (!requireAdmin(req, res)) return; // bukti backup + absolute BACKUP_DIR = admin-only (Backup page)
   res.json({ success: true, dir: backupMgr.BACKUP_DIR, retention: parseInt(process.env.BACKUP_RETENTION || '7', 10), backups: backupMgr.listBackups() });
 });
 

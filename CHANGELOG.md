@@ -65,6 +65,9 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   `requireAdmin` — semuanya hanya dipakai halaman `data-admin` (Docker/App Store/Storage/
   Updates); sebelumnya terbuka utk role user via API langsung. Suite
   `test/rbac-network-read.test.js` diperluas ke 7 endpoint × 3 role (21 test).
+- **RBAC — backup list admin-only**: `GET /api/backup` kini `requireAdmin` (ekspos absolute
+  `BACKUP_DIR` + daftar arsip). Backup page `data-admin`; API enforce. Suite RBAC jadi 8
+  endpoint × 3 role (24 test).
 
 ## [5.7.0-beta] — 2026-09-21
 

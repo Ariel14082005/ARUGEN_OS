@@ -83,6 +83,8 @@ Prioritas (paling penting dulu):
       `/api/proxy/status`, `/api/update/status` kini `requireAdmin` (semua halaman data-admin;
       API enforce agar role user tak enumerasi via API langsung). Suite RBAC diperluas ke 7
       endpoint × 3 role (21 test).
+- [x] RBAC backup-list admin-gate: `GET /api/backup` kini `requireAdmin` (ekspos absolute
+      `BACKUP_DIR` + daftar arsip). Suite RBAC jadi 8 endpoint × 3 role (24 test).
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).
