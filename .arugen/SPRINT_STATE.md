@@ -7,13 +7,16 @@ DEADLINE_UTC:
 2026-09-29 07:18:33 UTC
 
 CURRENT_PHASE:
-P1 CI FAILURE fixed and verified locally; P1 test-infrastructure resource
-leak found, fixed and verified. P2/P1 next.
+CI EACCES fixed; harness leak fixed; two flaky tests made deterministic;
+RBAC gap on GET /api/firewall closed. Moving to P1 backup/restore audit.
 
 CURRENT_PRIORITY:
 P1
 
 LAST_VERIFIED_COMMIT:
+438c512 (test(harness): do not count zombies as server orphans)
+72cd7a6 (test(process): remove timing races in process-safety assertions)
+fcf8eab (fix(rbac): admin-gate GET /api/firewall (P2 info disclosure))
 e22b04f (test(harness): kill ephemeral servers on parent exit (P1 leak))
 994f7d3 (fix(fw): CI EACCES - firewall load() was not read-only (P1))
 
@@ -29,19 +32,24 @@ only available evidence and it currently passes.
 OPEN_BLOCKERS:
 1. CI result not observable from this host. DEFERRED — TOOLING UNAVAILABLE
    (no gh CLI, no credentials, API 404). Not fixable by code.
-2. Intermittent `security.test.js` integration failure: root cause
-   investigated, most probable cause identified and the responsible defect
-   FIXED (e22b04f, harness server leak -> ~10x latency + memory pressure).
-   Not yet re-observed as a failure across repeated runs, so treated as
-   resolved-by-cause rather than proven-gone.
-3. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
+2. Intermittent `security.test.js` integration failure: RESOLVED BY CAUSE.
+   The responsible defect was the harness server leak (e22b04f, ~10x latency
+   and memory pressure). Three consecutive full integration runs after the
+   fix: PASS, PASS, PASS, 0 orphans each.
+3. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
+   450 ms window and its 'exc' snippet could truncate stderr via a
+   process.exit() race (72cd7a6); harness-orphan.test.js counted freshly
+   reaped zombies as orphans (438c512). Both verified by repeated runs.
+4. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
 
 CURRENT_FILES:
-none — working tree clean except untracked .arugen/ state files.
+none — working tree clean at 438c512, in sync with origin/main.
 
 LAST_ERROR:
-`[integration] FAILED suite: security.test.js` (exit 1) on one full run.
-Non-reproducible afterwards: isolated run PASS (37/1 skip), two full runs PASS.
+NONE currently outstanding. Historical: `[integration] FAILED suite:
+security.test.js` (attributed to the harness leak, since fixed) and
+`[PROC] unhandledRejection TIDAK mematikan proses` (~1 in 10 unit runs,
+fixed in 72cd7a6).
 
 ATTEMPTS:
 - Attempt 1: full integration -> security.test.js exit 1.
@@ -58,15 +66,15 @@ ATTEMPTS:
 - Anti-loop honoured: no failing patch was retried a third time.
 
 NEXT_TASK:
-P1 — Re-validate stability now that the leak is fixed: run the integration
-suite twice more and confirm zero orphans and no suite failure, closing
-out the flake item with evidence rather than assumption. Then return to the
-highest-priority remaining P0/P1 audit (candidate: B6 backup/restore
-secrets-in-archive review, or explicit stale-data signalling for /api/system
-per section 41).
+P1 — Backup/restore audit (section 36, backlog B6). Inspect
+services/backup.js for archive traversal on extract, symlink entries,
+secrets (.env, users.json) inside archives, restore target containment,
+partial-failure cleanup, and whether any "atomic rollback" claim in the
+docs matches the real behaviour. Test only in temp dirs; never restore
+over production data.
 
 NEXT_COMMAND:
-`cd /mnt/harddisk/ARUGEN_OS/Source && npm run test:integration && ps -eo pid,ppid,args --no-headers | grep server.js | grep -v grep`
+`cd /mnt/harddisk/ARUGEN_OS/Source && sed -n '1,120p' services/backup.js`
 
 ASSUMPTIONS:
 - Sprint start/deadline immutable: epoch 1790493513 / 1790666313.
@@ -81,4 +89,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 13:23:43 UTC (elapsed 21910s of 172800s; remaining 150890s)
+2026-09-27 14:14:46 UTC (elapsed 24973s of 172800s; remaining 147827s)
