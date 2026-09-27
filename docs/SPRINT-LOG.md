@@ -128,3 +128,29 @@ Run locally at the end of each phase:
   window.
 - Release tagging and publication require explicit user authorization; no tag
   or release was created.
+
+## B8 — Update Manager apply/rollback covered end to end; false stash conflict fixed
+- `test/update-apply.test.js` (9/9) executes `apply()` and `rollback()` against
+  a throwaway git repository: bare origin created with `git init --bare -b
+  main`, a seed repo holding copies of the real `services/*.js`, and a fresh
+  clone per test. Because the updater derives its root from `__dirname`,
+  requiring the fixture's copy scopes every `git pull`, `npm ci` and
+  `git reset --hard` to the fixture. The suite asserts the real repository's
+  HEAD, tracked diff and stash list are unchanged.
+- Cases covered: update available (backup first, archive 0600, HEAD advances,
+  state file records `preSha`/`appliedSha`), `rollback()` (HEAD and file
+  content return to the pre-update state, state file removed), local edits
+  stashed and reapplied, a genuine stash conflict detected and reported, a
+  dirty tree of only untracked files, an upstream commit with broken syntax
+  rejected and auto-rolled back, and `apply()` refusing when no update exists.
+- Real defect found while writing it: `git stash push` does not stash
+  untracked files but still exits 0, so `stashed` was set true even when
+  nothing was stashed; the later `stash pop` failure was then reported as a
+  conflict on an otherwise clean update. `apply()` now compares `git stash list`
+  before and after and only sets the flag when a stash entry really appeared.
+- Excluded from the post-pull gate's own unit suite, because the test invokes
+  `apply()`/`rollback()`, `npm ci` and git.
+- Evidence: update-apply 9/9; `npm run test:unit` 115 pass 0 fail (15 files);
+  `npm run test:integration` 15/15; `npm audit --omit=dev` 0; 0 leftover
+  `/tmp/arugen-b8-*`; no orphan processes; production `/api/health` 200 with
+  PID 1639 unchanged.

@@ -7,13 +7,16 @@ DEADLINE_UTC:
 2026-09-29 07:18:33 UTC
 
 CURRENT_PHASE:
-CI EACCES fixed; harness leak fixed; two flaky tests made deterministic;
-RBAC gap on GET /api/firewall closed. Moving to P1 backup/restore audit.
+B8 DONE — the Update Manager's `apply()`/`rollback()` are now executed end to
+end against a throwaway git fixture, and a real false-conflict bug in the
+stash handling was found and fixed while writing that test. Backup/restore
+audit (B6) done, B7 deliberately deferred. Nothing P0/P1 open.
 
 CURRENT_PRIORITY:
-P1
+P2 — no P0/P1 open
 
 LAST_VERIFIED_COMMIT:
+(pending) test(update): prove apply/rollback end to end, fix false stash conflict
 2090393 (fix(update): strengthen the post-update gate and stop overclaiming (P1))
 e6c95ce (test(security): assert admin+CSRF on every mutating route (P1 gate))
 32b8133 (feat(system): expose explicit cache age and staleness in API (P2, sec 41))
@@ -75,9 +78,19 @@ OPEN_BLOCKERS:
    process.exit() race (72cd7a6); harness-orphan.test.js counted freshly
    reaped zombies as orphans (438c512). Both verified by repeated runs.
 9. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
+10. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
+   against a throwaway git repository holding copies of the real
+   `services/*.js`, so the shipped updater is the code under test while the
+   real repo cannot be pulled/reset/stashed. Writing it exposed a real bug:
+   `git stash push` saves nothing for untracked-only dirty trees yet exits 0,
+   so `stashed` was set true and the later `stash pop` failure was reported
+   as a false "konflik". `apply()` now requires `git stash list` to actually
+   grow. `npm run test:unit` 115 pass 0 fail (15 files), integration 15/15,
+   0 leftover /tmp dirs, no orphans. B7 remains the only open backlog item.
 
 CURRENT_FILES:
-none — working tree clean at 2090393, in sync with origin/main.
+test/update-apply.test.js (new), services/update.js (stash fix),
+package.json (test:unit), .arugen/{BACKLOG,DECISIONS,SPRINT_STATE}.md.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -100,13 +113,13 @@ ATTEMPTS:
 - Anti-loop honoured: no failing patch was retried a third time.
 
 NEXT_TASK:
-P1 — B8: cover Update Manager `apply()`/`rollback()` end to end against a
-throwaway git fixture (bare origin + clone under tmp), never the real repo.
-The verification gate is covered; the code that runs `git pull`, `npm ci` and
-`git reset --hard` is not.
+P2 — B7 is the only open backlog item and needs a Pi-hole maintenance window,
+so it is not eligible live. Next useful P2 work is a UI test surface for the
+advisory `_meta` fields from B5, which currently has review evidence only, or
+extending the fixture-based approach to the reboot job's failure path.
 
 NEXT_COMMAND:
-`cd /mnt/harddisk/ARUGEN_OS/Source && sed -n '1,60p' services/update.js`
+`cd /mnt/harddisk/ARUGEN_OS/Source && sed -n '79,110p' .arugen/BACKLOG.md`
 
 NEXT_COMMAND:
 `cd /mnt/harddisk/ARUGEN_OS/Source && git log --oneline -20`
@@ -124,4 +137,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 15:48:34 UTC (elapsed 30601s of 172800s; remaining 142199s)
+2026-09-27 16:14:00 UTC (elapsed 32127s of 172800s; remaining 140673s)

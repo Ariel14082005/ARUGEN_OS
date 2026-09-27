@@ -270,3 +270,36 @@ IMPACT:
 No update was applied and no production file was modified; the change is to the
 code path that would run one, plus a test. Production server untouched
 (`/api/health` 200 throughout).
+
+## 2026-09-27 - B8: proving `stashed` instead of assuming it, and testing the
+## updater against a copied fixture rather than an overridden ROOT
+- DECISION: in `apply()`, treat `git stash push` as successful only when
+  `git stash list` actually grew. When a working tree is dirty only because of
+  untracked files, the stash saves nothing and `stash pop` fails with "no
+  stash entries" — which the new conflict detection would have surfaced as a
+  false "konflik" warning on an otherwise clean update.
+- DECISION: the B8 test requires the updater from a throwaway clone
+  (fixture git repo with real `services/*.js` copied in) instead of adding an
+  env override for the install root. An env override would be a new
+  production-reachable switch that redirects `git pull`, `git reset --hard` and
+  `npm ci`; a copied fixture cannot touch the real repository at all.
+- REASONING: the first assertion of the suite is that the real repository is
+  untouched, because a test that could reset the operator's install tree would
+  be worse than no test. The first fixture attempt failed before reaching the
+  updater: pushing `HEAD:refs/heads/main` into a bare repo leaves the bare
+  HEAD dangling, so the clone had no checkout and `HEAD..origin/main` was an
+  unknown revision. Fixed with `git init --bare -b main`.
+- REASONING: two test failures were my test being wrong, not the product. A
+  fresh clone already contained the previous test's published content, so
+  "restored to the old value" was the wrong invariant; the real one is "content
+  equals the pre-update content". And asserting the real repository was clean
+  would forbid running the suite with uncommitted work, so the invariant is
+  "unchanged from the moment the test started".
+- EVIDENCE: `test/update-apply.test.js` 9/9, including a negative control
+  (an upstream commit with a syntactically broken `.js` must be rejected and
+  auto-rolled back), a genuine stash conflict that must be reported, and the
+  untracked-only regression for the bug above. `npm run test:unit` 115 pass 0
+  fail; `npm run test:integration` 15/15; 0 temp leftovers; no orphans.
+- IMPACT: no production file or process was touched; `/api/health` 200
+  throughout, PID 1639 unchanged. The test is excluded from the post-pull
+  gate's own suite because it invokes `apply()`/`rollback()`, `npm ci` and git.

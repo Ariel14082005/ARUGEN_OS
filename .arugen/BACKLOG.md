@@ -99,4 +99,20 @@ P0/P1 fix (scope freeze).
 - dependency: build a fixture repo (bare origin + clone) under tmp
 - risk: LOW if done only against a fixture; never point it at the real repo
 - estimated effort: 60-90 min
-- status: OPEN — deliberately not attempted on the live repository
+- status: DONE — closed in test/update-apply.test.js (9/9)
+- closed: the fixture is a throwaway git repository (bare origin seeded with
+  `git init --bare -b main` + a clone per test) with the REAL `services/*.js`
+  copied into it, so `__dirname/..` resolves to the fixture and the shipped
+  updater is the code under test. `installDeps: false` on apply; backup and
+  data paths redirected under `os.tmpdir()` via `ARUGEN_*`; git identity passed
+  per-command with `-c` and `GIT_CONFIG_GLOBAL=/dev/null`, so no global git
+  config is read or written. The real repository is asserted unchanged
+  (HEAD, tracked diff, stash list) before and after.
+- found and fixed a real bug while writing it: `git stash push` does not save
+  untracked files and still exits 0, so `stashed` was set true even when
+  nothing was stashed. The later `stash pop` then failed and the update
+  reported a FALSE "konflik" warning. `apply()` now compares `git stash list`
+  before/after and only sets `stashed` when an entry really appeared.
+- evidence: update-apply 9/9; `npm run test:unit` 115 pass 0 fail (15 files);
+  `npm run test:integration` 15/15; 0 leftover `/tmp/arugen-b8-*`; no orphan
+  processes; production `/api/health` 200, PID 1639 untouched.
