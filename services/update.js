@@ -34,8 +34,17 @@ async function status() {
   const info = await repoInfo();
   if (!info.branch) return { hasRepo: false, ...info, error: 'Bukan repositori (atau tidak ada git).' };
 
-  // fetch upstream (aman; tidak menyentuh working tree)
-  try { await execFileAsync(GIT, ['-C', ROOT, 'fetch', 'origin', '--quiet'], { timeout: 60000 }); } catch {}
+  // Fetch upstream (aman; tidak menyentuh working tree). Kegagalan fetch TIDAK
+  // boleh ditelan: ref origin/<branch> masih ada sehingga rev-list di bawah
+  // tetap menghasilkan angka (biasanya 0), dan UI akan menampilkan "SUDAH
+  // TERBARU" hijau untuk pemeriksaan yang sama sekali tidak terjadi.
+  let fetchOk = true, fetchError = null;
+  try {
+    await execFileAsync(GIT, ['-C', ROOT, 'fetch', 'origin', '--quiet'], { timeout: 60000 });
+  } catch (e) {
+    fetchOk = false;
+    fetchError = (e && e.stderr && String(e.stderr).trim().split('\n').pop()) || (e && e.message) || 'tidak diketahui';
+  }
 
   const read = (cmd, args) => execFileAsync(GIT, ['-C', ROOT, ...args]).then(r => r.stdout.trim()).catch(() => null);
 
@@ -57,9 +66,19 @@ async function status() {
     ahead,
     behind,
     dirty,
-    updateAvailable: behind > 0,
+    // fetchOk=false -> angka di atas berasal dari ref lokal yang bisa sudah
+    // basi. updateAvailable sengaja tetap false: tombol apply harus nonaktif bila
+    //IGGER-status tidak diketahui, supaya tidak ada update "buta".
+    fetchOk,
+    fetchError,
+    stale: !fetchOk,
+    updateAvailable: fetchOk && behind > 0,
     canRollback: fs.existsSync(STATE_FILE),
-    message: behind > 0 ? `Update tersedia (${behind} commit di belakang origin/${info.branch}).` : 'Versi sudah yang terbaru.'
+    message: !fetchOk
+      ? `Gagal memeriksa update (${fetchError}). Angka di bawah dari cache lokal dan mungkin sudah basi.`
+      : behind > 0
+        ? `Update tersedia (${behind} commit di belakang origin/${info.branch}).`
+        : 'Versi sudah yang terbaru.'
   };
 }
 

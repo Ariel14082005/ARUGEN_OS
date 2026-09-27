@@ -21,8 +21,10 @@ async function loadUpdates() {
     if ($('upMsg')) $('upMsg').innerText = (r.message || '') + (r.dirty ? ' (ada perubahan lokal)' : '');
     if ($('upBadge')) {
       const el = $('upBadge');
-      el.className = 'badge ' + (r.updateAvailable ? 'warn' : 'on');
-      el.textContent = r.updateAvailable ? 'UPDATE TERSEDIA' : 'SUDAH TERBARU';
+      // fetch upstream gagal -> behind dihitung dari ref lokal basi. Jangan
+      // badge hijau "SUDAH TERBARU" untuk pemeriksaan yang tidak terjadi.
+      if (r.fetchOk === false) { el.className = 'badge'; el.textContent = 'CHECK GAGAL'; }
+      else { el.className = 'badge ' + (r.updateAvailable ? 'warn' : 'on'); el.textContent = r.updateAvailable ? 'UPDATE TERSEDIA' : 'SUDAH TERBARU'; }
     }
     if (btn) btn.disabled = !r.updateAvailable;
     if ($('upRollback')) $('upRollback').style.display = r.canRollback ? 'inline-flex' : 'none';

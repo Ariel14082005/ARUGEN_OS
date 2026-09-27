@@ -272,6 +272,45 @@ test('apply(): menolak saat tidak ada update (tidak destructive)', async () => {
   assert.strictEqual(git(w, ['rev-parse', 'HEAD']), head, 'HEAD tidak boleh bergerak');
 });
 
+test('status(): fetch upstream gagal -> TIDAK boleh melaporkan "sudah yang terbaru"', async () => {
+  const w = freshWork();
+  const updater = loadUpdater(w);
+  // Sanity: remote sehat dulu, jadi kegagalan di bawah benar-benar dari fetch.
+  const ok = await updater.status();
+  assert.strictEqual(ok.fetchOk, true, 'remote sehat harus fetchOk');
+  assert.strictEqual(ok.stale, false);
+
+  // Putuskan remote (path lokal yang tidak ada) -> `git fetch` pasti gagal.
+  git(w, ['remote', 'set-url', 'origin', path.join(BASE, 'tidak-ada.git')]);
+  const s = await updater.status();
+  assert.strictEqual(s.fetchOk, false, 'fetch gagal harus dilaporkan');
+  assert.strictEqual(s.stale, true, 'angka ref lokal harus ditandai basi');
+  assert.strictEqual(s.updateAvailable, false, 'status tak diketahui -> tidak menawarkan update');
+  assert.ok(s.fetchError, 'harus ada pesan error, bukan string kosong');
+  assert.match(s.message, /Gagal memeriksa update/);
+  assert.doesNotMatch(s.message, /sudah yang terbaru/i,
+    'regresi: "Versi sudah yang terbaru." dari pemeriksaan yang gagal');
+  assertRealRepoUntouched();
+});
+
+test('status(): update di upstream terdeteksi saat fetch berhasil', async () => {
+  const w = freshWork();
+  const updater = loadUpdater(w);
+  // Commit upstream TANPA helper publishChange (helper itu melakukan fetch
+  // otomatis di work dir, jadi ref origin/main sudahuptodate sejak awal).
+  fs.writeFileSync(path.join(seed, 'apps/.status-marker'), 'm' + (++publishSeq) + '\n');
+  git(seed, ['add', '-A']);
+  git(seed, ['commit', '-q', '-m', 'upstream only']);
+  git(seed, ['push', '-q', 'origin', 'main']);
+
+  const s = await updater.status();
+  assert.strictEqual(s.fetchOk, true, 'fetch harus sukses pada remote sehat');
+  assert.strictEqual(s.behind, 1, 'harus melihat 1 commit di belakang');
+  assert.strictEqual(s.updateAvailable, true, 'update harus terdeteksi');
+  assert.match(s.message, /Update tersedia/);
+  assertRealRepoUntouched();
+});
+
 test('repo asli tetap utuh: tanpa perubahan tracked dan tanpa stash', () => {
   assertRealRepoUntouched();
   const files = fs.readdirSync(backupsDir).filter(f => f.endsWith('.tar.gz'));
