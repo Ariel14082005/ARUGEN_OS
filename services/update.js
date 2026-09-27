@@ -63,8 +63,30 @@ async function status() {
   };
 }
 
+// Unit test yang dijalankan saat update = unit suite yang SAMA dengan
+// `npm run test:unit`, dibaca dari package.json supaya tidak usang.
+// Sebelumnya hanya 2 file (pihole-health, manifest) dari 13, jadi update yang
+// merusak test lain tetap lolos. Tiga file dikecualikan, masing-masing dengan
+// alasannya sendiri.
+const SKIP_DURING_UPDATE = new Set([
+  'test/process-safety.test.js',   // men-spawn proses anak
+  'test/harness-orphan.test.js',   // menyalakan server temporer
+  'test/update-validate.test.js'   // memanggil validateTree() -> akan rekursi
+]);
+function unitSuite() {
+  let script = '';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    script = (pkg.scripts && pkg.scripts['test:unit']) || '';
+  } catch {}
+  return script.split(/\s+/)
+    .filter(f => f.startsWith('test/') && f.endsWith('.test.js') && !SKIP_DURING_UPDATE.has(f))
+    .map(f => path.join(ROOT, f))
+    .filter(f => fs.existsSync(f));
+}
+
 // Verifikasi menyeluruh pasca-pull — BUKAN hanya server.js.
-// 1) semua file .js di services/** & root parse OK (syntax)
+// 1) semua file .js di services/**, public/js/** & root parse OK (syntax)
 // 2) dependensi package.json terresolve (npm ls --omit=dev)
 // 3) unit test murni (tidak butuh server hidup) berjalan
 async function validateTree() {
@@ -78,17 +100,23 @@ async function validateTree() {
     }
     return out;
   };
-  // 1) syntax semua JS
-  const jsFiles = [path.join(ROOT, 'server.js'), ...walk(path.join(ROOT, 'services'))];
+  // 1) syntax semua JS. public/js ikut diperiksa: file frontend yang rusak
+  //    akan menggagalkan dashboard, dan sebelumnya lolos dari gate update.
+  const publicJs = fs.existsSync(path.join(ROOT, 'public', 'js')) ? walk(path.join(ROOT, 'public', 'js')) : [];
+  const jsFiles = [path.join(ROOT, 'server.js'), ...walk(path.join(ROOT, 'services')), ...publicJs];
+  // Timeout sengaja longgar. Gate ini memanggil ~45 subproses; di perangkat
+  // 1.8 GB yang sedang sibuk (mis. sambil Pi-hole/Docker aktif) timeout pendek
+  // bisa gagal pada tree yang SEBENARNYA baik — dan kegagalan itu memicu
+  // auto-rollback (reset --hard + npm ci) yang mengganggu tanpa sebab.
   for (const f of jsFiles) {
-    await execFileAsync('node', ['--check', f], { timeout: 20000 });
+    await execFileAsync('node', ['--check', f], { timeout: 30000 });
   }
   // 2) deps resolve
-  await execFileAsync('npm', ['ls', '--omit=dev', '--depth=0'], { cwd: ROOT, timeout: 60000 });
+  await execFileAsync('npm', ['ls', '--omit=dev', '--depth=0'], { cwd: ROOT, timeout: 120000 });
   // 3) unit test (murni; tidak menyentuh server yang berjalan)
-  const unitTests = ['test/pihole-health.test.js', 'test/manifest.test.js'].filter(f => fs.existsSync(path.join(ROOT, f)));
-  if (unitTests.length) {
-    await execFileAsync('node', ['--test', ...unitTests], { cwd: ROOT, timeout: 90000 });
+  const tests = unitSuite();
+  if (tests.length) {
+    await execFileAsync('node', ['--test', ...tests], { cwd: ROOT, timeout: 240000 });
   }
 }
 
@@ -130,14 +158,27 @@ async function apply(options = {}) {
   try {
     await applyAfterPull(options, stashed, newState);
   } catch (err) {
+    // Jangan menelan kegagalan rollback: kalau `reset --hard` atau `npm ci`
+    // gagal, perangkat TIDAK kembali ke kondisi semula. Laporkan apa adanya
+    // supaya operator tahu persis apa yang masih harus dikerjakan manual.
+    let rollbackNote;
     try {
       await execFileAsync(GIT, ['-C', ROOT, 'reset', '--hard', preSha], { timeout: 60000 });
       if (options.installDeps !== false) await execFileAsync('npm', ['ci', '--silent'], { cwd: ROOT, timeout: 300000 });
-    } catch (rb) { /* rollback manual tetap tersedia via /api/update/rollback */ }
-    throw new Error('Update gagal verifikasi pasca-pull; dikembalikan ke ' + preSha.slice(0, 8) + '. Alasan: ' + err.message);
+      rollbackNote = 'Kode sudah dikembalikan ke ' + preSha.slice(0, 8) + '.';
+    } catch (rb) {
+      rollbackNote = 'PERHATIAN: rollback otomatis GAGAL (' + rb.message + '). '
+        + 'Tree mungkin sudah di-reset tetapi dependensi belum pulih, atau sebaliknya. '
+        + 'Jalankan /api/update/rollback secara manual dan periksa `git status`.';
+    }
+    fs.writeFileSync(STATE_FILE, JSON.stringify(newState, null, 2), { mode: 0o600 });
+    throw new Error('Update gagal verifikasi pasca-pull. ' + rollbackNote + ' Alasan: ' + err.message);
   }
 
-  return { success: true, backup: bk?.name, preSha, message: 'Update selesai. Harus login ulang untuk mengaktifkan (token dinvalidasi).' };
+  const warn = newState.stashConflict
+    ? ' PERINGATAN: perubahan lokal disimpan tapi tidak bisa diterapkan otomatis (konflik); ada di `git stash list` dan working tree mungkin bertanda konflik.'
+    : '';
+  return { success: true, backup: bk?.name, preSha, stashConflict: !!newState.stashConflict, message: 'Update selesai. Harus login ulang untuk mengaktifkan (token dinvalidasi).' + warn };
 }
 
 // Langkah pasca-pull yang bisa gagal → dipisah agar bisa di-auto-rollback.
@@ -146,9 +187,19 @@ async function applyAfterPull(options, stashed, newState) {
   if (options.installDeps !== false) {
     await execFileAsync('npm', ['ci', '--silent'], { cwd: ROOT, timeout: 300000 });
   }
-  // 5) Kembalikan stash (jika ada)
+  // 5) Kembalikan stash (jika ada). Konflik TIDAK boleh ditelan diam-diam:
+  //    working tree bisa tertinggal dengan conflict marker sementara update
+  //    tetap dilaporkan sukses, dan validateTree hanya cek syntax — marker
+  //    konflik di .js bisa lolos. Catat di state file supaya operator diberi
+  //    tahu, dan stash-nya tetap utuh untuk diselesaikan manual.
   if (stashed) {
-    try { await execFileAsync(GIT, ['-C', ROOT, 'stash', 'pop'], { timeout: 30000 }); } catch { /* konflik → biarkan */ }
+    try {
+      await execFileAsync(GIT, ['-C', ROOT, 'stash', 'pop'], { timeout: 30000 });
+    } catch (e) {
+      newState.stashConflict = true;
+      newState.stashConflictError = String(e.message).slice(0, 300);
+      console.error('[update] stash pop gagal (konflik?), perubahan lokal tetap di stash:', e.message);
+    }
   }
   // 6) Verifikasi menyeluruh (syntax semua JS + deps + unit test)
   await validateTree();
@@ -169,4 +220,4 @@ async function rollback() {
   return { success: true, rolledBackTo: state.preSha, message: 'Rollback ke ' + state.preSha.slice(0, 8) + ' selesai. Restart layanan.' };
 }
 
-module.exports = { status, apply, rollback, repoInfo };
+module.exports = { status, apply, rollback, repoInfo, validateTree, unitSuite, SKIP_DURING_UPDATE };
