@@ -70,6 +70,9 @@ Prioritas (paling penting dulu):
       (`::`, `::/0`, `::1`) & `0.0.0.0/32`, `*` pada port terproteksi ({server-port}, 22);
       tambah suite uji `test/firewall-selflock.test.js` (DENY any/loopback → 400, rule
       wajar → 200). Integral: semua 10 suite integration hijau.
+- [x] Security-log injection hardening: `secLog` sanitasi CR/LF & kontrol (C0/C1) pada
+      field audit berisi input user → cegah log-poisoning/line-forgery; tambah suite uji
+      `test/log-injection.test.js` (newline tak bisa membuka baris palsu).
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).

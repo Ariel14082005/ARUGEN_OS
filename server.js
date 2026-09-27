@@ -180,8 +180,17 @@ function rotateSecurityLog() {
   } catch {}
 }
 
+// Satu baris log = satu event. Sanitasi CR/LF & karakter kontrol NON-printable
+// dari detail/extra (sering berisi input user) supaya:
+//   - LF/CR tidak bisa memulai baris log PALSU (log injection / poisoning);
+//   - ANSI escape / kontrol tidak mengganggu terminal & parsers.
+// ASCII printable (0x20-0x7E) & tab dipertahankan apa adanya.
+function sanitizeLogField(s) {
+  return String(s == null ? '' : s).replace(/[\u0000-\u001F\u007F-\u009F]/g, c => '<x' + c.charCodeAt(0).toString(16).toUpperCase() + '>');
+}
+
 function secLog(event, detail, ip, extra) {
-  const line = `${new Date().toISOString()} [${event}] ip=${ip || '-'} ${detail}${extra || ''}`;
+  const line = `${new Date().toISOString()} [${event}] ip=${ip || '-'} ${sanitizeLogField(detail)}${extra ? sanitizeLogField(extra) : ''}`;
   console.log(line);
   try {
     rotateSecurityLog();

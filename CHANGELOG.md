@@ -44,6 +44,11 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   (`::`, `::/0`, `::1`) dan `0.0.0.0/32`, `*` — menutup celah self-lockout via IPv6 yang
   sebelumnya lolos guard (hanya memeriksa IPv4/`127.0.0.1`). Ditambah suite uji
   `test/firewall-selflock.test.js` (DENY any/loopback → 400; rule wajar → 200).
+- **Security-log injection hardening**: `secLog` kini me-sanitasi CR/LF & karakter kontrol
+  (C0/C1) pada field `detail`/`extra` yang menampung input user menjadi terlihat
+  (`<xA>` dst) — mencegah log-injection/poisoning (user password-alias gagal membuat baris
+  log palsu, ANSI escape tak menuai log). Ditambah suite uji `test/log-injection.test.js`
+  (newline tak bisa memulai baris palsu; kontrol tak tersisa mentah).
 
 ## [5.7.0-beta] — 2026-09-21
 
