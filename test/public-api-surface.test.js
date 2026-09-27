@@ -117,3 +117,40 @@ test('path yang tidak ada di /api juga 401 tanpa token (fail-closed)', async () 
     assert.strictEqual(await anon('GET', p), 401, p + ' harus 401, bukan 404/200');
   }
 });
+
+// Path statis yang TIDAK boleh bisa diunduh. /.env holds ADMIN_HASH and
+// PIHOLE_PASSWORD, and the whole install tree sits above the served folder.
+const STATIC_MUST_404 = [
+  '/.env',
+  '/server.js',
+  '/package.json',
+  '/package-lock.json',
+  '/services/update.js',
+  '/services/paths.js',
+  '/.git/config',
+  '/.git/HEAD',
+  '/data/users.json',
+  '/%2e%2e/%2e%2e/.env',
+  '/js/%2e%2e/%2e%2e/.env',
+  '/branding/%2e%2e/.env',
+  '/themes/../.env',
+  '/branding/../server.js'
+];
+
+test('permukaan statis tidak menyajikan source, .env, atau .git', async () => {
+  for (const p of STATIC_MUST_404) {
+    const r = await fetch(BASE + p, { redirect: 'manual' });
+    assert.strictEqual(r.status, 404, p + ' harus 404, bukan ' + r.status);
+    const body = await r.text();
+    for (const leak of ['ADMIN_HASH', 'PIHOLE_PASSWORD', '"dependencies"', 'root:x:']) {
+      assert.ok(!body.includes(leak), p + ' jangan bocorkan ' + leak);
+    }
+  }
+});
+
+test('aset statis yang sah tetap disajikan (tidak over-block)', async () => {
+  for (const p of ['/index.html', '/manifest.json', '/sw.js']) {
+    const r = await fetch(BASE + p);
+    assert.strictEqual(r.status, 200, p + ' harus tetap 200');
+  }
+});

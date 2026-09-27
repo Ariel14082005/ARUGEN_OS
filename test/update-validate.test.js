@@ -25,7 +25,7 @@ const ROOT = path.join(__dirname, '..');
 process.on('exit', () => {
   try { fs.rmSync(path.join(ROOT, 'services', 'zz-syntax-canary.js'), { force: true }); } catch {}
 });
-const { validateTree, unitSuite, SKIP_DURING_UPDATE } = require('../services/update.js');
+const { validateTree, checkSyntax, unitSuite, SKIP_DURING_UPDATE } = require('../services/update.js');
 
 test('unitSuite mengikuti package.json dan tidak usang', () => {
   const script = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts['test:unit'];
@@ -76,4 +76,27 @@ test('validateTree() menolak file JS rusak (gate benar-benar menegakkan)', async
   }
   assert.ok(!fs.existsSync(canary), 'canary harus dibersihkan');
 });
+});
+
+// checkSyntax(): retry hanya untuk kegagalan yang ambigu, bukan untuk file rusak.
+test('checkSyntax() menerima file JS yang valid', async () => {
+  await checkSyntax(path.join(ROOT, 'server.js'));
+});
+
+test('checkSyntax() gagal-cepat pada SyntaxError (tidak diulang 3x)', async () => {
+  const broken = path.join(ROOT, 'services', 'zz-check-syntax-canary.js');
+  fs.writeFileSync(broken, 'function oops( { ]]]');
+  try {
+    const t0 = Date.now();
+    await assert.rejects(() => checkSyntax(broken), (err) => {
+      assert.match(String(err.stderr || ''), /SyntaxError/, 'harus benar-benar error syntax');
+      return true;
+    }, 'file rusak harus ditolak');
+    const ms = Date.now() - t0;
+    // 3 percobaan dengan backoff 1.5 s + 3 s akan memakan > 4.5 s. Karena
+    // SyntaxError langsung gagal, satu percobaan harus jauh di bawah itu.
+    assert.ok(ms < 4000, 'SyntaxError tidak boleh diulang (memakan ' + ms + ' ms)');
+  } finally {
+    try { fs.unlinkSync(broken); } catch {}
+  }
 });

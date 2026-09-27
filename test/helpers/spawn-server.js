@@ -75,11 +75,16 @@ function installExitHook() {
   process.on('unhandledRejection', err => { killAllChildren(); throw err; });
 }
 
+// Catatan: ini BUKAN probe port kosong sungguhan, hanya counter per-proses
+// yang disemai dari pid. Cukup untuk suite (satu proses test = satu harness),
+// tapi jangan pernah.andalkan untuk lintas proses. `used` sebelumnya dibuat
+// di dalam fungsi sehingga tidak pernah diingat apa pun.
+const usedPorts = new Set();
 function freePort() {
-  const used = new Set();
   let p;
-  do { p = ++portCounter; } while (used.has(p) || p > 65500);
-  used.add(p);
+  do { p = ++portCounter; } while (usedPorts.has(p) || p > 65500);
+  if (p > 65500) throw new Error('Harness: rentang port habis');
+  usedPorts.add(p);
   return p;
 }
 

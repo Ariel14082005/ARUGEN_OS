@@ -90,6 +90,32 @@ function unitSuite() {
 // 1) semua file .js di services/**, public/js/** & root parse OK (syntax)
 // 2) dependensi package.json terresolve (npm ls --omit=dev)
 // 3) unit test murni (tidak butuh server hidup) berjalan
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// `node --check` gagal dengan DUA sebab yang sangat berbeda:
+//  1) file benar-benar rusak  -> stderr memuat "SyntaxError" -> tree rusak.
+//  2) fork gagal di perangkat yang sedang sibuk (EAGAIN/ENOMEM/ENOBUFS), atau
+//     prosesnya terbunuh -> tree SEBENARNYA baik.
+// Kasus (2) pernah nyata: saat unit suite berjalan penuh di STB 1.8 GB,
+// `node --check services/terminal-ticket.js` gagal pada file yang valid.
+// Kalau itu diperlakukan sebagai tree rusak, apply() akan menjalankan
+// `git reset --hard` + `npm ci` pada instalasi yang sehat — persis risiko yang
+// ingin dihindari. Jadi: error yang jelas-jelas SyntaxError langsung gagal
+// (fail-closed), sisanya diulang sebentar, dan tetap gagal bila berulang.
+async function checkSyntax(file) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await execFileAsync('node', ['--check', file], { timeout: 30000 });
+      return;
+    } catch (err) {
+      const syntaxError = /SyntaxError/.test(String(err.stderr || ''));
+      if (syntaxError || attempt >= 3) throw err;
+      console.warn(`[update] ${file}: cek syntax gagal (${err.code || err.message}); ulangi ${attempt}/2`);
+      await sleep(1500 * attempt);
+    }
+  }
+}
+
 async function validateTree() {
   const walk = (dir, out = []) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -110,7 +136,7 @@ async function validateTree() {
   // bisa gagal pada tree yang SEBENARNYA baik — dan kegagalan itu memicu
   // auto-rollback (reset --hard + npm ci) yang mengganggu tanpa sebab.
   for (const f of jsFiles) {
-    await execFileAsync('node', ['--check', f], { timeout: 30000 });
+    await checkSyntax(f);
   }
   // 2) deps resolve
   await execFileAsync('npm', ['ls', '--omit=dev', '--depth=0'], { cwd: ROOT, timeout: 120000 });
@@ -232,4 +258,4 @@ async function rollback() {
   return { success: true, rolledBackTo: state.preSha, message: 'Rollback ke ' + state.preSha.slice(0, 8) + ' selesai. Restart layanan.' };
 }
 
-module.exports = { status, apply, rollback, repoInfo, validateTree, unitSuite, SKIP_DURING_UPDATE };
+module.exports = { status, apply, rollback, repoInfo, validateTree, checkSyntax, unitSuite, SKIP_DURING_UPDATE };

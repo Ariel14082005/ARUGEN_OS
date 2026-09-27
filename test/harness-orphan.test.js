@@ -13,6 +13,7 @@
  * ============================================================ */
 const { test, describe } = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
@@ -25,10 +26,14 @@ const HELPER = path.join(__dirname, 'helpers', 'spawn-server.js');
 const CHILD = `
   const { spawnTestServer } = require(${JSON.stringify(HELPER)});
   (async () => {
-    const ctx = await spawnTestServer({});
+    // timeoutMs longgar: yang diuji di sini adalah perilaku exit-hook, bukan
+    // kecepatan boot. Di STB 1.8 GB yang sedang-loaded, boot ephemeral bisa
+    // melewati 30 s dan test jadi gagal karena alasan yang salah.
+    const ctx = await spawnTestServer({ timeoutMs: 120000 });
     console.log('BASE=' + ctx.base);
+    console.log('TMP=' + ctx.tmpDir);
     process.exit(0); // sengaja TIDAK panggil ctx.close()
-  })().catch(e => { console.error(e); process.exit(1); });
+  })().catch(e => { console.error('CHILD_FAIL: ' + (e && e.message)); process.exit(1); });
 `;
 
 async function isAlive(base) {
@@ -42,13 +47,20 @@ describe('harness anti-orphan (regression)', () => {
   test('parent keluar tanpa close() -> tidak ada server yatim', async () => {
     const child = spawn(process.execPath, ['-e', CHILD], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
+    let err = '';
     child.stdout.on('data', d => { out += d.toString(); });
+    // stderr DIKUMPUL: kegagalan boot ephemeral sebelumnya hilang dan test
+    // hanya melaporkan "child harus keluar normal" tanpa sebab.
+    child.stderr.on('data', d => { err += d.toString(); });
     const code = await new Promise(r => child.once('exit', r));
-    assert.strictEqual(code, 0, 'child harus keluar normal');
+    assert.strictEqual(code, 0, 'child harus keluar normal; stderr anak: ' + (err.trim() || '(kosong)') + ' | stdout: ' + out.trim());
 
     const m = out.match(/BASE=(http:\/\/127\.0\.0\.1:\d+)/);
     assert.ok(m, 'child harus mencetak BASE, dapat: ' + JSON.stringify(out));
     const base = m[1];
+    // Child sengaja keluar tanpa close(), jadi tmp-nya tidak ikut terhapus.
+    // Parent yang Memories: tanpa ini setiap run menyisakan satu direktori.
+    const tmp = (out.match(/TMP=(\S+)/) || [])[1];
 
     // Server mewarisi port yang sama; harus MATI setelah parent exit.
     // Jendela poll longgar (15 dtk): instance ephemeremal di-SIGKILL saat parent
@@ -58,8 +70,12 @@ describe('harness anti-orphan (regression)', () => {
       await new Promise(r => setTimeout(r, 250));
       alive = await isAlive(base);
     }
-    assert.strictEqual(alive, false,
-      'server temporer masih hidup di ' + base + ' setelah parent exit (yatim)');
+    try {
+      assert.strictEqual(alive, false,
+        'server temporer masih hidup di ' + base + ' setelah parent exit (yatim)');
+    } finally {
+      if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} }
+    }
   });
 
   test('harness mengekspos registry anak (bonTOH untuk runner)', async () => {
