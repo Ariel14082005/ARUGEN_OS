@@ -14,6 +14,7 @@ CURRENT_PRIORITY:
 P1
 
 LAST_VERIFIED_COMMIT:
+2090393 (fix(update): strengthen the post-update gate and stop overclaiming (P1))
 e6c95ce (test(security): assert admin+CSRF on every mutating route (P1 gate))
 32b8133 (feat(system): expose explicit cache age and staleness in API (P2, sec 41))
 9a7d5a0 (fix(backup): 0600 on secret archives, atomic apps restore (P1/P2))
@@ -62,14 +63,21 @@ OPEN_BLOCKERS:
    users-store temp-dir leak (46 stale dirs, 0 after a full run).
    Two self-corrections recorded in DECISIONS.md: the leak was 184 KB not
    115 MB, and the version mismatch was a regex artifact.
-7. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
+7. Update Manager audit (release gate "verifikasi syntax+npm ci+unit test"):
+   gate ran only 2 of 13 unit files (now 11, derived from package.json),
+   frontend JS was never syntax-checked (now 20 files under public/js),
+   a stash-pop conflict was swallowed while reporting success (now recorded
+   and surfaced), and a failed auto-rollback still claimed recovery (now
+   reported accurately). Gate timeouts raised after measuring host load.
+   Covered by test/update-validate.test.js (4/4, 8 clean runs).
+8. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
    450 ms window and its 'exc' snippet could truncate stderr via a
    process.exit() race (72cd7a6); harness-orphan.test.js counted freshly
    reaped zombies as orphans (438c512). Both verified by repeated runs.
-8. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
+9. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
 
 CURRENT_FILES:
-none — working tree clean at e6c95ce, in sync with origin/main.
+none — working tree clean at 2090393, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -92,11 +100,13 @@ ATTEMPTS:
 - Anti-loop honoured: no failing patch was retried a third time.
 
 NEXT_TASK:
-P1 — CI remains unobserved, so treat local evidence as necessary but not
-sufficient. Next evidence-first targets: re-read the release gate list in
-docs/RELEASE.md against what is actually verified, and look for any remaining
-P1 (e.g. a service that still logs secrets, or an endpoint that trusts client
-input for a path). Do not start a refactor that cannot be verified locally.
+P1 — B8: cover Update Manager `apply()`/`rollback()` end to end against a
+throwaway git fixture (bare origin + clone under tmp), never the real repo.
+The verification gate is covered; the code that runs `git pull`, `npm ci` and
+`git reset --hard` is not.
+
+NEXT_COMMAND:
+`cd /mnt/harddisk/ARUGEN_OS/Source && sed -n '1,60p' services/update.js`
 
 NEXT_COMMAND:
 `cd /mnt/harddisk/ARUGEN_OS/Source && git log --oneline -20`
@@ -114,4 +124,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 15:22:51 UTC (elapsed 29058s of 172800s; remaining 143742s)
+2026-09-27 15:48:34 UTC (elapsed 30601s of 172800s; remaining 142199s)

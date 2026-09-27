@@ -88,3 +88,15 @@ P0/P1 fix (scope freeze).
 - risk: MEDIUM — Pi-hole is live DNS; do not touch without a maintenance window
 - estimated effort: 45-60 min
 - status: OPEN — needs a maintenance window, so deliberately not done live
+
+## B8 — Update Manager: apply/rollback themselves remain untested end to end
+- priority: P1
+- reason: the verification gate is now covered, but `apply()` and
+  `rollback()` have never been executed in a test. They run `git pull`,
+  `npm ci`, `git reset --hard` and write state, so a bug there is expensive.
+  A safe test needs a throwaway git clone with its own origin, not the real
+  repository.
+- dependency: build a fixture repo (bare origin + clone) under tmp
+- risk: LOW if done only against a fixture; never point it at the real repo
+- estimated effort: 60-90 min
+- status: OPEN — deliberately not attempted on the live repository

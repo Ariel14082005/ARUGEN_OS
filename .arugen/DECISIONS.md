@@ -229,3 +229,44 @@ EVIDENCE:
 IMPACT:
 No production code changed. The gate checklist now has evidence behind it,
 and one previously untested security control has a real regression test.
+
+## 2026-09-27 — Update Manager audit: the post-update gate was weaker than CI
+DECISION:
+- `validateTree()` now derives its unit suite from `package.json` (11 of 14
+  files) instead of a hardcoded 2, and syntax-checks `public/js/**` as well.
+- Excluded from that suite, each for a stated reason: `process-safety` and
+  `harness-orphan` (spawn processes/servers; CI covers them) and
+  `update-validate` (calls `validateTree()`, so including it would recurse).
+- A `stash pop` conflict is recorded and surfaced instead of swallowed.
+- The auto-rollback message now distinguishes "rolled back" from "rollback
+  itself failed".
+- Gate timeouts raised: syntax 20->30s, `npm ls` 60->120s, unit 90->240s.
+REASON:
+- The release checklist asks the update manager to verify with
+  "syntax+npm ci+unit test" and auto-rollback on failure. It was running 2 of
+  13 unit files, so a broken update could be declared healthy. That is the
+  single gate whose failure leaves an operator with a broken device.
+- Frontend JS was never checked, so a broken `public/js` file passed the gate
+  and then took down the dashboard. Verified the files are CommonJS, so
+  `node --check` is valid for them.
+- The swallowed `stash pop` conflict was the worst of the three: a conflicted
+  working tree reported as a successful update, with the changes still in the
+  stash and conflict markers possibly surviving a syntax-only check.
+- The rollback message overclaimed recovery, the same class of problem as the
+  backup atomicity comment in 9a7d5a0.
+- Timeout risk is real here, not theoretical: the gate runs ~45 subprocesses,
+  and this host was measured at load 13 with 193 MB free. A false gate failure
+  would trigger `reset --hard` + `npm ci` on a healthy install.
+EVIDENCE:
+- `test/update-validate.test.js`: 4/4, 8 consecutive clean runs, including a
+  negative control that plants a broken `.js` under `services/` and asserts the
+  gate rejects it, then cleans up (serialised, plus exit-time cleanup).
+- `npm run test:unit`: 106 pass, 0 fail (14 files, was 13).
+- `npm run test:integration`: 15/15 suites, exit 0.
+- Recorded honestly: one early run of the new test failed once, cause not
+  root-caught, 8 runs clean since. Timeout increase is the mitigation, not a
+  proven fix.
+IMPACT:
+No update was applied and no production file was modified; the change is to the
+code path that would run one, plus a test. Production server untouched
+(`/api/health` 200 throughout).
