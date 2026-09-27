@@ -602,6 +602,7 @@ app.get('/api/services', async (req, res) => {
 // ==========================================
 const SMART_OK_RE = /test\s+result.*\b(passed|ok)\b|^\s*(passed|ok)\s*$/im;
 app.get('/api/storage', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // disk layout/block devices = admin-only (Storage page)
   try {
     const [diskLayout, blockDevices, fsSize] = await Promise.all([
       si.diskLayout(), si.blockDevices(), si.fsSize()
@@ -767,6 +768,7 @@ app.delete('/api/firewall/rule', async (req, res) => {
 // 1.6 REVERSE PROXY (Nginx Proxy Manager) + UPDATE MANAGER
 // ==========================================
 app.get('/api/proxy/status', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // NPM status = admin-only (Updates page)
   // status Nginx Proxy Manager (container) bila terpasang
   let running = false, port = '8081', detail = 'Belum terpasang. Install dari App Store (nginxproxymanager).';
   try {
@@ -784,6 +786,7 @@ app.get('/api/proxy/status', async (req, res) => {
 });
 
 app.get('/api/update/status', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // update status = admin-only (Updates page)
   try {
     const s = await updateMgr.status();
     res.json({ success: true, ...s });
@@ -1020,6 +1023,7 @@ async function checkPorts(hostPorts) {
 }
 
 app.get('/api/containers', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // container details = admin-only (Docker page)
   try {
     const cs = await docker.listContainers({ all: true });
     res.json(cs.map(c => ({
@@ -1130,6 +1134,7 @@ app.post('/api/apps/install', async (req, res) => {
 });
 
 app.get('/api/apps/catalog', (req, res) => {
+  if (!requireAdmin(req, res)) return; // app catalog = admin-only (App Store page)
   const catalog = Object.values(APP_CATALOG).map(m => ({
     id: m.id, name: m.name, version: m.version, description: m.description,
     icon: m.icon, category: m.category, image: m.image,

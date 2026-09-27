@@ -60,6 +60,11 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   UI network page sudah `data-admin`, API kini enforce juga — konsisten dgn
   `/api/system/config`, `/api/diag`, `/api/logs/security`. Ditambah suite uji
   `test/rbac-network-read.test.js` (admin 200, user 403, anonim 401).
+- **RBAC — admin-only data endpoints (defense-in-depth)**: `GET /api/containers`,
+  `/api/storage`, `/api/apps/catalog`, `/api/proxy/status`, `/api/update/status` kini
+  `requireAdmin` — semuanya hanya dipakai halaman `data-admin` (Docker/App Store/Storage/
+  Updates); sebelumnya terbuka utk role user via API langsung. Suite
+  `test/rbac-network-read.test.js` diperluas ke 7 endpoint × 3 role (21 test).
 
 ## [5.7.0-beta] — 2026-09-21
 

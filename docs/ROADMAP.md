@@ -79,6 +79,10 @@ Prioritas (paling penting dulu):
 - [x] RBAC network-read admin-gate: `GET /api/network/interfaces` & `/api/network/vlans`
       kini `requireAdmin` (defense-in-depth, konsisten dgn endpoint admin lainnya); suite
       uji `test/rbac-network-read.test.js` (admin 200, user 403, anonim 401).
+- [x] RBAC data-read admin-gate: `GET /api/containers`, `/api/storage`, `/api/apps/catalog`,
+      `/api/proxy/status`, `/api/update/status` kini `requireAdmin` (semua halaman data-admin;
+      API enforce agar role user tak enumerasi via API langsung). Suite RBAC diperluas ke 7
+      endpoint × 3 role (21 test).
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).
