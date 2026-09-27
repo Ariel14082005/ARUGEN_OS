@@ -26,7 +26,13 @@ function defaults() {
 }
 
 function load() {
-  fs.mkdirSync(RULES_DIR, { recursive: true });
+  // Jalur BACA murni: TIDAK membuat direktori. Bila direktori belum ada atau
+  // tidak bisa dibaca (EACCES di media read-only, path bukan direktori, dll)
+  // load() harus degrade aman ke default — bukan melempar error. Version lama
+  // memanggil mkdirSync() di luar try, sehingga endpoint status/rules (jalur
+  // baca) bisa 500 hanya karena direktori tidak dapat dibuat.
+  // Pembuatan direktori tetap di save() (jalur TULIS) yang tetap gagal loud
+  // bila tidak bisa menulis — integritas data tidak dikompromikan.
   try {
     const raw = fs.readFileSync(RULES_FILE, 'utf8');
     const d = JSON.parse(raw);
