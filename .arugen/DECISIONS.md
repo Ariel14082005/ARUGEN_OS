@@ -184,3 +184,48 @@ touching any production data file: no archive was rewritten, no restore was run,
 and only file modes changed. Tests exercise `swapDir` with temp paths because
 `restoreBackup` targets `ROOT/apps` and must never run against production
 manifests in a unit test.
+
+## 2026-09-27 — Release-gate audit by executing each gate, not by reading the checklist
+DECISION:
+- Ran every release gate in `docs/RELEASE.md` that is checkable without
+  touching production, using CI's own commands where CI has them, and
+  recorded the result rather than assuming.
+- Added `test/mutation-authz.test.js` to turn the "RBAC admin + CSRF on all
+  mutations" gate into an automated, structural regression test.
+- Fixed the `test/users-store.test.js` temp-dir leak and removed 46 stale
+  scratch dirs plus a 114 MB stale CI-simulation clone from `/tmp`.
+REASON:
+- The CSRF gate was enforced by a single global middleware, so it read as
+  covered while nothing tested it. A path added to the allowlist later
+  would have silently passed review.
+- Host pressure: the first integration run of the new suite failed with
+  "server tidak siap dalam timeout". Cause was measured, not guessed: load
+  average 13.16 with 193 MB free of 1.8 GB, caused by two `opencode`
+  processes using ~1 GB, not by application code (production was at 1.2%
+  CPU / 7.6 MB RSS throughout). The run passed once pressure dropped.
+- `/tmp` is tmpfs, so leaks there consume RAM, which is the binding
+  constraint on this device. 114 MB of a finished CI-simulation clone was
+  pure waste.
+EVIDENCE:
+- Gates verified: `npm audit` 0; CI secret scan clean; `.env` never tracked
+  and never committed; full-history scan for private keys/tokens clean;
+  bcrypt cost 12 at every hash site; fail-closed login requires `ADMIN_HASH`
+  to start with `$2`; reboot has 10 s cooldown + password re-auth + mutex;
+  versions agree on `5.7.0-beta` across package.json, install.sh, README,
+  CHANGELOG, package-lock and SECURITY.md; LICENSE MIT present; all required
+  docs present; TERMINAL_ENABLED=false by default; no default password in
+  `.env.example`, installer generates a random admin password, and
+  `services/pihole/config.js` has no static default.
+- Corrections made to my own earlier claims: the `arugen-m7-*` leak is
+  184 KB of near-empty dirs, not the 115 MB I first reported (that figure
+  included the separate `arugen-ci-sim` clone); and the version check
+  looked inconsistent only because a regex truncated the `-beta` suffix.
+- `PIHOLE_PASSWORD=admin` does appear in two old commits, so the history
+  gate is not perfectly clean. It is the well-known upstream default, not a
+  real credential, and history rewriting is forbidden, so it is recorded as
+  accepted rather than purged.
+- New suite 71/71; negative control disables the CSRF branch and 42
+  assertions fail; `server.js` restored and verified byte-identical to HEAD.
+IMPACT:
+No production code changed. The gate checklist now has evidence behind it,
+and one previously untested security control has a real regression test.

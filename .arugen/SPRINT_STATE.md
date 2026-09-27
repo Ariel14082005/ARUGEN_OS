@@ -14,6 +14,7 @@ CURRENT_PRIORITY:
 P1
 
 LAST_VERIFIED_COMMIT:
+e6c95ce (test(security): assert admin+CSRF on every mutating route (P1 gate))
 32b8133 (feat(system): expose explicit cache age and staleness in API (P2, sec 41))
 9a7d5a0 (fix(backup): 0600 on secret archives, atomic apps restore (P1/P2))
 438c512 (test(harness): do not count zombies as server orphans)
@@ -52,14 +53,23 @@ OPEN_BLOCKERS:
    stale/age_ms/ttl_ms) on the three cached dashboard endpoints, and a failed
    fresh computation now falls back to the last good payload marked stale
    instead of 500. stale path is review-verified only, not covered by a test.
-6. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
+6. Release-gate audit (docs/RELEASE.md) run gate-by-gate: audit 0, CI secret
+   scan clean, .env never tracked/committed, full-history token scan clean,
+   bcrypt cost 12, fail-closed login, reboot cooldown+re-auth, versions agree
+   on 5.7.0-beta across 6 files, LICENSE MIT, no default passwords. Added
+   test/mutation-authz.test.js (71/71, negative control fails 42 assertions)
+   so the "admin+CSRF on all mutations" gate is actually tested. Fixed the
+   users-store temp-dir leak (46 stale dirs, 0 after a full run).
+   Two self-corrections recorded in DECISIONS.md: the leak was 184 KB not
+   115 MB, and the version mismatch was a regex artifact.
+7. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
    450 ms window and its 'exc' snippet could truncate stderr via a
    process.exit() race (72cd7a6); harness-orphan.test.js counted freshly
    reaped zombies as orphans (438c512). Both verified by repeated runs.
-7. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
+8. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
 
 CURRENT_FILES:
-none — working tree clean at 32b8133, in sync with origin/main.
+none — working tree clean at e6c95ce, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -104,4 +114,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 14:48:24 UTC (elapsed 26991s of 172800s; remaining 145809s)
+2026-09-27 15:22:51 UTC (elapsed 29058s of 172800s; remaining 143742s)
