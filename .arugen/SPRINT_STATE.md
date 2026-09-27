@@ -7,15 +7,16 @@ DEADLINE_UTC:
 2026-09-29 07:18:33 UTC
 
 CURRENT_PHASE:
-Security sweep of the tokenless allowlist: three Pi-hole endpoints were
-readable without any token and leaked LAN topology, container internals,
-port-53 process owners and query statistics. Removed from the allowlist and
-locked with test/public-api-surface.test.js. B8 done, B7 deferred. No P0/P1
-open.
+Reliability of the update gate. A transient fork failure under load was being
+read as a broken tree, which would `git reset --hard` + `npm ci` a healthy
+install; checkSyntax() now separates a real SyntaxError from an ambiguous one.
+Two timing-sensitive tests made diagnosable. Pi-hole public exposure closed
+earlier. B8 done, B7 deferred. No P0/P1 open.
 
 CURRENT_PRIORITY:
 P2 — no P0/P1 open
 LAST_VERIFIED_COMMIT:
+654244a (fix(update): stop a loaded host from auto-rolling back a healthy install)
 26ddd9d (fix(security): stop exposing Pi-hole status, health and version publicly)
 
 LAST_VERIFIED_COMMIT:
@@ -89,7 +90,18 @@ OPEN_BLOCKERS:
    sends a token. Allowlist cut to 6 entries, and
    test/public-api-surface.test.js (5/5) now pins it structurally and asserts
    401 for /api paths outside it, including non-existent ones.
-11. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
+11. Update-gate reliability, 654244a: `node --check` failed once on a VALID
+   file under full-suite load; validateTree() read that as a broken tree, which
+   apply() answers with `git reset --hard` + `npm ci`. checkSyntax() now fails
+   fast on stderr SyntaxError and retries only the ambiguous case. Also made
+   harness-orphan report the child's stderr (it was discarding the cause of boot
+   failures), gave it a 120 s boot window, had it reclaim the tmp dir the
+   abrupt child leaks, and fixed spawn-server freePort()'s `used` Set that lived
+   inside the function. 11 clean full unit runs at 117 pass 0 fail after the
+   change vs 2 failures in the 6 runs before; ONE 116/117 run right after the
+   last edit did NOT reproduce in the following 11 runs, so the flake is
+   reduced, not eliminated.
+12. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
    against a throwaway git repository holding copies of the real
    `services/*.js`, so the shipped updater is the code under test while the
    real repo cannot be pulled/reset/stashed. Writing it exposed a real bug:
@@ -100,7 +112,7 @@ OPEN_BLOCKERS:
    0 leftover /tmp dirs, no orphans. B7 remains the only open backlog item.
 
 CURRENT_FILES:
-none — working tree clean at 26ddd9d, in sync with origin/main.
+none — working tree clean at 654244a, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -147,4 +159,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 16:26:00 UTC (elapsed 32847s of 172800s; remaining 139953s)
+2026-09-27 18:03:00 UTC (elapsed 36267s of 172800s; remaining 136533s)

@@ -178,3 +178,26 @@ Run locally at the end of each phase:
   not a live leak, and no running process held any of them.
 - Evidence: integration 16 suites PASS; unit 115 pass 0 fail; audit 0;
   production `/api/health` 200 with PID 1639 unchanged.
+
+## A transient fork failure no longer resets a healthy install
+- Two timing-sensitive unit failures were captured under full-suite load, and
+  one was in product code: `node --check` failed on `services/terminal-ticket.js`
+  while the file was valid, which `validateTree()` would have treated as a
+  broken tree and answered with `git reset --hard` + `npm ci` on a healthy
+  install.
+- `checkSyntax()` now fails immediately on a stderr `SyntaxError` and retries
+  the ambiguous case twice before still failing closed. Exported and covered:
+  a valid file passes, and a broken file rejects in under 4 s, which is what
+  proves the fail-closed path is not retried.
+- `test/harness-orphan.test.js` was discarding the child's stderr, so a boot
+  failure showed only "child harus keluar normal"; it now reports the child's
+  output, allows 120 s for the ephemeral boot, and reclaims the tmp directory
+  the deliberately abrupt child leaves behind.
+- `spawn-server.js` `freePort()` kept its `used` set inside the function, so it
+  remembered no port at all; the set is now module-level and the port range is
+  checked, with a comment that it is a per-process counter, not a free-port
+  probe.
+- Verification: 11 consecutive clean full unit runs at 117 pass 0 fail, versus 2
+  failures in the 6 runs before. One unexplained 116/117 run followed the last
+  edit and did not reproduce in the next 11 runs; recorded as reduced, not
+  eliminated.

@@ -338,3 +338,35 @@ code path that would run one, plus a test. Production server untouched
 - EVIDENCE: public-api-surface 5/5; security.test.js 37 pass 0 fail 1 skip;
   integration 16 suites PASS; unit 115 pass 0 fail; audit 0; production
   `/api/health` 200, PID 1639 unchanged.
+
+## 2026-09-27 - A failed fork is not a broken tree; and never discard a test's error output
+- FINDING: with the unit suite running at full concurrency, `node --check`
+  failed on `services/terminal-ticket.js`, a valid file. `validateTree()`
+  counted that as a broken tree, and `apply()` responds to a broken tree with
+  `git reset --hard` + `npm ci`. So a busy 1.8 GB device could reset a healthy
+  install for a reason that has nothing to do with the update.
+- DECISION: separate the two failure meanings. stderr containing "SyntaxError"
+  fails immediately (fail-closed, no retry); anything else is treated as
+  ambiguous and retried twice with a short backoff, still failing closed if it
+  persists. Chosen over a blanket timeout increase, which would have made a
+  genuinely broken file slower to reject without addressing the cause, and over
+  swallowing the error, which would make the gate unable to fail at all.
+- FINDING: `harness-orphan.test.js` asserted only on the child's exit code and
+  discarded stderr, so a boot failure was reported as "child harus keluar
+  normal" with no cause at all. Three test-authoring mistakes in this sprint
+  shared that shape: keeping only a pass/fail count, grepping a run's output
+  away, or assuming a rerun that passed meant the first run was fine.
+- DECISION: keep the diagnostic, not just the assertion. The test now prints the
+  child's stderr and stdout in the failure message, and it reclaims the tmp dir
+  the deliberately-abrupt child leaves behind.
+- DEAD CODE: `freePort()` created its `used` set inside the function, so it
+  never remembered one port, and `p > 65500` fell through the loop and returned
+  an out-of-range port. Fixed to a module-level set with the range actually
+  checked, and a comment stating it is a per-process counter rather than a real
+  probe for a free port, so nobody builds on the stronger claim.
+- EVIDENCE: after the changes, 11 consecutive full unit runs at 117 pass 0 fail,
+  against 2 failures in the 6 runs before. Stated honestly: one unexplained
+  116/117 run occurred immediately after the final edit and did not reproduce in
+  the following 11 runs. The flake is reduced, not proven eliminated, and the
+  captured stderr is what will make the next occurrence diagnosable rather than
+  another mystery.
