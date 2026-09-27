@@ -154,3 +154,27 @@ Run locally at the end of each phase:
   `npm run test:integration` 15/15; `npm audit --omit=dev` 0; 0 leftover
   `/tmp/arugen-b8-*`; no orphan processes; production `/api/health` 200 with
   PID 1639 unchanged.
+
+## Unauthenticated Pi-hole data exposure closed; public surface locked by test
+- Three Pi-hole paths were reachable without any token because the global
+  `/api` middleware exempted them: `/api/apps/pihole/status` (full snapshot:
+  default gateway IP, container internals, port-53 process owners, gravity and
+  query statistics, versions), `/api/pihole/health` (internal Pi-hole URL plus
+  an FTL login per anonymous request) and `/api/apps/pihole/health`.
+- The frontend calls all three through `api()`, which attaches the Bearer
+  token, so no user-facing behaviour depended on them being public. The
+  allowlist is now `/login`, `/refresh`, `/health`, `/health/ready`,
+  `/bootstrap`, `/system/uptime`, with the justification for each recorded in
+  the code.
+- `test/security.test.js` had asserted `/api/pihole/health` was public; that
+  expectation is inverted to 401-without-token and 200-with-token, and its
+  Pi-hole health probe now authenticates so it stops skipping for the wrong
+  reason.
+- `test/public-api-surface.test.js` (5/5) pins the allowlist structurally and
+  asserts 401 for sensitive and non-existent `/api` paths without a token.
+- Housekeeping: 50 stale `/tmp/arugen-test-*` directories (404 KB total) from
+  earlier aborted and failed runs were removed. Measured first: a clean
+  integration run leaves the count unchanged (50 to 50), so this was residue,
+  not a live leak, and no running process held any of them.
+- Evidence: integration 16 suites PASS; unit 115 pass 0 fail; audit 0;
+  production `/api/health` 200 with PID 1639 unchanged.

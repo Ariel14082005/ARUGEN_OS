@@ -7,16 +7,19 @@ DEADLINE_UTC:
 2026-09-29 07:18:33 UTC
 
 CURRENT_PHASE:
-B8 DONE — the Update Manager's `apply()`/`rollback()` are now executed end to
-end against a throwaway git fixture, and a real false-conflict bug in the
-stash handling was found and fixed while writing that test. Backup/restore
-audit (B6) done, B7 deliberately deferred. Nothing P0/P1 open.
+Security sweep of the tokenless allowlist: three Pi-hole endpoints were
+readable without any token and leaked LAN topology, container internals,
+port-53 process owners and query statistics. Removed from the allowlist and
+locked with test/public-api-surface.test.js. B8 done, B7 deferred. No P0/P1
+open.
 
 CURRENT_PRIORITY:
 P2 — no P0/P1 open
+LAST_VERIFIED_COMMIT:
+26ddd9d (fix(security): stop exposing Pi-hole status, health and version publicly)
 
 LAST_VERIFIED_COMMIT:
-(pending) test(update): prove apply/rollback end to end, fix false stash conflict
+c116eab (test(update): execute apply/rollback end to end, fix false stash conflict)
 2090393 (fix(update): strengthen the post-update gate and stop overclaiming (P1))
 e6c95ce (test(security): assert admin+CSRF on every mutating route (P1 gate))
 32b8133 (feat(system): expose explicit cache age and staleness in API (P2, sec 41))
@@ -78,7 +81,15 @@ OPEN_BLOCKERS:
    process.exit() race (72cd7a6); harness-orphan.test.js counted freshly
    reaped zombies as orphans (438c512). Both verified by repeated runs.
 9. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
-10. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
+10. Unauthenticated Pi-hole exposure closed in 26ddd9d: `/api/apps/pihole/
+   status`, `/api/pihole/health` and `/api/apps/pihole/health` were exempt from
+   the global `/api` auth middleware and returned gateway IP, container
+   internals, port-53 owners, query stats and the internal Pi-hole URL to
+   anonymous callers; all three are only used by frontend code that already
+   sends a token. Allowlist cut to 6 entries, and
+   test/public-api-surface.test.js (5/5) now pins it structurally and asserts
+   401 for /api paths outside it, including non-existent ones.
+11. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
    against a throwaway git repository holding copies of the real
    `services/*.js`, so the shipped updater is the code under test while the
    real repo cannot be pulled/reset/stashed. Writing it exposed a real bug:
@@ -89,8 +100,7 @@ OPEN_BLOCKERS:
    0 leftover /tmp dirs, no orphans. B7 remains the only open backlog item.
 
 CURRENT_FILES:
-test/update-apply.test.js (new), services/update.js (stash fix),
-package.json (test:unit), .arugen/{BACKLOG,DECISIONS,SPRINT_STATE}.md.
+none — working tree clean at 26ddd9d, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -137,4 +147,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 16:14:00 UTC (elapsed 32127s of 172800s; remaining 140673s)
+2026-09-27 16:26:00 UTC (elapsed 32847s of 172800s; remaining 139953s)

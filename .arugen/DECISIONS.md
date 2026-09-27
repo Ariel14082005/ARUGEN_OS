@@ -303,3 +303,38 @@ code path that would run one, plus a test. Production server untouched
 - IMPACT: no production file or process was touched; `/api/health` 200
   throughout, PID 1639 unchanged. The test is excluded from the post-pull
   gate's own suite because it invokes `apply()`/`rollback()`, `npm ci` and git.
+
+## 2026-09-27 - The tokenless allowlist is an attack surface, not a convenience list
+- FINDING: the global `app.use('/api')` middleware exempted nine paths from
+  auth. Three were Pi-hole endpoints that no pre-login flow needs:
+  `/api/apps/pihole/status` returned the whole snapshot to anonymous callers
+  (default gateway IP = LAN topology, container name/image/id/state, the
+  process owners of port 53, gravity sizes, query totals, versions);
+  `/api/pihole/health` returned the configured internal Pi-hole URL and did an
+  FTL login on every anonymous request; `/api/apps/pihole/health` returned
+  health. The only callers are frontend pages using `api()`, which already sends
+  the Bearer token, so the exemptions cost security and bought nothing.
+- DECISION: allowlist reduced to `/login`, `/refresh`, `/health`,
+  `/health/ready`, `/bootstrap`, `/system/uptime`, with the reason for each
+  written beside it. Adding a public endpoint now requires editing a list that
+  explains itself.
+- DECISION: lock it with a structural assertion plus a black-box sweep, in
+  `test/public-api-surface.test.js`. The structural half compares the literal in
+  server.js against the approved set, so a new public endpoint is visible in
+  review; the black-box half asserts 401 for sensitive and non-existent `/api`
+  paths without a token, which also means a route that does not exist yet cannot
+  leak later without a deliberate change.
+- DECISION: `/api/bootstrap` stays public. It leaks SMART device names, tool
+  versions and whether users exist, but the installer screen needs it before any
+  account exists, and trimming the disk detail would remove the one thing that
+  makes the screen useful. Accepted and documented rather than silently left.
+- SELF-CORRECTION: my first pass at this audit used a regex that only looked
+  for inline per-route guards and reported `/api/backup`, `/api/update/apply`
+  and `/api/system/uptime` as unauthenticated. All wrong: auth is a global
+  middleware, and Pi-hole routes live in `routes/pihole.js`, not server.js. Two
+  nearly opposite false conclusions from grepping one file. The fix was to read
+  the middleware and the route module before claiming anything, and to assert
+  behaviour over HTTP instead of trusting a source parse.
+- EVIDENCE: public-api-surface 5/5; security.test.js 37 pass 0 fail 1 skip;
+  integration 16 suites PASS; unit 115 pass 0 fail; audit 0; production
+  `/api/health` 200, PID 1639 unchanged.
