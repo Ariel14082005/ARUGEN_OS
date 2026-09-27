@@ -8,7 +8,7 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const { test, describe } = require('node:test');
+const { test, describe, after } = require('node:test');
 const assert = require('node:assert');
 
 // Set env SEBELUM require agar paths.js/users.js menghitung jalur canonical.
@@ -131,4 +131,11 @@ describe('Legacy migration (M7)', () => {
     // tanpa legacy (Source/data mungkin ada; kita tak berasumsi) — pastikan tidak throw
     assert.doesNotThrow(() => usersMgr.migrateLegacy());
   });
+});
+
+// Bersihkan temp dir test ini. Tanpa ini setiap run `npm run test:unit`
+// meninggalkan satu /tmp/arugen-m7-* menggantung; di perangkat dengan
+// /tmp tmpfs (RAM) itu akumulasi nyata, bukan sekadar file kosong.
+after(() => {
+  try { fs.rmSync(TMP, { recursive: true, force: true }); } catch {}
 });

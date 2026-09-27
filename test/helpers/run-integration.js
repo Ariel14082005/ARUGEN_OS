@@ -28,6 +28,7 @@ const INTEGRATION_FILES = [
   'files-access.test.js',
   'firewall-selflock.test.js',
   'log-injection.test.js',
+  'mutation-authz.test.js',
   'pihole-config.test.js',
   'rbac-network-read.test.js',
   'security.test.js',
