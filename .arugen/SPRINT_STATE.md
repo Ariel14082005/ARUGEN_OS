@@ -44,11 +44,14 @@ OPEN_BLOCKERS:
    replace every manifest with one file; overstated "fail-safe" comment
    replaced with per-target atomicity. B7 opened for the pihole merge gap,
    deliberately deferred because it needs Pi-hole quiesced.
-4. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
+4. docs/SPRINT-LOG.md did not exist; created from verified `git log` (all 30
+   cited hashes checked against history). Note: no doc actually required it,
+   the earlier checkpoint asserting a release-checklist requirement was wrong.
+5. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
    450 ms window and its 'exc' snippet could truncate stderr via a
    process.exit() race (72cd7a6); harness-orphan.test.js counted freshly
    reaped zombies as orphans (438c512). Both verified by repeated runs.
-5. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
+6. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
 
 CURRENT_FILES:
 none — working tree clean at 9a7d5a0, in sync with origin/main.
@@ -74,10 +77,10 @@ ATTEMPTS:
 - Anti-loop honoured: no failing patch was retried a third time.
 
 NEXT_TASK:
-P1 — docs/SPRINT-LOG.md does not exist although the release checklist
-requires a sprint log. Create it from the verified git history and
-`.arugen/DECISIONS.md` so the release record is real rather than missing.
-Then P2 — B5: explicit stale-data signalling for /api/system (section 41).
+P2 — B5: explicit stale-data signalling for /api/system (section 41). TTL and
+single-flight exist, but the response does not tell the client whether the
+payload is fresh or served from a stale cache entry. Additive field only; keep
+the existing cache keys and do not lengthen TTLs.
 
 NEXT_COMMAND:
 `cd /mnt/harddisk/ARUGEN_OS/Source && git log --oneline -20`
@@ -95,4 +98,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 14:41:02 UTC (elapsed 28649s of 172800s; remaining 144151s)
+2026-09-27 14:37:08 UTC (elapsed 26315s of 172800s; remaining 146485s)
