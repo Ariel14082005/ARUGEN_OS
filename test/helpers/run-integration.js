@@ -24,6 +24,7 @@ const INTEGRATION_FILES = [
   'app-input.test.js',
   'auth-access.test.js',
   'auth-constant-time.test.js',
+  'change-password.test.js',
   'files-access.test.js',
   'firewall-selflock.test.js',
   'log-injection.test.js',

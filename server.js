@@ -1335,19 +1335,29 @@ app.put('/api/files', (req, res) => {
 // ==========================================
 const changePwLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: LOGIN_LIMIT_MAX, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak percobaan.' } });
 app.post('/api/change-password', changePwLimiter, async (req, res) => {
+  const who = req.tokenRec; // middleware /api sudah pastikan admin + CSRF
   const { oldPassword, newPassword } = req.body || {};
+  if (!who || !who.username) return res.status(401).json({ error: 'Sesi tidak valid.' });
   if (!oldPassword || !newPassword) return res.status(400).json({ error: 'Field tidak lengkap.' });
   if (newPassword.length < 10) return res.status(400).json({ error: 'Password baru minimal 10 karakter.' });
-  const ok = await bcrypt.compare(oldPassword, ADMIN_HASH);
-  if (!ok) { secLog('CHANGE_PW_FAIL', 'Password lama salah', req.ip); return res.status(401).json({ error: 'Password lama salah.' }); }
-  const newHash = await bcrypt.hash(newPassword, 12);
-  const envPath = ENV_FILE;
-  let env = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
-  env = env.includes('ADMIN_HASH=') ? env.replace(/^ADMIN_HASH=.*$/m, 'ADMIN_HASH=' + newHash) : env + '\nADMIN_HASH=' + newHash;
-  fs.writeFileSync(envPath, env, { mode: 0o600 });
-  ADMIN_HASH = newHash; // langsung aktif tanpa restart
+  // Verifikasi + update di users.json (canonical auth) utk user yg login.
+  const mv = usersMgr.changePassword(who.username, oldPassword, newPassword);
+  if (!mv.ok) {
+    secLog('CHANGE_PW_FAIL', mv.reason === 'invalid' ? 'Password lama salah' : mv.error, req.ip);
+    return res.status(mv.reason === 'invalid' ? 401 : 400).json({ error: mv.error || 'Gagal mengganti password.' });
+  }
+  // Untuk user 'admin', selaraskan ADMIN_HASH env (.env) agar seed-on-restart &
+  // kompatibilitas legacy tetap konsisten dengan auth canonical.
+  if (who.username === 'admin') {
+    const newHash = bcrypt.hashSync(newPassword, 12);
+    const envPath = ENV_FILE;
+    let env = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
+    env = env.includes('ADMIN_HASH=') ? env.replace(/^ADMIN_HASH=.*$/m, 'ADMIN_HASH=' + newHash) : env + '\nADMIN_HASH=' + newHash;
+    fs.writeFileSync(envPath, env, { mode: 0o600 });
+    ADMIN_HASH = newHash; // sinkron untuk kompat
+  }
   validAccessTokens.clear(); validRefreshTokens.clear();
-  secLog('CHANGE_PW_OK', 'Password diganti & aktif', req.ip);
+  secLog('CHANGE_PW_OK', `password ${who.username} diganti & aktif`, req.ip);
   res.json({ success: true, message: 'Password diganti. Silakan login ulang.' });
 });
 

@@ -154,4 +154,28 @@ function deleteUser(username, currentUser) {
   return { ok: true };
 }
 
-module.exports = { MAX_USERS, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };
+// Ganti password utk satu user (dipanggil oleh /api/change-password).
+// Meng-update hash di users.json (canonical auth store) — BUKAN cuma env.
+// Verifikasi old password dulu; reject new yang lemah/short (<10).
+// Anti username enumeration: user tak dikenal tetap jalanbcrypt dummy (constant-time).
+function changePassword(username, oldPassword, newPassword) {
+  const raw = loadRaw(); // satu snapshot utk baca+mutasi+sarapan (hindari mismatch)
+  const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user) {
+    bcrypt.compareSync(String(oldPassword || ''), _cachedDummy);
+    return { ok: false, error: 'User tidak ditemukan.' };
+  }
+  if (!bcrypt.compareSync(String(oldPassword || ''), user.hash)) {
+    return { ok: false, reason: 'invalid', error: 'Password lama salah.' };
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < 10) {
+    return { ok: false, error: 'Password baru minimal 10 karakter.' };
+  }
+  user.hash = bcrypt.hashSync(newPassword, 12);
+  user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true, user: { username: user.username, role: user.role } };
+}
+
+module.exports = { MAX_USERS, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };

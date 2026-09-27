@@ -88,6 +88,10 @@ Prioritas (paling penting dulu):
 - [x] Perf `/api/system` single-flight: koalesensikan cache-miss stampede (banyak client
       poll bersamaan) → satu komputasi `lsblk`+`si.*`; suite `test/system-singleflight.test.js`
       (burst 8 serentak → semua 200, hostname konsisten).
+- [x] RELEASE-READY (P0/P2) — `change-password` kini memperbarui hash di users.json
+      (canonical auth yg dipakai login) via `usersMgr.changePassword`, TIDAK hanya env
+      `ADMIN_HASH` (fix auth-bypass-agnosia: password baru tak pernah berlaku). Suite uji
+      `test/change-password.test.js` + unit `users-store.test.js`.
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).

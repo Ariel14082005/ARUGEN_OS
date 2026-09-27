@@ -81,7 +81,39 @@ describe('Users store centralized (M7)', () => {
     // store tetap di jalur canonical (tidak bergeser)
     assert.strictEqual(usersMgr.USERS_FILE, path.join(TMP, 'auth', 'users.json'));
   });
+
+  test('changePassword: old salah ditolak, old benar mengganti hash, persist ke disk', () => {
+    const u = 'pw_' + Date.now().toString(36);
+    usersMgr.addUser(u, 'oldpass12345', 'user');
+    try {
+      // password lama salah -> ditolak, hash tidak berubah
+      const wrong = usersMgr.changePassword(u, 'salahpass', 'newpass12345');
+      assert.strictEqual(wrong.ok, false);
+      assert.ok(usersMgr.verifyPassword(u, 'oldpass12345', createDummyHash()).ok, 'hash lama tetap');
+
+      // password baru pendek -> ditolak
+      const weak = usersMgr.changePassword(u, 'oldpass12345', 'short');
+      assert.strictEqual(weak.ok, false);
+
+      // benar -> hash berubah
+      const good = usersMgr.changePassword(u, 'oldpass12345', 'newpass12345');
+      assert.strictEqual(good.ok, true);
+      assert.ok(usersMgr.verifyPassword(u, 'newpass12345', createDummyHash()).ok, 'new berlaku');
+      assert.ok(!usersMgr.verifyPassword(u, 'oldpass12345', createDummyHash()).ok, 'old ditolak');
+
+      // persist: reload dari disk punya hash baru
+      const onDisk = JSON.parse(fs.readFileSync(usersMgr.USERS_FILE, 'utf8'));
+      const diskUser = onDisk.users.find(x => x.username === u);
+      assert.ok(bcryptComparePass('newpass12345', diskUser.hash), 'hash di disk mencocokkan new');
+    } finally {
+      usersMgr.deleteUser(u, 'user');
+    }
+  });
 });
+
+function createDummyHash() { return '$2b$10$xODnfKQ0euXfGzoJdmq8qOo8X.NLi0Pl/ZuKLwHcoMYoPpSD/uqSi'; }
+const bcryptjs = require('bcryptjs');
+function bcryptComparePass(pass, hash) { return bcryptjs.compareSync(pass, hash); }
 
 describe('Legacy migration (M7)', () => {
   test('idempoten: canonical ada -> migrateLegacy tidak menimpa', () => {

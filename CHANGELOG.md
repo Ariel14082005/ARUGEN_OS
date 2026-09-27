@@ -73,6 +73,15 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   `lsblk`+`si.*`, sisanya menunggu hasil sama) — cegah N-kali subproses pada STB 2GB.
   Suite uji `test/system-singleflight.test.js` (burst 8 × serentak → semua 200, hostname
   konsisten).
+- **P0 — `change-password` TIDAK memperbarui auth canonical (users.json)**: versi lama
+  hanya menulis hash baru ke `ADMIN_HASH` env/.env padahal LOGIN memakai
+  `usersMgr.verifyPassword` (users.json) → setelah ganti-password "berhasil", login dgn
+  password BARU tetap gagal (dan yang LAMA masih berlaku). Perbaiki:
+  `usersMgr.changePassword()` memperbarui hash di users.json (atomik, constant-time),
+  route `/api/change-password` memakai user terautentikasi, dan menyinkronkan `ADMIN_HASH`
+  env utk user `admin` (seed-on-restart). Suite uji `test/change-password.test.js`
+  (workflow penuh: ganti → baru berlaku, lama ditolak, pulihkan) + unit
+  `users-store.test.js`.
 
 ## [5.7.0-beta] — 2026-09-21
 
