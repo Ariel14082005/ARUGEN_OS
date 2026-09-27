@@ -376,13 +376,21 @@ app.delete('/api/users', (req, res) => {
 // (lsblk + si.* subproses). Mencegah lsblk berjalan tiap-poll pada banyak client.
 let systemCache = null, systemCacheAt = 0;
 const SYSTEM_CACHE_TTL = 2000;
+// Single-flight: banyak client di-poll dash (`/api/system` tiap 5s, TTL 2s) bisa
+// menyentuh cache yang kedaluwarsa BERSAMAAN (cache-miss stampede). Koalesensikan
+// agar HANYA satu komputasi lsblk+si.* dijalankan; yang lain menunggu hasil sama.
+let systemInFlight = null;
 app.get('/api/system', async (req, res) => {
   try {
     const now = Date.now();
     if (systemCache && now - systemCacheAt < SYSTEM_CACHE_TTL) {
       return res.json(systemCache);
     }
-    const [mem, cpu, fsList, osInfo, temp] = await Promise.all([
+    if (systemInFlight) return res.json(await systemInFlight);
+    // Pemanggil pertama men-set in-flight; sisanya bergabung pada promise yang sama.
+    systemInFlight = (async () => {
+      try {
+        const [mem, cpu, fsList, osInfo, temp] = await Promise.all([
       si.mem(), si.currentLoad(), si.fsSize(), si.osInfo(), si.cpuTemperature()
     ]);
     // Agregasi physical disk: setiap partition/mount ditimbang ke parent disk.
@@ -524,10 +532,14 @@ app.get('/api/system', async (req, res) => {
       },
       disks
     };
-    systemCache = payload;
-    systemCacheAt = Date.now();
-    res.json(payload);
+        systemCache = payload;
+        systemCacheAt = Date.now();
+        return payload;
+      } catch (err) { throw err; }
+    })();
+    return res.json(await systemInFlight);
   } catch (err) { res.status(500).json({ error: err.message }); }
+  finally { systemInFlight = null; }
 });
 
 let lastRebootAt = 0;

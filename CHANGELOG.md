@@ -68,6 +68,11 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 - **RBAC — backup list admin-only**: `GET /api/backup` kini `requireAdmin` (ekspos absolute
   `BACKUP_DIR` + daftar arsip). Backup page `data-admin`; API enforce. Suite RBAC jadi 8
   endpoint × 3 role (24 test).
+- **Perf — `/api/system` single-flight (cache stampede)**: banyak client dashboard yang
+  mem-poll bersamaan saat cache 2s kedaluwarsa kini DIKOALESENSIKAN (satu komputasi
+  `lsblk`+`si.*`, sisanya menunggu hasil sama) — cegah N-kali subproses pada STB 2GB.
+  Suite uji `test/system-singleflight.test.js` (burst 8 × serentak → semua 200, hostname
+  konsisten).
 
 ## [5.7.0-beta] — 2026-09-21
 

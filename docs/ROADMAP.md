@@ -85,6 +85,9 @@ Prioritas (paling penting dulu):
       endpoint × 3 role (21 test).
 - [x] RBAC backup-list admin-gate: `GET /api/backup` kini `requireAdmin` (ekspos absolute
       `BACKUP_DIR` + daftar arsip). Suite RBAC jadi 8 endpoint × 3 role (24 test).
+- [x] Perf `/api/system` single-flight: koalesensikan cache-miss stampede (banyak client
+      poll bersamaan) → satu komputasi `lsblk`+`si.*`; suite `test/system-singleflight.test.js`
+      (burst 8 serentak → semua 200, hostname konsisten).
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).

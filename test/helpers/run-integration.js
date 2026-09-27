@@ -31,6 +31,7 @@ const INTEGRATION_FILES = [
   'rbac-network-read.test.js',
   'security.test.js',
   'security2.test.js',
+  'system-singleflight.test.js',
   'terminal-security.test.js',
   'web-hardening.test.js'
 ];
