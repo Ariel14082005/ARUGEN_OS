@@ -92,6 +92,12 @@ async function createBackup() {
   if (hasUsers) args.push('users.json');
   await execFileAsync('tar', args, { timeout: 120000 });
 
+  // Arsip memuat .env (ADMIN_HASH, PIHOLE_PASSWORD, secret lain) + users.json
+  // (hash bcrypt). `tar -czf` membuat file dengan 0666 & ~umask, yaitu 0644 di
+  // umask 022 — artinya user lokal lain bisa membacanya lewat direktori backup
+  // yang 0755. Set 0600 eksplisit setelah arsip jadi.
+  try { fs.chmodSync(dest, 0o600); } catch (e) { console.error('[backup] chmod arsip gagal:', e.message); }
+
   fs.rmSync(tmpDir, { recursive: true, force: true });
   applyRetention();
   return { success: true, name, path: dest, count: files.length };
@@ -157,8 +163,21 @@ function validateTarListing(stdout) {
 //      hardlink / special — SEBELUM ekstraksi (cegah symlink-follow keluar staging).
 //   3) Ekstrak ke staging (--no-same-owner --no-same-permissions).
 //   4) Validasi manifest yang mungkin ada.
-//   5) COMMIT: pindahkan dari staging ke lokasi aktif. Bila ada yang gagal,
-//      seluruh restore dibatalkan (fail-safe, tidak membiarkan state setengah).
+//   5) COMMIT: terapkan dari staging ke lokasi aktif.
+//
+// CATATAN KEJUJURAN (atomicitas) — JANGAN klaim "rollback atomik" untuk
+// seluruh restore; itu tidak benar dan tidak diklaim di sini:
+//   - .env dan users.json : atomic per-file (tulis ke .restore-tmp lalu rename).
+//   - apps/               : atomic per-direktori (swapDir: salin ke sibling,
+//                          lalu tukar dengan rename; rollback bila gagal).
+//   - app_data/pihole/*   : MERGE, bukan replace. cpSync menimpa file yang ada
+//                          tanpa menghapusnya, dan TIDAK atomic. Kegagalan di
+//                          tengah dapat menyisakan sebagian file Pi-hole
+//                          ter-update sementara sisanya belum.
+// Jadi: kegagalan validate/extract membatalkan SEMUA (belum ada yang ditulis),
+// sedangkan kegagalan saat commit dapat meninggalkan pihole ter-update
+// sebagian. Kegagalan pihole masih bisa diperbaiki: data itu milik container,
+// state otoritatif host.
 async function restoreBackup(name) {
   validateArchive(name);
   const file = path.join(BACKUP_DIR, name);
@@ -189,7 +208,7 @@ async function restoreBackup(name) {
     const usersPresent = fs.existsSync(path.join(tmpDir, 'users.json'));
     const mapRestore = [
       [path.join(tmpDir, '.env'), ENV_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }],
-      [path.join(tmpDir, 'apps'), path.join(ROOT, 'apps'), (src, dst) => { fs.rmSync(dst, { recursive: true, force: true }); fs.cpSync(src, dst, { recursive: true }); }],
+      [path.join(tmpDir, 'apps'), path.join(ROOT, 'apps'), (src, dst) => { swapDir(src, dst); }],
       [path.join(tmpDir, 'app_data/pihole/etc-pihole'), path.join(ROOT, 'app_data/pihole/etc-pihole'), (src, dst) => { fs.cpSync(src, dst, { recursive: true }); }],
       (usersPresent ? [path.join(tmpDir, 'users.json'), USERS_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }] : null)
     ].filter(Boolean);
@@ -215,10 +234,46 @@ function safeCopy(src, dst, mode) {
   fs.renameSync(tmp, dst);
 }
 
+// Ganti direktori secara atomik: salin ke direktori sibling lebih dulu (selalu satu
+// filesystem dengan tujuan, jadi rename tidak akan jadi cross-device), baru
+// tukar dengan rename. Versi lama memakai rmSync(dst) + cpSync(src, dst):
+// rmSync menghapus tree manifest LIVE lebih dulu, sehingga kegagalan cp
+// menyisakan apps/ hilang atau terisi separuh — kehilangan data persis pada
+// operasi yang dimaksudkan memulihkan data.
+//
+// Di sini dst tidak pernah hilang maupun terisi sebagian: hanya rename. Bila
+// rename kedua gagal, tree lama dikembalikan.
+function swapDir(src, dst) {
+  // Sumber WAJIB direktori. validateTarListing hanya menolak tipe selain
+  // '-'/'d', jadi entri file biasa bernama 'apps' di arsip akan lolos validasi.
+  // Tanpa guard ini cpSync menyalin file itu, lalu rename menimpa pohon apps/
+  // yang live dengan satu file — seluruh manifest hilang. Periksa SEBELUM
+  // menyentuh apa pun.
+  let srcStat;
+  try { srcStat = fs.statSync(src); } catch (e) { throw new Error('sumber tidak terbaca: ' + e.message); }
+  if (!srcStat.isDirectory()) throw new Error('sumber bukan direktori: ' + src);
+  const newDir = dst + '.restore-new';
+  const oldDir = dst + '.restore-old';
+  try { fs.rmSync(newDir, { recursive: true, force: true }); fs.rmSync(oldDir, { recursive: true, force: true }); } catch {}
+  // Salin dulu ke staging: kegagalan di sini belum menyentuh tree aktif.
+  fs.cpSync(src, newDir, { recursive: true });
+  let hadOld = false;
+  try {
+    if (fs.existsSync(dst)) { fs.renameSync(dst, oldDir); hadOld = true; }
+    fs.renameSync(newDir, dst);
+  } catch (e) {
+    // Rollback: kembalikan tree lama bila sempat dipindah dan dst kosong.
+    try { if (hadOld && fs.existsSync(oldDir) && !fs.existsSync(dst)) fs.renameSync(oldDir, dst); } catch {}
+    try { fs.rmSync(newDir, { recursive: true, force: true }); } catch {}
+    throw e;
+  }
+  try { fs.rmSync(oldDir, { recursive: true, force: true }); } catch {}
+}
+
 // Staging copy utk backup (dari path canonical luar ROOT ke /tmp staging), mode aman.
 function copyToStaging(src, dst, mode) {
   fs.copyFileSync(src, dst);
   if (mode) fs.chmodSync(dst, mode);
 }
 
-module.exports = { createBackup, listBackups, restoreBackup, applyRetention, BACKUP_DIR, unsafeTarEntry, validateTarListing };
+module.exports = { createBackup, listBackups, restoreBackup, applyRetention, BACKUP_DIR, unsafeTarEntry, validateTarListing, swapDir };
