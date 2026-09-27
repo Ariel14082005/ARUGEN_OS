@@ -49,6 +49,12 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   (`<xA>` dst) — mencegah log-injection/poisoning (user password-alias gagal membuat baris
   log palsu, ANSI escape tak menuai log). Ditambah suite uji `test/log-injection.test.js`
   (newline tak bisa memulai baris palsu; kontrol tak tersisa mentah).
+- **Job-mutex timeout observability (production reliability)**: `jobs.acquire()` kini
+  menerima observer `onTimeout(name, ms)` yang dipanggil saat lock ter-auto-release karena
+  melebihi budget — memberi sinyal audit bahwa operasi (backup/restore/update/reboot)
+  berpotensi masih berjalan & bisa overlap dgn tugas berikutnya. Di-wire ke `secLog`
+  (`JOB_TIMEOUT`) di kelima titik acquisisi. Ditambah unit test `test/jobs-mutex.test.js`
+  (fail-fast, release bersih tanpa onTimeout, timeout memicu onTimeout).
 
 ## [5.7.0-beta] — 2026-09-21
 

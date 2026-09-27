@@ -73,6 +73,9 @@ Prioritas (paling penting dulu):
 - [x] Security-log injection hardening: `secLog` sanitasi CR/LF & kontrol (C0/C1) pada
       field audit berisi input user → cegah log-poisoning/line-forgery; tambah suite uji
       `test/log-injection.test.js` (newline tak bisa membuka baris palsu).
+- [x] Job-mutex timeout observability: `jobs.acquire()` support `onTimeout` observer → audit
+      `JOB_TIMEOUT` bila lock auto-release karena operasi melebihi budget (potensi overlap);
+      unit test `test/jobs-mutex.test.js`.
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).

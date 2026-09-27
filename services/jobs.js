@@ -28,7 +28,16 @@ function acquire(name, opts = {}) {
   return new Promise((resolve, reject) => {
     if (held !== null) return reject(new Error('Tugas lain sedang berjalan: ' + held + '. Silakan coba lagi.'));
     held = name;
-    heldTimer = setTimeout(() => { if (held === name) { held = null; heldTimer = null; } }, timeoutMs);
+    heldTimer = setTimeout(() => {
+      if (held === name) {
+        held = null;
+        heldTimer = null;
+        // Observabilitas: tugas melewati time-out walau belum release — harus
+        // tampil di audit agar operator melihat operasi yang melebihi budget
+        // (berpotensi masih berjalan & bisa overlap dgn tugas berikutnya).
+        if (typeof opts.onTimeout === 'function') opts.onTimeout(name, timeoutMs);
+      }
+    }, timeoutMs);
     resolve({ name, release: () => release(name) });
   });
 }

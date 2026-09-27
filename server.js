@@ -545,7 +545,7 @@ app.post('/api/system/reboot', async (req, res) => {
     return res.status(403).json({ error: 'Konfirmasi diperlukan: masukkan password Anda untuk reboot.' });
   }
   // Mutex: tidak boleh reboot saat ada operasi lain (update/backup/restore).
-  const lease = await jobs.acquire('reboot', { timeoutMs: 30000 }).catch(() => null);
+  const lease = await jobs.acquire('reboot', { timeoutMs: 30000, onTimeout: (n, ms) => secLog('JOB_TIMEOUT', `${n} melebihi ${ms}ms`, req.ip) }).catch(() => null);
   if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan. Coba lagi setelah selesai.' });
   lastRebootAt = now;
   secLog('REBOOT', 'Perintah reboot (re-auth ok)', req.ip);
@@ -647,7 +647,7 @@ app.get('/api/backup', (req, res) => {
 app.post('/api/backup', async (req, res) => {
    let lease = null;
    try {
-     lease = await jobs.acquire('backup', { timeoutMs: 300000 }).catch(() => null);
+     lease = await jobs.acquire('backup', { timeoutMs: 300000, onTimeout: (n, ms) => secLog('JOB_TIMEOUT', `${n} melebihi ${ms}ms`, req.ip) }).catch(() => null);
      if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan. Coba lagi.' });
      const r = await backupMgr.createBackup();
      secLog('BACKUP_CREATE', 'arsip: ' + (r.file || '-'), req.ip);
@@ -661,7 +661,7 @@ app.post('/api/backup', async (req, res) => {
    if (!name || typeof name !== 'string') return res.status(400).json({ error: 'Nama backup wajib diisi' });
    let lease = null;
    try {
-     lease = await jobs.acquire('restore', { timeoutMs: 300000 }).catch(() => null);
+     lease = await jobs.acquire('restore', { timeoutMs: 300000, onTimeout: (n, ms) => secLog('JOB_TIMEOUT', `${n} melebihi ${ms}ms`, req.ip) }).catch(() => null);
      if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan. Coba lagi.' });
      const r = await backupMgr.restoreBackup(name);
      secLog('BACKUP_RESTORE', 'dari: ' + name, req.ip);
@@ -793,9 +793,9 @@ app.get('/api/update/status', async (req, res) => {
 app.post('/api/update/apply', async (req, res) => {
    let lease = null;
    try {
-     lease = await jobs.acquire('update', { timeoutMs: 300000 }).catch(() => null);
-     if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan (update/pembackup/restore). Coba lagi.' });
-     secLog('UPDATE_APPLY', 'mulai update (branch target)', req.ip);
+lease = await jobs.acquire('update', { timeoutMs: 300000, onTimeout: (n, ms) => secLog('JOB_TIMEOUT', `${n} melebihi ${ms}ms`, req.ip) }).catch(() => null);
+      if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan (update/pembackup/restore). Coba lagi.' });
+      secLog('UPDATE_APPLY', 'mulai update (branch target)', req.ip);
      const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false });
      validAccessTokens.clear();
      secLog('UPDATE_APPLY_OK', 'update selesai, re-login wajib', req.ip);
@@ -807,9 +807,9 @@ app.post('/api/update/apply', async (req, res) => {
  app.post('/api/update/rollback', async (req, res) => {
    let lease = null;
    try {
-     lease = await jobs.acquire('update', { timeoutMs: 300000 }).catch(() => null);
-     if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan (update/pembackup/restore). Coba lagi.' });
-     secLog('UPDATE_ROLLBACK', 'mulai rollback', req.ip);
+lease = await jobs.acquire('update', { timeoutMs: 300000, onTimeout: (n, ms) => secLog('JOB_TIMEOUT', `${n} melebihi ${ms}ms`, req.ip) }).catch(() => null);
+      if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan (update/pembackup/restore). Coba lagi.' });
+      secLog('UPDATE_ROLLBACK', 'mulai rollback', req.ip);
      const r = await updateMgr.rollback();
      validAccessTokens.clear();
      secLog('UPDATE_ROLLBACK_OK', 'rollback selesai, re-login wajib', req.ip);
