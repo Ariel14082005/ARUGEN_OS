@@ -547,7 +547,14 @@ app.post('/api/system/reboot', async (req, res) => {
 // ==========================================
 // 1.1 SERVICES — status layanan utama (anti hardcode, data aktual)
 // ==========================================
+// Cache TTL pendek untuk /api/services — di-poll dashboard tiap 5s, namun
+// berisi health-check Pi-hole (~0.6 s) + docker.ping + tailscale status. Cache
+// mencegah probe mahal berjalan tiap-poll dari banyak client (kedua role).
+let servicesCache = null, servicesCacheAt = 0;
+const SERVICES_CACHE_TTL = 5000;
 app.get('/api/services', async (req, res) => {
+  const now = Date.now();
+  if (servicesCache && now - servicesCacheAt < SERVICES_CACHE_TTL) return res.json(servicesCache);
   const out = {};
   // Arugen OS (proses ini sendiri)
   out['arugen-os'] = { name: 'Arugen OS', status: 'RUNNING', detail: 'PID ' + process.pid };
@@ -575,7 +582,9 @@ app.get('/api/services', async (req, res) => {
     const installed = await run('which', ['tailscale']);
     out['tailscale'] = { name: 'Tailscale', status: installed.ok ? 'STOPPED' : 'NOT_INSTALLED', detail: 'tidak aktif' };
   }
-  res.json({ success: true, services: out });
+  servicesCache = { success: true, services: out };
+  servicesCacheAt = Date.now();
+  res.json(servicesCache);
 });
 
 // ==========================================
@@ -819,7 +828,14 @@ app.get('/api/system/config', (req, res) => {
   res.json({ dataDir: DATA_DIR, appData: APP_DATA, allowedRoots: ALLOWED_ROOTS });
 });
 
+// Cache pendek (5s) utk /api/system/network — polled dashboard tiap 5s dan
+// membungkus si.networkStats() + si.networkInterfaces() (membaca /proc/net +
+// device). Menghindari baca /proc berulang pada banyak client tanpa throttling.
+let netCache = null, netCacheAt = 0;
+const NET_CACHE_TTL = 5000;
 app.get('/api/system/network', async (req, res) => {
+  const now = Date.now();
+  if (netCache && now - netCacheAt < NET_CACHE_TTL) return res.json(netCache);
   try {
     const nets = await si.networkStats();
     const ifaces = await si.networkInterfaces();
@@ -853,7 +869,9 @@ app.get('/api/system/network', async (req, res) => {
       return b.toFixed(1) + ' ' + u[i];
     };
     result.total_rx_tx = fmt(result.total_rx_bytes) + ' / ' + fmt(result.total_tx_bytes);
-    res.json({ success: true, ...result });
+    netCache = { success: true, ...result };
+    netCacheAt = Date.now();
+    res.json(netCache);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
