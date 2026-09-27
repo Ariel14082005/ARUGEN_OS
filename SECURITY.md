@@ -29,7 +29,11 @@ ARUGEN OS menjaga keamanan dengan prinsip berikut:
 
 ### Rahasia / Secret
 
-- Password admin disimpan sebagai **hash** bcrypt di `.env` (mode `0600`).
+- Password pengguna disimpan sebagai **hash** bcrypt di **users store canonical**
+  (`users.json`, mode `0600`) — tempat **satu-satunya** sumber kebenaran autentikasi
+  (`usersMgr.verifyPassword`). `ADMIN_HASH` di `.env` (`0600`) hanyalah *seed* awal saat
+  bootstrap (admin default) dan disinkronkan saat ganti-password user `admin`;
+  ia **bukan** penentu login runtime.
 - Password Pi-hole di-generate acak bila kosong & disimpan di `.env` (`0600`).
 - **Tidak ada secret** di source, di API response, di log (audit `security.log` mencatat event, bukan password/token/hash), di `git diff`, atau di frontend.
 - CI menjalankan **secret scan** untuk `ghp_` / `github_pat_` dan gagal-build bila ketemu.
