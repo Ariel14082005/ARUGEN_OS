@@ -29,6 +29,7 @@ const phHealth = require('./services/pihole/health');
 const phUtil = require('./services/pihole/util');
 const phCfg = require('./services/pihole/config');
 const phHealthChecker = phHealth.createHealthChecker(3000);
+const { runInstall } = require('./services/appstore/install');
 const { DATA_DIR, APP_DATA, ALLOWED_ROOTS } = require('./services/paths');
 // Phase 8.5: mutex in-process untuk serialisasi operasi privileged (update/
 // backup/restore/reboot). Dilibatkan di route, bukan module-level side effect.
@@ -1191,44 +1192,39 @@ app.post('/api/apps/install', async (req, res) => {
       hc.PortBindings[cont] = [{ HostPort: String(p.host) }];
     }
   }
-  try {
-    docker.pull(imageName, (err, stream) => {
-      if (err) return res.status(500).json({ error: err.message });
-      docker.modem.followProgress(stream, async () => {
-        try {
-          // volume: host dir di app_data/arugen-<id>/<suffix> (kecuali system mount)
-          const binds = [];
-          const baseHost = path.join(APP_DATA, containerName);
-          for (const v of m.volumes || []) {
-            if (v.system) { binds.push(v.host + ':' + v.container + (v.readonly ? ':ro' : '')); continue; }
-            const sub = v.host_suffix || 'data';
-            const hp = path.join(baseHost, sub);
-            fs.mkdirSync(hp, { recursive: true });
-            binds.push(hp + ':' + v.container + (v.readonly ? ':ro' : ''));
-          }
-          // environment dari manifest (default / value_from pihole_password)
-          const env = [];
-          for (const e of m.environment || []) {
-            if (e.value_from === 'pihole_password') {
-              const pw = process.env.PIHOLE_PASSWORD || phCfg.PIHOLE_PASSWORD || (phCfg.resolvePassword ? phCfg.resolvePassword() : '');
-              env.push(e.key + '=' + pw);
-            } else if (e.value !== undefined && e.value !== '') {
-              env.push(e.key + '=' + e.value);
-            } else if (e.default !== undefined) {
-              env.push(e.key + '=' + e.default);
-            }
-          }
-          const c = await docker.createContainer({
-            Image: imageName, name: containerName, Env: env,
-            HostConfig: { ...hc, Binds: binds.length ? binds : undefined, RestartPolicy: { Name: 'unless-stopped' } }
-          });
-          await c.start();
-          secLog('APP_INSTALL', `${imageName} sebagai ${containerName}`, req.ip);
-          res.json({ success: true, message: `Aplikasi ${containerName} berhasil diinstal!` });
-        } catch (e) { res.status(500).json({ error: e.message }); }
-      }, () => {});
-    });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  // volume: host dir di app_data/arugen-<id>/<suffix> (kecuali system mount)
+  const binds = [];
+  const baseHost = path.join(APP_DATA, containerName);
+  for (const v of m.volumes || []) {
+    if (v.system) { binds.push(v.host + ':' + v.container + (v.readonly ? ':ro' : '')); continue; }
+    const sub = v.host_suffix || 'data';
+    const hp = path.join(baseHost, sub);
+    fs.mkdirSync(hp, { recursive: true });
+    binds.push(hp + ':' + v.container + (v.readonly ? ':ro' : ''));
+  }
+  // environment dari manifest (default / value_from pihole_password)
+  const env = [];
+  for (const e of m.environment || []) {
+    if (e.value_from === 'pihole_password') {
+      const pw = process.env.PIHOLE_PASSWORD || phCfg.PIHOLE_PASSWORD || (phCfg.resolvePassword ? phCfg.resolvePassword() : '');
+      env.push(e.key + '=' + pw);
+    } else if (e.value !== undefined && e.value !== '') {
+      env.push(e.key + '=' + e.value);
+    } else if (e.default !== undefined) {
+      env.push(e.key + '=' + e.default);
+    }
+  }
+
+  // Logika pull/create/start dipindah ke services/appstore/install.js supaya
+  // jalur gagalnya bisa diuji. Callback error followProgress yang dulu kosong
+  // membuat pull yang gagal di tengah jalur tidak pernah menjawab request.
+  const r = await runInstall(docker, { imageName, containerName, env, binds, hostConfig: hc });
+  if (!r.ok) {
+    secLog('APP_INSTALL_FAIL', `${imageName} (${r.phase}): ${r.error}`, req.ip);
+    return res.status(500).json({ error: `Instalasi gagal (${r.phase}): ${r.error}` });
+  }
+  secLog('APP_INSTALL', `${imageName} sebagai ${containerName}`, req.ip);
+  res.json({ success: true, message: `Aplikasi ${containerName} berhasil diinstal!` });
 });
 
 app.get('/api/apps/catalog', (req, res) => {
