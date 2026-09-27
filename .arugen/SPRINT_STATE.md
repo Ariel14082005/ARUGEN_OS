@@ -14,6 +14,7 @@ CURRENT_PRIORITY:
 P1
 
 LAST_VERIFIED_COMMIT:
+32b8133 (feat(system): expose explicit cache age and staleness in API (P2, sec 41))
 9a7d5a0 (fix(backup): 0600 on secret archives, atomic apps restore (P1/P2))
 438c512 (test(harness): do not count zombies as server orphans)
 72cd7a6 (test(process): remove timing races in process-safety assertions)
@@ -47,14 +48,18 @@ OPEN_BLOCKERS:
 4. docs/SPRINT-LOG.md did not exist; created from verified `git log` (all 30
    cited hashes checked against history). Note: no doc actually required it,
    the earlier checkpoint asserting a release-checklist requirement was wrong.
-5. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
+5. B5 (section 41) DONE in 32b8133: additive `_meta` (cached/coalesced/
+   stale/age_ms/ttl_ms) on the three cached dashboard endpoints, and a failed
+   fresh computation now falls back to the last good payload marked stale
+   instead of 500. stale path is review-verified only, not covered by a test.
+6. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
    450 ms window and its 'exc' snippet could truncate stderr via a
    process.exit() race (72cd7a6); harness-orphan.test.js counted freshly
    reaped zombies as orphans (438c512). Both verified by repeated runs.
-6. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
+7. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
 
 CURRENT_FILES:
-none — working tree clean at 9a7d5a0, in sync with origin/main.
+none — working tree clean at 32b8133, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -77,10 +82,11 @@ ATTEMPTS:
 - Anti-loop honoured: no failing patch was retried a third time.
 
 NEXT_TASK:
-P2 — B5: explicit stale-data signalling for /api/system (section 41). TTL and
-single-flight exist, but the response does not tell the client whether the
-payload is fresh or served from a stale cache entry. Additive field only; keep
-the existing cache keys and do not lengthen TTLs.
+P1 — CI remains unobserved, so treat local evidence as necessary but not
+sufficient. Next evidence-first targets: re-read the release gate list in
+docs/RELEASE.md against what is actually verified, and look for any remaining
+P1 (e.g. a service that still logs secrets, or an endpoint that trusts client
+input for a path). Do not start a refactor that cannot be verified locally.
 
 NEXT_COMMAND:
 `cd /mnt/harddisk/ARUGEN_OS/Source && git log --oneline -20`
@@ -98,4 +104,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 14:37:08 UTC (elapsed 26315s of 172800s; remaining 146485s)
+2026-09-27 14:48:24 UTC (elapsed 26991s of 172800s; remaining 145809s)

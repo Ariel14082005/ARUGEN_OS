@@ -50,7 +50,15 @@ P0/P1 fix (scope freeze).
 - dependency: none
 - risk: LOW; additive response field only
 - estimated effort: 45-60 min
-- status: OPEN — next P2 after B1
+- status: DONE in 32b8133. All three cached dashboard endpoints
+  (/api/system, /api/services, /api/system/network) now return an additive
+  `_meta` with cached/coalesced/stale/age_ms/ttl_ms. A failed fresh
+  computation falls back to the last good payload marked stale instead of
+  returning 500, with the failure still logged. The stale path is
+  review-verified only: no safe fault injection exists to test it.
+- follow-up: the dashboard UI still does not surface `_meta`, so a user
+  cannot see staleness. Deliberately not done blind, because browser
+  verification is unavailable this cycle.
 
 ## B6 — Backup/restore secrets-in-archive review
 - priority: P1
