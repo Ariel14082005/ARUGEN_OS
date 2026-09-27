@@ -60,4 +60,23 @@ P0/P1 fix (scope freeze).
 - dependency: none
 - risk: MEDIUM — touching restore paths on a live STB; must stay in temp dirs
 - estimated effort: 60-90 min
-- status: OPEN — candidate after B1
+- status: DONE in 9a7d5a0. Archive mode forced to 0600 (archives hold ADMIN_HASH,
+  PIHOLE_PASSWORD, bcrypt hashes; production copies were 0644 and were
+  tightened). apps/ restore made atomic (swapDir) after rm-then-copy was found
+  to delete the live manifest tree before the replacement was in place. Type
+  guard added after a file entry named `apps` was shown to replace the whole
+  tree with one file. Documented per-target atomicity honestly.
+  Evidence: 9/9 restore-hardening x3, unit 102, integration 14/14.
+
+## B7 — Restore of `app_data/pihole/*` is a merge, not a replace
+- priority: P2
+- reason: `restoreBackup` commits Pi-hole dirs with `fs.cpSync(src, dst,
+  {recursive:true})`, which overwrites matching files but never removes extra
+  ones and is not atomic. A mid-commit failure can leave Pi-hole config
+  partially updated. Now documented in the code rather than mislabelled as
+  fail-safe; an actual fix means staging to a sibling dir and swapping like
+  swapDir, which is only safe once Pi-hole is quiesced.
+- dependency: Pi-hole container stopped or a documented hot-reload window
+- risk: MEDIUM — Pi-hole is live DNS; do not touch without a maintenance window
+- estimated effort: 45-60 min
+- status: OPEN — needs a maintenance window, so deliberately not done live

@@ -14,6 +14,7 @@ CURRENT_PRIORITY:
 P1
 
 LAST_VERIFIED_COMMIT:
+9a7d5a0 (fix(backup): 0600 on secret archives, atomic apps restore (P1/P2))
 438c512 (test(harness): do not count zombies as server orphans)
 72cd7a6 (test(process): remove timing races in process-safety assertions)
 fcf8eab (fix(rbac): admin-gate GET /api/firewall (P2 info disclosure))
@@ -36,14 +37,21 @@ OPEN_BLOCKERS:
    The responsible defect was the harness server leak (e22b04f, ~10x latency
    and memory pressure). Three consecutive full integration runs after the
    fix: PASS, PASS, PASS, 0 orphans each.
-3. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
+3. Backup/restore audit (section 36, B6) DONE in 9a7d5a0: archive mode forced
+   to 0600 (production copies were 0644 and hold ADMIN_HASH/PIHOLE_PASSWORD);
+   apps/ restore made atomic after rm-then-copy was found to delete the live
+   tree first; type guard added after a file entry named `apps` was shown to
+   replace every manifest with one file; overstated "fail-safe" comment
+   replaced with per-target atomicity. B7 opened for the pihole merge gap,
+   deliberately deferred because it needs Pi-hole quiesced.
+4. Flaky unit tests found and fixed: process-safety.test.js sampled a fixed
    450 ms window and its 'exc' snippet could truncate stderr via a
    process.exit() race (72cd7a6); harness-orphan.test.js counted freshly
    reaped zombies as orphans (438c512). Both verified by repeated runs.
-4. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
+5. PWA visual/browser verification. DEFERRED — BROWSER UNAVAILABLE.
 
 CURRENT_FILES:
-none — working tree clean at 438c512, in sync with origin/main.
+none — working tree clean at 9a7d5a0, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -66,15 +74,13 @@ ATTEMPTS:
 - Anti-loop honoured: no failing patch was retried a third time.
 
 NEXT_TASK:
-P1 — Backup/restore audit (section 36, backlog B6). Inspect
-services/backup.js for archive traversal on extract, symlink entries,
-secrets (.env, users.json) inside archives, restore target containment,
-partial-failure cleanup, and whether any "atomic rollback" claim in the
-docs matches the real behaviour. Test only in temp dirs; never restore
-over production data.
+P1 — docs/SPRINT-LOG.md does not exist although the release checklist
+requires a sprint log. Create it from the verified git history and
+`.arugen/DECISIONS.md` so the release record is real rather than missing.
+Then P2 — B5: explicit stale-data signalling for /api/system (section 41).
 
 NEXT_COMMAND:
-`cd /mnt/harddisk/ARUGEN_OS/Source && sed -n '1,120p' services/backup.js`
+`cd /mnt/harddisk/ARUGEN_OS/Source && git log --oneline -20`
 
 ASSUMPTIONS:
 - Sprint start/deadline immutable: epoch 1790493513 / 1790666313.
@@ -89,4 +95,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 14:14:46 UTC (elapsed 24973s of 172800s; remaining 147827s)
+2026-09-27 14:41:02 UTC (elapsed 28649s of 172800s; remaining 144151s)

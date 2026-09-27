@@ -145,3 +145,42 @@ Test infrastructure only. No production code, no API, no security control
 changed. CI stability and STB resource usage improve; orphaned servers can no
 longer accumulate across runs. The test remains a true regression test because
 it demonstrably fails on the previous implementation.
+
+## 2026-09-27 — Backup/restore hardening: archive mode, atomic apps swap, honest atomicity docs
+DECISION:
+- Force backup archives to 0600 in `createBackup`, and tighten the 7 existing
+  root-owned production archives to 0600.
+- Replace `rmSync(apps) + cpSync(src, apps)` with `swapDir`: stage into a
+  sibling dir, swap by rename, roll back if the second rename fails.
+- Require a directory source in `swapDir`.
+- Stop describing the whole restore as fail-safe / "no half-applied state";
+  document atomicity per target instead.
+REASON:
+- An archive contains `.env` (`ADMIN_HASH`, `PIHOLE_PASSWORD`) and `users.json`
+  (bcrypt hashes). `tar -czf` yields 0644 under umask 022, and the backup dir is
+  0755, so any local user could read the admin password hash. Measured, not
+  assumed: production archives were `-rw-r--r--` and `tar -tzf` shows `.env` at
+  the top level.
+- The old apps/ commit deleted the live manifest tree first. Any failure during
+  the copy lost it, which is the opposite of what a restore should do.
+- Reproduced a further hole: `validateTarListing` accepts a regular file entry
+  named `apps`, `cpSync` copies it without throwing, and the result was `apps/`
+  replaced by a single file with all manifests gone.
+- The previous comment overstated the guarantee. Per-target: `.env` and
+  `users.json` are atomic per file, `apps/` is atomic per directory, and
+  `app_data/pihole/*` is a non-atomic merge. B7 tracks the pihole gap because
+  fixing it needs Pi-hole quiesced, which is a maintenance-window decision.
+EVIDENCE:
+- Repro of finding 3 before fix: `apps/ isFile=true`, `keepme masih ada? false`.
+  After fix: rejected with "sumber bukan direktori", tree intact, still a dir.
+- `test/restore-hardening.test.js`: 9/9, 3 consecutive clean runs.
+- `npm run test:unit`: 102 pass, 0 fail.
+- `npm run test:integration`: 14/14 suites, exit 0.
+- All 7 production archives pass `gzip -t` after the chmod; service runs as
+  root so its own access is unaffected.
+IMPACT:
+Real data-integrity and confidentiality fix on a live STB, done without
+touching any production data file: no archive was rewritten, no restore was run,
+and only file modes changed. Tests exercise `swapDir` with temp paths because
+`restoreBackup` targets `ROOT/apps` and must never run against production
+manifests in a unit test.
