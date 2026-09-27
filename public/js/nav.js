@@ -86,6 +86,18 @@ function currentPage() {
     : 'dashboard';
 }
 
+// Page dari URL (?page=..., dipakai PWA shortcuts). Validasi thd META + RBAC:
+// - halaman tak dikenal -> dashboard (jangan redirect aneh).
+// - halaman admin-data hanya untuk role admin (mencegah viewer membuka panel admin).
+function pageFromUrl() {
+  let p = 'dashboard';
+  try { p = new URLSearchParams(location.search).get('page') || 'dashboard'; } catch (_) { /* fallback */ }
+  if (!META[p]) p = 'dashboard';
+  const nav = document.querySelector('[data-p="' + p + '"]');
+  if (nav && nav.hasAttribute('data-admin') && window.__currentRole !== 'admin') p = 'dashboard';
+  return p;
+}
+
 function shouldPoll() {
   return !document.hidden;
 }

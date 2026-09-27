@@ -143,6 +143,6 @@ $('loginForm').onsubmit = async e => {
 function enter() {
   $('loginOverlay').classList.add('hidden');
   $('shell').classList.remove('hidden');
-  go('dashboard');
+  go(pageFromUrl());
   startGlobal();
 }
