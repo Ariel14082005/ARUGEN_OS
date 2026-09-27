@@ -735,6 +735,12 @@ const selfFwGuard = (rule) => {
 };
 
 app.get('/api/firewall', async (req, res) => {
+  // Admin-only: respons ini membocorkan postur keamanan host (apakah chain
+  // iptables aktif, aturan allow/deny, port & CIDR sumber/tujuan) yang berguna
+  // untuk reconnaissance. Satu-satunya konsumen UI adalah loadNetwork() di
+  // halaman 'network' yang SUDAH data-admin, jadi tidak ada fungsi yang hilang
+  // untuk role 'user'. Konsisten dgn /api/storage, /api/containers, /api/backup.
+  if (!requireAdmin(req, res)) return;
   const data = fwMgr.load();
   const active = await fwMgr.active();
   // CATATAN KEAMANAN (P2 disclosure): jangan bocorkan jalur absolut rules file

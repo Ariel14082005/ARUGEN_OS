@@ -22,7 +22,10 @@ const ADMIN_ONLY_ENDPOINTS = [
   '/api/apps/catalog',
   '/api/proxy/status',
   '/api/update/status',
-  '/api/backup'
+  '/api/backup',
+  // Postur keamanan host: aturan allow/deny + port + CIDR + status chain
+  // iptables. Konsumen UI-nya halaman 'network' yang sudah data-admin.
+  '/api/firewall'
 ];
 
 let admin = null;
