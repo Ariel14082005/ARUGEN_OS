@@ -403,3 +403,26 @@ code path that would run one, plus a test. Production server untouched
   subtest failure was in the output, and my grep pattern required `^not ok`
   while subtest failures are indented. Gate runs now save the full log to a file
   and the log is what gets read, instead of a filtered pipe.
+
+## 2026-09-27 - A callback that swallows its error is a hang, not a failure
+- FINDING: `POST /api/apps/install` used `docker.modem.followProgress(stream,
+  onFinished, () => {})`. An empty error callback meant a pull that failed after
+  the stream opened never answered the request: the App Store spinner ran until
+  the browser gave up, with no message and no log entry. Neighbouring it, a
+  container created successfully but failing to start stayed behind holding its
+  name, so the retry died with "name already in use" and the operator had no way
+  to read that as a symptom.
+- DECISION: extract pull/create/start into `services/appstore/install.js` with
+  an injected docker object. Not a refactor for its own sake: the reason is that
+  the failure paths were unreachable by any test while living inline in a
+  1806-line server.js, and an untestable privileged path is how the empty
+  callback survived.
+- DECISION: settle once, report the phase, and clean up a container this call
+  created when start() fails. Cleaning up was chosen over leaving it because the
+  name collision converts a retryable failure into a confusing one; NOT cleaning
+  up on a late error after the container is already running, because deleting a
+  working install to honour a stale error is the more damaging mistake.
+- EVIDENCE: test/app-install.test.js 7/7 against a fake docker — nothing pulled,
+  no container created, host Docker untouched. The mid-stream failure is the
+  regression test for the original defect. The route's early returns were
+  re-checked on a live instance after rewiring (400/400/400/401).

@@ -222,3 +222,22 @@ Run locally at the end of each phase:
   existing one-argument call sites are unchanged.
 - Verification: unit 124 pass 0 fail (16 files); integration PASS three times
   full plus once isolated; audit 0; production `/api/health` 200.
+
+## App install: a pull that fails mid-stream now answers
+- `POST /api/apps/install` passed an empty error callback to
+  `docker.modem.followProgress`, so a pull failing after the stream opened left
+  the request unanswered: the spinner ran until the browser gave up, with no
+  message and no log entry. A container that was created but failed to start
+  also stayed behind holding its name, turning the next attempt into an opaque
+  "name already in use".
+- The sequence moved to `services/appstore/install.js` with an injected docker
+  object. It settles once, reports `{ok:false, phase, error}` for pull, create
+  and start failures, and removes a container it created when start() fails. The
+  route returns 500 naming the phase and logs `APP_INSTALL_FAIL`.
+- `test/app-install.test.js` (7/7) uses a fake docker: no pull, no container,
+  host Docker untouched. It covers the mid-stream failure that used to hang, the
+  cleanup after a failed start, a late error not deleting a running container,
+  and `settleOnce` allowing a single answer.
+- Verification: unit 131 pass 0 fail (17 files); integration PASS; audit 0;
+  install route early returns re-checked live (400/400/400/401); production
+  `/api/health` 200.

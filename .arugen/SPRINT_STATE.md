@@ -7,15 +7,17 @@ DEADLINE_UTC:
 2026-09-29 07:18:33 UTC
 
 CURRENT_PHASE:
-Privileged-path honesty audit. The update gate could read a transient fork
-failure as a broken tree, and firewall apply() reported a skipped DENY rule as a
-successful sync with a green tick in the UI. Both now report what actually
-happened. Pi-hole public exposure closed earlier. B8 done, B7 deferred. No
-P0/P1 open.
+Privileged-path honesty audit, third path done. The update gate could read a
+transient fork failure as a broken tree; firewall apply() reported a skipped
+DENY rule as a successful sync; app install passed an empty error callback to
+followProgress, so a pull failing mid-stream never answered the request. All
+three now report what actually happened and are covered by tests. Pi-hole public
+exposure closed earlier. B8 done, B7 deferred. No P0/P1 open.
 
 CURRENT_PRIORITY:
 P2 — no P0/P1 open
 LAST_VERIFIED_COMMIT:
+07c6bf4 (fix(apps): a pull that fails mid-stream must answer the request)
 30e809c (fix(firewall): stop reporting a skipped DENY rule as a successful sync)
 654244a (fix(update): stop a loaded host from auto-rolling back a healthy install)
 26ddd9d (fix(security): stop exposing Pi-hole status, health and version publicly)
@@ -111,7 +113,16 @@ OPEN_BLOCKERS:
    chain would drop the rules that did apply. apply() gained a `run` seam so
    test/firewall-apply.test.js (7/7) can drive it with a stub and a temp
    FIREWALL_DIR, with no iptables call and no production file involved.
-13. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
+13. App install, 07c6bf4: `followProgress(stream, onFinished, () => {})` had an
+   empty error callback, so a pull failing after the stream opened left the
+   request unanswered (spinner until browser timeout, no log). A container
+   created but not started also stayed behind holding its name, so the retry
+   failed with an opaque "name already in use". Pull/create/start moved to
+   services/appstore/install.js with an injected docker, settling once,
+   reporting {ok:false, phase, error}, and removing a container it created when
+   start() fails. test/app-install.test.js 7/7 with a fake docker — no image
+   pulled, no container created, host Docker untouched.
+14. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
    against a throwaway git repository holding copies of the real
    `services/*.js`, so the shipped updater is the code under test while the
    real repo cannot be pulled/reset/stashed. Writing it exposed a real bug:
@@ -122,7 +133,7 @@ OPEN_BLOCKERS:
    0 leftover /tmp dirs, no orphans. B7 remains the only open backlog item.
 
 CURRENT_FILES:
-none — working tree clean at 30e809c, in sync with origin/main.
+none — working tree clean at 07c6bf4, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -169,4 +180,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 18:30:00 UTC (elapsed 37867s of 172800s; remaining 134933s)
+2026-09-27 18:42:00 UTC (elapsed 38507s of 172800s; remaining 134293s)
