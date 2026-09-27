@@ -380,13 +380,30 @@ const SYSTEM_CACHE_TTL = 2000;
 // menyentuh cache yang kedaluwarsa BERSAMAAN (cache-miss stampede). Koalesensikan
 // agar HANYA satu komputasi lsblk+si.* dijalankan; yang lain menunggu hasil sama.
 let systemInFlight = null;
+
+// Section 41: usia cache harus EKSPLISIT, bukan tersirat. Tanpa ini, angka RAM/
+// disk/network yang sudah basi tampil seolah-olah kondisi terkini, dan klien
+// tidak punya cara membedakan. Field `_meta` bersifat ADITIF (tidak menghapus
+// atau mengubah kunci lama) dan jelas per sumber:
+//   cached    : payload dari cache dalam TTL
+//   coalesced : ikut computation milik klien lain (in-flight), bukan basi
+//   stale     : komputasi BARU gagal, jadi ini payload lama yang masih disajikan
+//   age_ms    : usia payload, ttl_ms: TTL yang berlaku
+function withMeta(payload, { at = Date.now(), ttl, cached = false, coalesced = false, stale = false } = {}) {
+  if (payload === null || typeof payload !== 'object') return payload;
+  return { ...payload, _meta: { cached, coalesced, stale, age_ms: Math.max(0, Date.now() - at), ttl_ms: ttl } };
+}
+
 app.get('/api/system', async (req, res) => {
   try {
     const now = Date.now();
     if (systemCache && now - systemCacheAt < SYSTEM_CACHE_TTL) {
-      return res.json(systemCache);
+      return res.json(withMeta(systemCache, { at: systemCacheAt, ttl: SYSTEM_CACHE_TTL, cached: true }));
     }
-    if (systemInFlight) return res.json(await systemInFlight);
+    if (systemInFlight) {
+      const shared = await systemInFlight;
+      return res.json(withMeta(shared, { at: systemCacheAt, ttl: SYSTEM_CACHE_TTL, coalesced: true }));
+    }
     // Pemanggil pertama men-set in-flight; sisanya bergabung pada promise yang sama.
     systemInFlight = (async () => {
       try {
@@ -537,8 +554,20 @@ app.get('/api/system', async (req, res) => {
         return payload;
       } catch (err) { throw err; }
     })();
-    return res.json(await systemInFlight);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    const fresh = await systemInFlight;
+    return res.json(withMeta(fresh, { at: systemCacheAt, ttl: SYSTEM_CACHE_TTL }));
+  } catch (err) {
+    // Komputasi GAGAL. Bila ada payload bagus sebelumnya, sajikan itu dengan
+    // stale:true + age_ms, bukan 500: dashboard di STB lebih baik menampilkan
+    // angka 10 detik lalu-lalu daripada kosong, selama usia datanya dinyatakan.
+    // Kegagalan tetap dicatat server-side, dan tanpa cache sama sekali
+    // (kegagalan pertama) tetap 500.
+    if (systemCache) {
+      console.error('[api/system] komputasi gagal, sajikan cache lama:', err.message);
+      return res.json(withMeta(systemCache, { at: systemCacheAt, ttl: SYSTEM_CACHE_TTL, stale: true }));
+    }
+    res.status(500).json({ error: err.message });
+  }
   finally { systemInFlight = null; }
 });
 
@@ -579,8 +608,13 @@ const SERVICES_CACHE_TTL = 5000;
 let servicesInFlight = null;
 app.get('/api/services', async (req, res) => {
   const now = Date.now();
-  if (servicesCache && now - servicesCacheAt < SERVICES_CACHE_TTL) return res.json(servicesCache);
-  if (servicesInFlight) return res.json(await servicesInFlight);
+  if (servicesCache && now - servicesCacheAt < SERVICES_CACHE_TTL) {
+    return res.json(withMeta(servicesCache, { at: servicesCacheAt, ttl: SERVICES_CACHE_TTL, cached: true }));
+  }
+  if (servicesInFlight) {
+    const shared = await servicesInFlight;
+    return res.json(withMeta(shared, { at: servicesCacheAt, ttl: SERVICES_CACHE_TTL, coalesced: true }));
+  }
   servicesInFlight = (async () => {
     try {
       const out = {};
@@ -616,8 +650,17 @@ app.get('/api/services', async (req, res) => {
     } catch (err) { throw err; }
   })();
   try {
-    return res.json(await servicesInFlight);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    const fresh = await servicesInFlight;
+    return res.json(withMeta(fresh, { at: servicesCacheAt, ttl: SERVICES_CACHE_TTL }));
+  } catch (err) {
+    // Sama seperti /api/system: bila ada cache lama, sajikan dengan stale:true
+    // daripada 500 supaya dashboard tidak kosong, dan catat kegagalan di log.
+    if (servicesCache) {
+      console.error('[api/services] komputasi gagal, sajikan cache lama:', err.message);
+      return res.json(withMeta(servicesCache, { at: servicesCacheAt, ttl: SERVICES_CACHE_TTL, stale: true }));
+    }
+    res.status(500).json({ error: err.message });
+  }
   finally { servicesInFlight = null; }
 });
 
@@ -888,7 +931,9 @@ let netCache = null, netCacheAt = 0;
 const NET_CACHE_TTL = 5000;
 app.get('/api/system/network', async (req, res) => {
   const now = Date.now();
-  if (netCache && now - netCacheAt < NET_CACHE_TTL) return res.json(netCache);
+  if (netCache && now - netCacheAt < NET_CACHE_TTL) {
+    return res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL, cached: true }));
+  }
   try {
     const nets = await si.networkStats();
     const ifaces = await si.networkInterfaces();
@@ -924,8 +969,14 @@ app.get('/api/system/network', async (req, res) => {
     result.total_rx_tx = fmt(result.total_rx_bytes) + ' / ' + fmt(result.total_tx_bytes);
     netCache = { success: true, ...result };
     netCacheAt = Date.now();
-    res.json(netCache);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL }));
+  } catch (err) {
+    if (netCache) {
+      console.error('[api/system/network] komputasi gagal, sajikan cache lama:', err.message);
+      return res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL, stale: true }));
+    }
+    res.status(500).json({ error: err.message });
+  }
 });
 
 
