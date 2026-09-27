@@ -78,7 +78,9 @@ const STATIC_ASSETS = [
   '/icons/home.svg',
   '/icons/chevron-down.svg',
   '/icons/chevron-up.svg',
-  '/icons/save.svg'
+  '/icons/save.svg',
+  '/icons/store.svg',
+  '/icons/users.svg'
 ];
 
 self.addEventListener('install', event => {
