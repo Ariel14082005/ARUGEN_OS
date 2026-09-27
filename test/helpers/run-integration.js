@@ -28,6 +28,7 @@ const INTEGRATION_FILES = [
   'firewall-selflock.test.js',
   'log-injection.test.js',
   'pihole-config.test.js',
+  'rbac-network-read.test.js',
   'security.test.js',
   'security2.test.js',
   'terminal-security.test.js',

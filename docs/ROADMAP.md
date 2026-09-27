@@ -76,6 +76,9 @@ Prioritas (paling penting dulu):
 - [x] Job-mutex timeout observability: `jobs.acquire()` support `onTimeout` observer → audit
       `JOB_TIMEOUT` bila lock auto-release karena operasi melebihi budget (potensi overlap);
       unit test `test/jobs-mutex.test.js`.
+- [x] RBAC network-read admin-gate: `GET /api/network/interfaces` & `/api/network/vlans`
+      kini `requireAdmin` (defense-in-depth, konsisten dgn endpoint admin lainnya); suite
+      uji `test/rbac-network-read.test.js` (admin 200, user 403, anonim 401).
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).

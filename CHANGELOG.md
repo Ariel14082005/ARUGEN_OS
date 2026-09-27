@@ -55,6 +55,11 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   berpotensi masih berjalan & bisa overlap dgn tugas berikutnya. Di-wire ke `secLog`
   (`JOB_TIMEOUT`) di kelima titik acquisisi. Ditambah unit test `test/jobs-mutex.test.js`
   (fail-fast, release bersih tanpa onTimeout, timeout memicu onTimeout).
+- **RBAC — network read defense-in-depth**: `GET /api/network/interfaces` &
+  `GET /api/network/vlans` kini di-`requireAdmin` (ekspos MAC/IP/netmask & topologi VLAN).
+  UI network page sudah `data-admin`, API kini enforce juga — konsisten dgn
+  `/api/system/config`, `/api/diag`, `/api/logs/security`. Ditambah suite uji
+  `test/rbac-network-read.test.js` (admin 200, user 403, anonim 401).
 
 ## [5.7.0-beta] — 2026-09-21
 

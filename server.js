@@ -893,6 +893,7 @@ app.get('/api/system/network', async (req, res) => {
 
 
 app.get('/api/network/vlans', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // VLAN topology = admin-only (network mgmt page)
   let vlans = [];
   const r = await run('ip', ['-d', '-o', 'link', 'show', 'type', 'vlan']);
   if (r.ok) {
@@ -913,6 +914,7 @@ app.get('/api/network/vlans', async (req, res) => {
 });
 
 app.get('/api/network/interfaces', (req, res) => {
+  if (!requireAdmin(req, res)) return; // MAC/IP/netmask topology = admin-only
   try {
     const ifs = os.networkInterfaces();
     const out = [];
