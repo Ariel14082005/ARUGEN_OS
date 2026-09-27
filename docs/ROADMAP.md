@@ -95,6 +95,9 @@ Prioritas (paling penting dulu):
 - [x] Perf `/api/services` single-flight: koalesensikan cache-miss bersamaan utk probe
       Pi-hole + docker.ping + tailscale (konsisten dgn `/api/system`); suite
       `test/system-singleflight.test.js` diperluas (system & services).
+- [x] P1 reliability — process safety net: handler `unhandledRejection` (log + tetap hidup)
+      & `uncaughtException` (log + tutup bersih) mencegah SATU rejection async mematikan
+      dashboard (Node 20 default throw). Uji hermetik `test/process-safety.test.js`.
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).

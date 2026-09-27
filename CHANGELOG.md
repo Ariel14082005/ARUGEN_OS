@@ -87,6 +87,12 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   subproses tailscale) kini dikoalesensikan pada cache-miss bersamaan → satu probe utk
   banyak client. Suite `test/system-singleflight.test.js` diperluas (burst `/api/system`
   & `/api/services`).
+- **P1 — process-level safety net**: Node 20 default `--unhandled-rejections=throw` →
+  SATU rejection async tak tertangkap bisa mematikan dashboard. Tambah handler
+  `unhandledRejection` (log ke security.log + TETAP jalan) & `uncaughtException` (log +
+  tutup bersih; `systemd Restart=always` menghidupkan kembali). Ini memisahkan transient
+  error (tidak mem-aftektilankan ketersediaan) dari defect fatal. Uji hermetik
+  `test/process-safety.test.js` (rejection→tetap hidup; uncaught→keluar bersih).
 
 ## [5.7.0-beta] — 2026-09-21
 

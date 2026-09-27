@@ -1712,3 +1712,23 @@ function shutdown(signal) {
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+// ==========================================
+// PROCESS-LEVEL SAFETY NET (P1 reliability)
+// ==========================================
+// Node 15+ default --unhandled-rejections=throw → SATU rejection async yang
+// tak tertangkap bisa MEMATIKAN seluruh dashboard. Jangan biarkan transient
+// error mem-afektilan ketersediaan:
+//   - unhandledRejection: log penuh + TETAP jalan (siklus promise sudah usai,
+//     event loop sehat; aman untuk dilanjutkan).
+//   - uncaughtException  : log + tutup bersih (state bisa inkonsisten), biarkan
+//     systemd/restart menghidupkan kembali.
+process.on('unhandledRejection', (reason) => {
+  try { secLog('UNHANDLED_REJECTION', (reason && reason.stack) ? reason.stack.split('\n')[0] : String(reason), '-'); } catch {}
+  console.error('[unhandledRejection]', reason);
+});
+process.on('uncaughtException', (err) => {
+  try { secLog('UNCAUGHT_EXCEPTION', (err && err.stack) ? err.stack.split('\n')[0] : String(err), '-'); } catch {}
+  console.error('[uncaughtException]', err);
+  shutdown('uncaughtException');
+});
