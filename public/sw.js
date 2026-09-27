@@ -152,13 +152,8 @@ self.addEventListener('fetch', event => {
   );
 });
 
-// Background sync for offline actions (future enhancement)
-self.addEventListener('sync', event => {
-  if (event.tag === 'sync-actions') {
-    event.waitUntil(syncActions());
-  }
-});
-
-async function syncActions() {
-  // Placeholder for offline action queue
-}
+// NOTE: Tidak ada handler 'sync' / antrean aksi offline. Menurut policy keamanan
+// (docs/ROADMAP, catatan keamanan), antrean mutasi offline untuk host-control
+// (files/Docker/firewall/VLAN/Pi-hole/terminal/reboot) DILARANG karena stale
+// replayed action berbahaya pada kontrol host. Hapus hanya scaffolding ini sudah
+// cukup; jangan tambahkan 'sync'/'syncActions' untuk mutasi.

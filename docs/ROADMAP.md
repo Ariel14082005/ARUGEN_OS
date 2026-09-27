@@ -45,6 +45,11 @@ Prioritas (paling penting dulu):
 
 - [ ] Real "offline safe actions" HANYA untuk operasi read-only/query (TIDAK
       staled mutation untuk host-control — lihat catatan keamanan di bawah).
+      KEPUTUSAN saat ini (per catatan keamanan): TIDAK ada antrean aksi offline;
+      scaffolding placeholder `sync`/`syncActions()` di `sw.js` DIHAPUS agar kode
+      konsisten dengan policy (tidak ada handler `sync`). Read-only offline caching
+      tidak diterapkan: state Docker/network/firewall yang basi bisa menyesatkan
+      operator utk tindakan berbahaya pada host.
 - [ ] Isi `screenshots` di `public/manifest.json` (kosong saat ini). DEFERRED:
       butuh browser untuk tangkapan; tidak tersedia/aman di STB 2 GB.
 - [x] PWA: pre-cache ikon missing (`store`/`users`, `0c22bf0`), buang forced

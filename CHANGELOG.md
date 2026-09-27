@@ -35,6 +35,10 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 ### Security
 - Security-header/CSP posture terverifikasi pada phase 11 (helmet, `default-src 'self'`,
   `object-src 'none'`, `base-uri 'self'`, report-only).
+- Service worker: hapus scaffolding handler `sync`/`syncActions()` (placeholder antrean
+  aksi offline). Sesuai policy keamanan roadmap, antrean mutasi offline utk host-control
+  (files/Docker/firewall/VLAN/Pi-hole/terminal/reboot) dilarang karena stale replayed
+  action berbahaya; hanya tersisa komentar penegasan larangan tsb.
 
 ## [5.7.0-beta] — 2026-09-21
 
