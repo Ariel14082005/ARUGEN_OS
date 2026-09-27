@@ -11,8 +11,10 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   service worker (hilangkan cache-miss 404 pada ikon App Store & Users); test
   konsistensi `sw-cache.test.js` (setiap ikon yang dipakai frontend ter-pre-cache,
   dan yang di-pre-cache ada di disk); buang paksa `orientation` portrait dari
-  `manifest.json` agar PWA terinstall mengikuti layout responsif (desktop/tablet).
-  Commits: `0c22bf0`, `2ab4c0c`.
+  `manifest.json` agar PWA terinstall mengikuti layout responsif (desktop/tablet);
+  `?page=` URL param di-hormati saat login sehingga shortcut PWA (manifest
+  `shortcuts`) membuka halaman sasaran, divalidasi thd RBAC (admin-only utk viewer).
+  Commits: `0c22bf0`, `2ab4c0c`, `1de24a6`.
 - Phase 5.7: refactor arsitektur bertahap per-domain (mulai `routes/` & `services/`).
 - **Core Operations Engine (phase 8)**: central config provider (`services/config.js`,
   `publicConfig()` tanpa secret), job mutex in-process untuk serialisasi operasi privileged
