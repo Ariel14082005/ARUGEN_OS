@@ -71,7 +71,8 @@ async function status() {
 const SKIP_DURING_UPDATE = new Set([
   'test/process-safety.test.js',   // men-spawn proses anak
   'test/harness-orphan.test.js',   // menyalakan server temporer
-  'test/update-validate.test.js'   // memanggil validateTree() -> akan rekursi
+  'test/update-validate.test.js',  // memanggil validateTree() -> akan rekursi
+  'test/update-apply.test.js'      // memanggil apply()/rollback() + npm ci + git
 ]);
 function unitSuite() {
   let script = '';
@@ -137,8 +138,19 @@ async function apply(options = {}) {
   let stashed = false;
   if (st.dirty) {
     try {
+      // PENTING: `git stash push` TIDAK menyimpan file untracked, dan tetap
+      // exit 0 meski tidak menyimpan apa pun. Kalau stashed=true di situation
+      // itu, `stash pop` belakangan akan gagal ("no stash entries") dan
+      // dilaporkan sebagai konflik palsu. Jadi buktikan stash benar-benar ada.
+      const stashList = () => execFileAsync(GIT, ['-C', ROOT, 'stash', 'list'], { timeout: 30000 })
+        .then(r => r.stdout.trim()).catch(() => '');
+      const before = await stashList();
       await execFileAsync(GIT, ['-C', ROOT, 'stash', 'push', '-m', 'auto-before-update'], { timeout: 30000 });
-      stashed = true;
+      const after = await stashList();
+      stashed = after !== before;
+      if (!stashed) {
+        console.log('[update] tree hanya punya perubahan untracked; tidak ada yang perlu di-stash');
+      }
     } catch (e) {
       // gagal stash → masih lanjut? Saat ini jangan, demi keamanan data.
       throw new Error('Ada perubahan lokal yang tidak bisa distash otomatis: ' + e.message);
