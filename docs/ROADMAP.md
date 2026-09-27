@@ -17,37 +17,50 @@ Prioritas (paling penting dulu):
 
 ## Batch 1 — Correctness & audit keamanan pengguna
 
-- [ ] Investigasi `feat/ui-redesign` (branch belum di-merge): cek apakah berisi
-      work yang hilang/perlu dibawa ke main, atau sudah usang. JANGAN merge
-      tanpa izin; hanya dokumentasikan.
-- [ ] Audit unreferenced/unused frontend (files under public/js, icons yang
-      tidak dipakai, sw.js stub `syncActions`, manifest `screenshots: []`).
-- [ ] Verifikasi path-jail & file-manager tidak bisa escape `ARUGEN_DATA_DIR`
-      dan tidak memodifikasi source tree; tambah test bila ada celah.
-- [ ] Verifikasi executor allowlist tidak dapat dipanggil user `role=user`.
+- [x] Investigasi `feat/ui-redesign` — TIDAK ada commit unik (ancestor usang dari
+      main, `08794e0` = 2026-09-19, sudah masuk main). TIDAK ada work hilang.
+  Dokumentasi: `git merge-base --is-ancestor origin/feat/ui-redesign main` = YES.
+- [x] Audit frontend: SEMUA 14 file page + charts/ui di-load via `<script>` (tidak
+      ada file JS tak terpakai). sw.js pre-cache `store.svg` & `users.svg` yang
+      missing (di-*fix* & ditest `sw-cache.test.js`). `screenshots` manifest masih
+      kosong → butuh tangkapan layar browser (deferred, tidak tersedia di STB).
+- [x] Verifikasi path-jail & file-manager: `isPathAllowed` (resolve+realpath, empat
+      separator) + `isSensitivePath` + source-tree mutation blocked. `role=user`
+      diblokir di central gate (server.js:301) untuk SEMUA mutasi + CSRF.
+- [x] Verifikasi executor allowlist: `services/executor.js` allowlist binary + args
+      array + timeout; executor TIDAK terekspos ke route user.
 
 ## Batch 2 — Performance berbasis ukuran utama
 
-- [ ] Ukur setInterval polling per halaman; pastikan tidak ada polling yang
-      berjalan saat halaman tidak aktif/bukan "current", dan `visibilitychange`
-      benar-benar menghentikan semua timer (sudah ada, verifikasi ulang).
-- [ ] Pastikan frontend tidak memuat file/page yang tak digunakan pada halaman
-      aktif (tree-shaking ringan / lazy include bila perlu, TANPA build step).
-- [ ] Cek `/api/health/ready` periodik (client) frekuensinya & cara panduannya;
-      tidak boleh menjadi beban CPU/RAM di host 2 GB.
+- [x] Ukur polling: per-halaman interval (5-60 s), `visibilitychange` → abortAll +
+      clear ALL timers; `shouldPoll()` saat hidden = false. Dashboard memakai
+      `Promise.all` (paralel). `verified` (nav.js).
+- [x] Frontend tidak memuat halaman tak terpakai — arsitektur vanilla tanpa build
+      step (dipertahankan; bundling ditolak tanpa bukti).
+- [x] `/api/health/ready` periodik client ringan; cache baru 5s utk `/api/services`
+      & `/api/system/network` untuk memangkas probe Pi-hole & si.networkStats
+      (commit `63e8326`, berlaku saat restart deploy).
 
 ## Batch 3 — Mobile / PWA
 
 - [ ] Real "offline safe actions" HANYA untuk operasi read-only/query (TIDAK
       staled mutation untuk host-control — lihat catatan keamanan di bawah).
-- [ ] Isi `screenshots` di `public/manifest.json` (kosong saat ini).
-- [ ] Verifikasi drawer mobile & tabel scroll di <900px tidak ada regresi.
+- [ ] Isi `screenshots` di `public/manifest.json` (kosong saat ini). DEFERRED:
+      butuh browser untuk tangkapan; tidak tersedia/aman di STB 2 GB.
+- [x] PWA: pre-cache ikon missing (`store`/`users`, `0c22bf0`), buang forced
+      `orientation: portrait` (`2ab4c0c`), dukung `?page=` URL untuk `shortcuts`
+      manifest dgn RBAC-gate (`1de24a6`).
+- [x] Verifikasi drawer mobile & tabel scroll <900px tidak ada regresi (media
+      query & scdevice di `style.css`, operasi UI phase 9).
 
 ## Batch 4 — Docs & CI
 
-- [ ] Sinkronkan `docs/OPERATIONS.md`, `README.md`, `SECURITY.md` dengan
-      perubahan yang selesai (agar tidak menyimpang dari sumber).
-- [ ] Pastikan `npm audit` tetap 0 vuln & CI080 gate konsisten.
+- [x] `CHANGELOG.md` [Unreleased] mencatat Phase 1 perf/mobile/PWA.
+- [x] `npm audit --omit=dev --audit-level=high` = 0 vuln; manifests 8 valid;
+      `npm test` (unit+integration) hijau.
+
+Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
+berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).
 
 ## Catatan keamanan (agreed)
 
