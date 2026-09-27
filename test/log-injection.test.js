@@ -15,10 +15,12 @@ const path = require('path');
 
 const BASE = process.env.ARUGEN_TEST_URL || 'http://127.0.0.1:8080';
 
-// security.log ada di direktori tempat server.js dijalankan. Resolusi via
-// lokasi Source repo (sama dgn server). Catatan: pada instance temporer
-// cwd-nya adalah Source repo juga (node server.js dari Source).
-const SEC_LOG = path.join(__dirname, '..', 'security.log');
+// Security log yang dibaca harus milik server yang SEDANG diuji. Server
+// temporer menulis ke ARUGEN_SECURITY_LOG (lihat spawn-server.js), jadi test
+// memakai path yang sama lewat ARUGEN_TEST_SECURITY_LOG. Tanpa ini test
+// membaca security log repo -- yaitu log yang sedang dipakai produksi, dan
+// pencatatannya tidak pernah masuk ke file yang diamati.
+const SEC_LOG = process.env.ARUGEN_TEST_SECURITY_LOG || path.join(__dirname, '..', 'security.log');
 
 let beforeSize = 0;
 

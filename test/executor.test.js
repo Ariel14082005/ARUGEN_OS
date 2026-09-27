@@ -66,3 +66,69 @@ describe('executor timeout (anti-hang)', async () => {
     assert.ok(elapsed < 5000, `tidak hang sampai timeout default (elapsed ${elapsed}ms)`);
   });
 });
+
+// --- Audit + pesan kegagalan (regresi) ---------------------------------------
+// Dua defect di executor yang tidak terlihat dari test lama:
+//  1) audit hanya ditulis di cabang SUKSES, jadi command privileged yang GAGAL
+//     tidak meninggalkan jejak di security log;
+//  2) callers hanya menerima e.message ("Command failed: iptables ...") karena
+//     stderr dibuang di server.js:105, padahal alasan sebenarnya ada di sana.
+describe('executor: kegagalan ikut diaudit & stderr tidak hilang', () => {
+  test('command yang GAGAL tetap memicu audit hook', async () => {
+    const seen = [];
+    const r = await require('../services/executor').run('node', ['-e', 'process.exit(3)'],
+      { timeoutMs: 5000, audit: 'TEST_AUDIT', auditLogger: (ev, label) => seen.push({ ev, label }) });
+    assert.strictEqual(r.ok, false, 'node -e process.exit(3) harus gagal');
+    assert.strictEqual(seen.length, 1,
+      'regresi: cabang kegagalan tidak menulis audit (hanya sukses yang diaudit)');
+    assert.strictEqual(seen[0].ev, 'TEST_AUDIT');
+  });
+
+  test('command yang BERHASIL juga memicu audit hook (tidak berubah)', async () => {
+    const seen = [];
+    const r = await require('../services/executor').run('node', ['-e', 'process.exit(0)'],
+      { timeoutMs: 5000, audit: 'TEST_AUDIT', auditLogger: (ev, label) => seen.push({ ev, label }) });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(seen.length, 1);
+  });
+
+  test('tanpa auditLogger tidak error (hook tetap opsional)', async () => {
+    const r = await require('../services/executor').run('node', ['-e', 'process.exit(3)'],
+      { timeoutMs: 5000, audit: 'TEST_AUDIT' });
+    assert.strictEqual(r.ok, false);
+  });
+
+  test('stderr yang-is-the-real-reason ikut dikembalikan ke caller', async () => {
+    const r = await require('../services/executor').run('node', ['-e', "console.error('Operation not permitted'); process.exit(1)"],
+      { timeoutMs: 5000 });
+    assert.strictEqual(r.ok, false);
+    assert.match(r.stderr, /Operation not permitted/,
+      'stderr wajib diteruskan: di sinilah iptables/docker meletakkan alasan sebenarnya');
+  });
+
+  test('formatFailure: menyisipkan stderr tanpa menggandakan pesan', () => {
+    const { formatFailure } = require('../services/executor');
+    assert.strictEqual(
+      formatFailure('iptables', ['-A'], { error: 'Command failed: iptables -A', stderr: 'iptables v1.8.7\nBad rule (does a matching rule exist in that chain?).' }),
+      'Command failed: iptables -A — Bad rule (does a matching rule exist in that chain?).',
+      'baris terakhir stderr adalah alasan yang berguna'
+    );
+    assert.strictEqual(
+      formatFailure('ip', ['link'], { error: 'Operation not permitted', stderr: 'Operation not permitted' }),
+      'Operation not permitted', 'tidak boleh mengulang pesan yang sama'
+    );
+    assert.strictEqual(
+      formatFailure('ip', ['link'], { error: 'Command failed', stderr: '' }),
+      'Command failed', 'tanpa stderr -> pesan asli tetap utuh'
+    );
+  });
+
+  test('source: server.js tidak membuang stderr pada kegagalan', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(!/ok: false, error: r\.error \}/.test(src),
+      'regresi: funnel run() kembali ke bentuk yang membuang stderr');
+    assert.ok(/formatFailure/.test(src), 'funnel harus memakai formatFailure');
+    assert.ok(/HOST_EXEC_FAIL/.test(src), 'kegagalan command privileged harus masuk security log');
+  });
+});

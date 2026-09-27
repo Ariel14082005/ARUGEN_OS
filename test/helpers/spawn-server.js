@@ -7,6 +7,9 @@
  * - Port acak
  * - ARUGEN_DATA_DIR / USERS / BACKUP / FIREWALL -> direktori temporary
  * - ARUGEN_ENV_FILE          -> file .env temporary (tidak menyentuh produksi)
+ * - ARUGEN_SECURITY_LOG      -> security log temporary. Tanpa ini setiap server
+ *   test append ke security log produksi (dan bisa me-rotate-nya), karena
+ *   secLog memakai __dirname.
  * - ADMIN_HASH               -> hash bcrypt pra-hitung utk admin uji
  * - TERMINAL_ENABLED          -> off (default aman)
  *
@@ -113,6 +116,7 @@ async function spawnTestServer(options = {}) {
   fs.writeFileSync(envFile, 'PORT=\n', { mode: 0o600 });
   const backupDir = path.join(tmp, 'backups');
   const firewallDir = path.join(tmp, 'firewall');
+  const securityLog = path.join(tmp, 'security.log');
   fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   fs.mkdirSync(firewallDir, { recursive: true, mode: 0o700 });
   const port = options.port || freePort();
@@ -127,6 +131,7 @@ async function spawnTestServer(options = {}) {
     ARUGEN_BACKUP_DIR: backupDir,
     ARUGEN_FIREWALL_DIR: firewallDir,
     ARUGEN_ENV_FILE: envFile,
+    ARUGEN_SECURITY_LOG: securityLog,
     TERMINAL_ENABLED: 'false',
     ARUGEN_NO_AUTOBOOTSTRAP: '1',
     LOGIN_LIMIT_MAX: options.loginLimitMax || '1000'
@@ -182,7 +187,7 @@ async function spawnTestServer(options = {}) {
 
   return {
     base, adminUser: ADMIN_USER, adminPass: ADMIN_PASS, adminToken, csrf, server,
-    tmpDir: tmp, dataDir, usersDir, envFile, backupDir, firewallDir, close
+    tmpDir: tmp, dataDir, usersDir, envFile, backupDir, firewallDir, securityLog, close
   };
 }
 

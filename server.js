@@ -99,10 +99,18 @@ app.get('/', (req, res) => {
 
 // Helper exec async + timeout (anti-hang & anti-injection).
 // Delegasi ke Central Command Executor (7.5.1) — allowlist binary + arg array.
-const hostExec = require('./services/executor').run;
+const hostExecMod = require('./services/executor');
+const hostExec = hostExecMod.run;
 async function run(cmd, args, timeoutMs = 5000) {
   const r = await hostExec(cmd, args, { timeoutMs });
-  return r.ok ? { ok: true, stdout: r.stdout } : { ok: false, error: r.error };
+  if (r.ok) return { ok: true, stdout: r.stdout };
+  const error = hostExecMod.formatFailure(cmd, args, r);
+  // Kegagalan command privileged HARUS ada di security log. Hook audit di
+  // executor dulu tidak pernah dipakai siapa pun, jadi command yang gagal
+  // (iptables denied, ip link gagal) tidak meninggalkan jejak apa pun.
+  // secLog adalah function declaration, jadi tetap hoisted walau tertulis di bawah.
+  secLog('HOST_EXEC_FAIL', `${cmd} ${Array.isArray(args) ? args.join(' ') : ''} → ${error}`.trim());
+  return { ok: false, error, stderr: r.stderr };
 }
 
 // ==========================================
@@ -170,8 +178,15 @@ setInterval(() => { try { terminalTickets.prune(); } catch {} }, 60 * 1000).unre
 const SECURITY_LOG_MAX = 5 * 1024 * 1024; // 5 MB sebelum di-rotasi
 const SECURITY_LOG_KEEP = 2; // security.log + security.log.1
 
+// Security log = SATU sumber kebenaran untuk path, supaya test harness bisa
+// mengarahkan ke temporary dir. Sebelumnya tiap situs memakai
+// path.join(__dirname,'security.log') sendiri-sendiri, sehingga setiap
+// server ephemeral dari integration test MENAMBAHKAN (dan bisa me-rotate)
+// security log produksi -- tercampur tanpa tanda dengan trafik sebenarnya.
+const SECURITY_LOG = process.env.ARUGEN_SECURITY_LOG || path.join(__dirname, 'security.log');
+
 function rotateSecurityLog() {
-  const logPath = path.join(__dirname, 'security.log');
+  const logPath = SECURITY_LOG;
   try {
     if (fs.existsSync(logPath) && fs.statSync(logPath).size > SECURITY_LOG_MAX) {
       const old = logPath + '.1';
@@ -195,7 +210,7 @@ function secLog(event, detail, ip, extra) {
   console.log(line);
   try {
     rotateSecurityLog();
-    const logPath = path.join(__dirname, 'security.log');
+    const logPath = SECURITY_LOG;
     if (!fs.existsSync(logPath)) fs.writeFileSync(logPath, '', { mode: 0o600 });
     fs.appendFileSync(logPath, line + '\n', { mode: 0o600 });
   } catch {}
@@ -1561,7 +1576,7 @@ app.get('/api/diag', async (req, res) => {
 app.get('/api/logs/security', (req, res) => {
   if (!requireAdmin(req, res)) return;
   const n = Math.min(parseInt(req.query.lines, 10) || 50, 500);
-  const file = path.join(__dirname, 'security.log');
+  const file = SECURITY_LOG;
   if (!fs.existsSync(file)) return res.json({ lines: [] });
   res.json({ lines: fs.readFileSync(file, 'utf8').trim().split('\n').slice(-n).reverse() });
 });
@@ -1750,7 +1765,7 @@ if (missingEnv.length > 0) {
 try {
   const envPath = ENV_FILE;
   if (fs.existsSync(envPath)) fs.chmodSync(envPath, 0o600);
-  const logPath = path.join(__dirname, 'security.log');
+  const logPath = SECURITY_LOG;
   if (fs.existsSync(logPath)) fs.chmodSync(logPath, 0o600);
 } catch {}
 

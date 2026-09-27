@@ -31,6 +31,7 @@ const INTEGRATION_FILES = [
   'mutation-authz.test.js',
   'pihole-config.test.js',
   'public-api-surface.test.js',
+  'security-log-isolation.test.js',
   'rbac-network-read.test.js',
   'security.test.js',
   'security2.test.js',
@@ -50,6 +51,9 @@ async function main() {
   const env = {
     ...process.env,
     ARUGEN_TEST_URL: ctx.base,
+    // security log milik instance temporer; tanpa ini suite log-injection
+    // membaca/menulis security log repo (produksi).
+    ARUGEN_TEST_SECURITY_LOG: ctx.securityLog,
     ARUGEN_TEST_ADMIN: ctx.adminUser,
     ARUGEN_TEST_ADMIN_PW: ctx.adminPass,
     // beberapa suite memakai var lama: USER/PASS dan ADMIN/ADMIN_PW

@@ -52,13 +52,32 @@ async function run(cmd, args = [], opts = {}) {
   try { validate(cmd, args); } catch (e) { err = e; }
   if (err) return { ok: false, error: err.message, stdout: '', stderr: '' };
   const timeoutMs = opts.timeoutMs || 10000;
+  const audit = () => {
+    if (opts.audit && opts.auditLogger) {
+      opts.auditLogger(opts.audit, opts.label || (`${cmd} ${args.join(' ')}`), opts.auditIp);
+    }
+  };
   try {
     const { stdout, stderr } = await execFileAsync(cmd, args, { timeout: timeoutMs, cwd: opts.cwd });
-    if (opts.audit && opts.auditLogger) opts.auditLogger(opts.audit, opts.label || (`${cmd} ${args.join(' ')}`), opts.auditIp);
+    audit();
     return { ok: true, stdout: String(stdout || ''), stderr: String(stderr || '') };
   } catch (e2) {
+    // Kegagalan WAJIB ikut diaudit. Versi sebelumnya hanya menulis audit di
+    // cabang sukses, jadi command privileged yang gagal tidak meninggalkan
+    // jejak sama sekali -- justru yang paling perlu dicari saat insiden.
+    audit();
     return { ok: false, error: e2.message, stdout: String(e2.stdout || ''), stderr: String(e2.stderr || '') };
   }
+}
+
+// execFile async error message hanya berbunyi "Command failed: <cmd>", sedangkan
+// alasan sebenarnya ("Operation not permitted", "Cannot find device",
+// "No such file or directory") ada di stderr. Tanpa ini, operator melihat
+// pesan yang tidak bisa ditindaklanjuti.
+function formatFailure(cmd, args, r) {
+  const base = String((r && r.error) || 'tidak diketahui');
+  const tail = String((r && r.stderr) || '').trim().split('\n').filter(Boolean).pop() || '';
+  return tail && !base.includes(tail) ? `${base} — ${tail}` : base;
 }
 
 /** Exec sync (untar/read cepat; untuk operasi kecil). Dipakai backup. */
@@ -74,4 +93,4 @@ function runSync(cmd, args = [], opts = {}) {
   }
 }
 
-module.exports = { run, runSync, validate, ALLOWED };
+module.exports = { run, runSync, validate, formatFailure, ALLOWED };
