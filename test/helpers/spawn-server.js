@@ -27,6 +27,54 @@ const SERVER_JS = path.join(__dirname, '..', '..', 'server.js');
 
 let portCounter = 20000 + (process.pid % 1000);
 
+// ============================================================
+// ANTI-ORPHAN: instance temporer TIDAK BOLEH selamat dari
+// proses parent. Tanpa ini, test yang berhenti karena exception /
+// process.exit() / sinyal meninggalkan anak server yatim (ppid=1)
+// yang tetap memakai RAM & CPU. Di target STB 1.8 GB hal ini terukur:
+// 2 server yatim membuat /api/system cold 11.0 s -> 0.83 s begitu
+// keduanya dibersihkan (10x), dan memicu test integration yang
+// gagal sporadik. Produksi TIDAK tersentuh (hanya anak dari harness
+// ini yang terdaftar di registry).
+// ============================================================
+const spawned = new Set();
+let exitHookInstalled = false;
+
+function killChild(child, immediate) {
+  if (!child || child.exitCode !== null) return;
+  // immediate=true  -> dipakai dari 'exit'/sinyal, di mana timer TIDAK bisa
+  // dijadwalkan (sudah keluar). Instance ini sekali pakai: seluruh state-nya
+  // ada di direktori temporary, sehingga tidak ada flush graceful yang perlu
+  // dijaga. SIGKILL membuat cleanup deterministik.
+  // immediate=false -> jalur close() normal: SIGTERM dulu, eskalasi SIGKILL.
+  try { child.kill(immediate ? 'SIGKILL' : 'SIGTERM'); } catch { /* sudah mati */ }
+  if (immediate) return;
+  try {
+    const t = setTimeout(() => { try { if (child.exitCode === null) child.kill('SIGKILL'); } catch {} }, 2000);
+    if (t.unref) t.unref();
+  } catch { /* noop */ }
+}
+
+function killAllChildren() {
+  for (const c of spawned) killChild(c, true);
+  spawned.clear();
+}
+
+function installExitHook() {
+  if (exitHookInstalled) return;
+  exitHookInstalled = true;
+  // 'exit' = catch-all (process.exit, akhir normal, atau exception tak tertangani).
+  process.once('exit', killAllChildren);
+  // Sinyal: pastikan anak dibersihkan SEBELUM proses parent hilang.
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.once(sig, () => { killAllChildren(); process.exit(1); });
+  }
+  // Rejection/exception tak tertangani: 'exit' akan terpicu, tapi kami
+  // bersihkan lebih awal agar tidak ada window server yatim.
+  process.on('uncaughtException', err => { killAllChildren(); throw err; });
+  process.on('unhandledRejection', err => { killAllChildren(); throw err; });
+}
+
 function freePort() {
   const used = new Set();
   let p;
@@ -86,8 +134,20 @@ async function spawnTestServer(options = {}) {
     detached: false
   });
   server.stderr.on('data', d => { if (options.onStderr) options.onStderr(d.toString()); });
+  // Daftarkan SEGERA: dari titik ini anak wajib dilacak sampai mati.
+  installExitHook();
+  spawned.add(server);
 
-  await waitForHealth(base, options.timeoutMs || 30000);
+  // Boot GAGAL (timeout/tidak sehat) tidak boleh meninggalkan yatim: bersihkan
+  // anak + tmp SEBELUM melempar, sehingga pemanggil tidak pernah memegang ctx.
+  try {
+    await waitForHealth(base, options.timeoutMs || 30000);
+  } catch (err) {
+    spawned.delete(server);
+    killChild(server, true);
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+    throw err;
+  }
 
   // Login admin utk token (opsi: boleh di-skip bila test hanya butuh anonim).
   let adminToken = null;
@@ -100,11 +160,17 @@ async function spawnTestServer(options = {}) {
     if (r.ok) { const d = await r.json(); adminToken = d.accessToken || null; csrf = d.csrf || null; }
   } catch { /* anon-only */ }
 
+  // Idempotent: dipanggil berkali-kali (explicit close + exit hook) aman.
+  let closed = false;
   const close = () => new Promise(resolve => {
+    if (closed) return resolve();
+    closed = true;
+    spawned.delete(server);
     if (!server || server.exitCode !== null) return resolve();
     server.once('exit', () => resolve());
     server.kill('SIGTERM');
-    setTimeout(() => { if (server.exitCode === null) server.kill('SIGKILL'); }, 2500);
+    const t = setTimeout(() => { if (server.exitCode === null) { try { server.kill('SIGKILL'); } catch {} } }, 2500);
+    if (t.unref) t.unref();
   }).then(() => {
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
   });
@@ -115,4 +181,4 @@ async function spawnTestServer(options = {}) {
   };
 }
 
-module.exports = { spawnTestServer, ADMIN_USER, ADMIN_PASS, HASH_ADMIN };
+module.exports = { spawnTestServer, ADMIN_USER, ADMIN_PASS, HASH_ADMIN, _spawnedCount: () => spawned.size, _killAll: killAllChildren };
