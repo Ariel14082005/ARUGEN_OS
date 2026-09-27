@@ -829,13 +829,17 @@ app.put('/api/firewall/enabled', async (req, res) => {
   fwMgr.save(data);
   const r = await fwMgr.apply();
   secLog('FW_TOGGLE', enabled ? 'enable' : 'disable', req.ip);
-  res.json({ success: true, ...r });
+  for (const f of (r.failed || [])) secLog('FW_APPLY_SKIP', `${f.action} "${f.label}": ${f.error}`, req.ip);
+  res.json({ ...r, success: r.success !== false });
 });
 
 app.post('/api/firewall/apply', async (req, res) => {
   const r = await fwMgr.apply();
   secLog('FW_APPLY', 'manual apply', req.ip);
-  res.json({ success: true, ...r });
+  // Aturan yang gagal TIDAK boleh hilang dari jejak audit: denominator
+  // enforcement yang hilang adalah informasi keamanan, bukan sekadar error UI.
+  for (const f of (r.failed || [])) secLog('FW_APPLY_SKIP', `${f.action} "${f.label}": ${f.error}`, req.ip);
+  res.json({ ...r, success: r.success !== false });
 });
 
 app.delete('/api/firewall/rule', async (req, res) => {

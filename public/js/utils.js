@@ -22,10 +22,12 @@ const escAttr = s => esc(s);
 const escJs = s => JSON.stringify(String(s ?? ''))
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function toast(msg) {
+// ms opsional: pesan panjang (mis. daftar aturan firewall yang gagal) perlu
+// waktu baca lebih lama. Default 3500 ms menjaga perilaku lama.
+function toast(msg, ms = 3500) {
   const t = $('toast');
   t.innerText = msg; t.classList.remove('hidden');
-  setTimeout(() => t.classList.add('hidden'), 3500);
+  setTimeout(() => t.classList.add('hidden'), ms);
 }
 
 function setLoading(btn, loading) {

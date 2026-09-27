@@ -85,34 +85,62 @@ function validRule(r) {
   return { ok: true, value: { label, action: r.action, protocol: proto, port, source: r.source || '', dest: r.dest || '', note: String(r.note || '').slice(0, 200) } };
 }
 
-async function apply() {
+// Seam untuk test: apply() tidak boleh pernah menyentuh iptables host saat
+// diuji. `run` menerima (args, opts) dan melempar seperti execFile bila gagal.
+const runIptables = (args, opts) => execFileAsync('iptables', args, opts);
+
+async function apply(options = {}) {
+  const run = options.run || runIptables;
   const data = load();
   // Bersihkan chain ARUGEN-FW (hapus aturan & chain bila ada)
-  try { await execFileAsync('iptables', ['-t', 'filter', '-F', CHAIN]); } catch {}
-  try { await execFileAsync('iptables', ['-t', 'filter', '-X', CHAIN]); } catch {}
+  try { await run(['-t', 'filter', '-F', CHAIN]); } catch {}
+  try { await run(['-t', 'filter', '-X', CHAIN]); } catch {}
   if (!data.enabled) return { success: true, active: false, message: 'Firewall non-aktif (chain dihapus)' };
 
   // Buat chain baru
-  await execFileAsync('iptables', ['-t', 'filter', '-N', CHAIN]);
+  await run(['-t', 'filter', '-N', CHAIN]);
   // Masukkan ke INPUT (idempotent: cek dulu)
-  const inInput = await activeInInput();
-  if (!inInput) await execFileAsync('iptables', ['-A', 'INPUT', '-j', CHAIN]);
+  const inInput = await activeInInput(run);
+  if (!inInput) await run(['-A', 'INPUT', '-j', CHAIN]);
 
+  // Aturan yang GAGAL tidak boleh hilang diam-diam. Aturan deny yang tidak
+  // masuk iptables berarti ada lubang yang tidak ditutup, sementara rules.json
+  // tetap mencatat aturan itu ada. Versi lama menangkap kegagalan ini dengan
+  // console.error lalu tetap melaporkan success, dan UI menampilkan "Aturan
+  // tersinkron" — jadi operator percaya blokirnya aktif padahal tidak.
+  // Sekarang kegagalan dikembalikan dan success=false.
   let applied = 0;
+  const failed = [];
   for (const rule of data.rules) {
     const args = ['-t', 'filter', '-A', CHAIN, '-p', rule.protocol];
     if (rule.source) args.push('-s', rule.source);
     if (rule.dest) args.push('-d', rule.dest);
     if (rule.port) args.push('--dport', String(rule.port));
     args.push('-j', rule.action === 'allow' ? 'ACCEPT' : 'DROP');
-    try { await execFileAsync('iptables', args); applied++; } catch (e) { console.error('[fw] rule skip', rule.label, e.message); }
+    try {
+      await run(args);
+      applied++;
+    } catch (e) {
+      const entry = { label: rule.label || '(tanpa label)', action: rule.action, error: e.message };
+      failed.push(entry);
+      console.error('[fw] rule gagal diterapkan:', entry.label, e.message);
+    }
   }
-  return { success: true, active: true, applied };
+  return {
+    success: failed.length === 0,
+    active: true,
+    applied,
+    failed,
+    partial: failed.length > 0,
+    message: failed.length
+      ? failed.length + ' dari ' + data.rules.length + ' aturan GAGAL diterapkan — firewall tidak sama dengan rules.json'
+      : applied + ' aturan tersinkron ke iptables'
+  };
 }
 
-async function activeInInput() {
+async function activeInInput(run = runIptables) {
   try {
-    const { stdout } = await execFileAsync('iptables', ['-t', 'filter', '-L', 'INPUT', '-n'], { timeout: 8000 });
+    const { stdout } = await run(['-t', 'filter', '-L', 'INPUT', '-n'], { timeout: 8000 });
     return new RegExp(`${CHAIN}\\s`).test(stdout);
   } catch { return false; }
 }

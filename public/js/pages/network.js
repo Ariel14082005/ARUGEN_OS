@@ -119,7 +119,12 @@ async function fwToggle() {
     const r = await api('/api/firewall/enabled', { method: 'PUT', body: JSON.stringify({ enabled }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
-    toast('✅ Firewall ' + (enabled ? 'diaktifkan' : 'dinonaktifkan'));
+    if (d.failed && d.failed.length) {
+      toast('⚠️ Firewall ' + (enabled ? 'diaktifkan' : 'dinonaktifkan') + ', tetapi ' + d.failed.length
+        + ' aturan GAGAL diterapkan: ' + d.failed.map(f => f.label || '?').join(', '), 9000);
+    } else {
+      toast('✅ Firewall ' + (enabled ? 'diaktifkan' : 'dinonaktifkan'));
+    }
     loadFirewall();
   } catch (e) { toast('❌ ' + e.message); }
   finally { setLoading(btn, false); }
@@ -134,7 +139,14 @@ async function fwApply() {
     const r = await api('/api/firewall/apply', { method: 'POST' });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
-    toast('✅ Aturan disinkron ke iptables (' + (d.applied || 0) + ' diterapkan)');
+    // Aturan deny yang gagal TIDAK boleh dilaporkan sebagai "selesai": iptables
+    // tidak punya aturan itu padahal rules.json masih menandainya ada.
+    if (d.failed && d.failed.length) {
+      const names = d.failed.map(f => (f.label || '?') + ' [' + f.action + ']').join(', ');
+      toast('⚠️ ' + (d.applied || 0) + ' diterapkan, ' + d.failed.length + ' GAGAL: ' + names, 9000);
+    } else {
+      toast('✅ Aturan disinkron ke iptables (' + (d.applied || 0) + ' diterapkan)');
+    }
     loadFirewall();
   } catch (e) { toast('❌ ' + e.message); }
   finally { setLoading(btn, false); }
