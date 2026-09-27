@@ -98,6 +98,8 @@ Prioritas (paling penting dulu):
 - [x] P1 reliability — process safety net: handler `unhandledRejection` (log + tetap hidup)
       & `uncaughtException` (log + tutup bersih) mencegah SATU rejection async mematikan
       dashboard (Node 20 default throw). Uji hermetik `test/process-safety.test.js`.
+- [x] P2 disclosure — `/api/firewall` tidak lagi mengekspos jalur absolut `RULES_FILE`;
+      path internal disimpan di server. Regression `test/security.test.js`.
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).

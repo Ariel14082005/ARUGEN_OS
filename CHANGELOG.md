@@ -93,6 +93,9 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   tutup bersih; `systemd Restart=always` menghidupkan kembali). Ini memisahkan transient
   error (tidak mem-aftektilankan ketersediaan) dari defect fatal. Uji hermetik
   `test/process-safety.test.js` (rejection→tetap hidup; uncaught→keluar bersih).
+- **P2 — disclosure: `/api/firewall` tidak lagi membocorkan jalur absolut `RULES_FILE`**
+  ke UI/viewer (tak pernah dipakai frontend). Regression `test/security.test.js`
+  (`rulesFile` harus undefined pada respons firewall).
 
 ## [5.7.0-beta] — 2026-09-21
 

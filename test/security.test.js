@@ -211,6 +211,8 @@ test('[FW] Status firewall → 200 + rules array', async () => {
   const { status, data } = await jreq('GET', '/api/firewall');
   assert.strictEqual(status, 200);
   assert.ok(Array.isArray(data.rules));
+  // P2 disclosure: respons TIDAK boleh membocorkan jalur absolut file rules ke UI.
+  assert.strictEqual(data.rulesFile, undefined, 'rulesFile (jalur absolut) harus disembunyikan');
 });
 
 test('[FW] Rule invalid (port 70000) → 400', async () => {

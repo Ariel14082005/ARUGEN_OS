@@ -737,7 +737,9 @@ const selfFwGuard = (rule) => {
 app.get('/api/firewall', async (req, res) => {
   const data = fwMgr.load();
   const active = await fwMgr.active();
-  res.json({ success: true, enabled: data.enabled, defaultInput: data.defaultInput, active, rules: data.rules, rulesFile: fwMgr.RULES_FILE });
+  // CATATAN KEAMANAN (P2 disclosure): jangan bocorkan jalur absolut rules file
+  // (fwMgr.RULES_FILE) ke role 'user' (viewer) — tak dibutuhkan UI.
+  res.json({ success: true, enabled: data.enabled, defaultInput: data.defaultInput, active, rules: data.rules });
 });
 
 app.post('/api/firewall/rule', async (req, res) => {
