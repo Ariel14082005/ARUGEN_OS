@@ -7,7 +7,7 @@ DEADLINE_UTC:
 2026-09-29 07:18:33 UTC
 
 CURRENT_PHASE:
-Privileged-path honesty audit, third path done. The update gate could read a
+Privileged-path honesty audit, five paths done. The update gate could read a
 transient fork failure as a broken tree; firewall apply() reported a skipped
 DENY rule as a successful sync; app install passed an empty error callback to
 followProgress, so a pull failing mid-stream never answered the request. All
@@ -17,6 +17,10 @@ exposure closed earlier. B8 done, B7 deferred. No P0/P1 open.
 CURRENT_PRIORITY:
 P2 — no P0/P1 open
 LAST_VERIFIED_COMMIT:
+02257f0 (fix(audit): privileged failures reach the security log, and stop
+         polluting the real one)
+ab10067 (fix(pihole): stop/restart failures must not read as success)
+09151b8 (fix(update): a failed git fetch must not read as "already up to date")
 07c6bf4 (fix(apps): a pull that fails mid-stream must answer the request)
 30e809c (fix(firewall): stop reporting a skipped DENY rule as a successful sync)
 654244a (fix(update): stop a loaded host from auto-rolling back a healthy install)
@@ -122,7 +126,34 @@ OPEN_BLOCKERS:
    reporting {ok:false, phase, error}, and removing a container it created when
    start() fails. test/app-install.test.js 7/7 with a fake docker — no image
    pulled, no container created, host Docker untouched.
-14. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
+14. Pi-hole lifecycle, ab10067: `stop({t:5}).catch(() => {})` swallowed real
+   failures, so stop() that failed still returned {action:'stopped'}, and
+   restart() whose stop failed called start() on the still-running container --
+   answered with 304 -- and reported 'restarted' having restarted nothing.
+   A genuine failure now throws; a container already stopped (304/409/"not
+   running") is still treated as success, which was the point of the swallow.
+   restart() refuses to start() when the stop did not work. Also:
+   containerInfo() returns exists:false both when the container is missing and
+   when Docker is unreachable, so Docker being down told operators Pi-hole was
+   not installed; and runGravity() swallowed a failed start, blaming FTL.
+   test/pihole-lifecycle.test.js 14/14 with a fake docker, no container touched.
+15. Update status, 09151b8: a failed `git fetch` left behind a valid
+   origin/<branch> ref, so rev-list still returned numbers, behind came back 0,
+   and the page showed a green "SUDAH TERBARU" for a check that never ran. Now
+   fetchOk:false + fetchError + stale:true, updateAvailable forced false, and a
+   neutral CHECK GAGAL badge. 2 new fixture tests (11/11), negative control
+   confirmed.
+16. Privileged audit, 02257f0: the executor's audit hook had no callers and only
+   fired on success, so failed privileged commands left no trace; stderr was
+   discarded so errors read "Command failed: ..." with the reason thrown away.
+   Now HOST_EXEC_FAIL on every failure and formatFailure() appends the stderr
+   tail. Verifying it exposed ephemeral test servers appending to (and able to
+   rotate) the production security.log: one SECURITY_LOG const, overridable via
+   ARUGEN_SECURITY_LOG, which the harness points into its tmp dir. test/log-
+   injection.test.js was reading the repo log while attacking the temp server --
+   passing only on the pollution it caused. test/security-log-isolation.test.js
+   4/4 asserts the repo log is byte-identical (size, mtime, inode) afterwards.
+17. B8 DONE: `test/update-apply.test.js` (9/9) runs `apply()` and `rollback()`
    against a throwaway git repository holding copies of the real
    `services/*.js`, so the shipped updater is the code under test while the
    real repo cannot be pulled/reset/stashed. Writing it exposed a real bug:
@@ -133,7 +164,7 @@ OPEN_BLOCKERS:
    0 leftover /tmp dirs, no orphans. B7 remains the only open backlog item.
 
 CURRENT_FILES:
-none — working tree clean at 07c6bf4, in sync with origin/main.
+none — working tree clean at 02257f0, in sync with origin/main.
 
 LAST_ERROR:
 NONE currently outstanding. Historical: `[integration] FAILED suite:
@@ -180,4 +211,4 @@ ASSUMPTIONS:
   only processes signalled or killed during this cycle.
 
 LAST_CHECKPOINT_UTC:
-2026-09-27 18:42:00 UTC (elapsed 38507s of 172800s; remaining 134293s)
+2026-09-27 19:45:00 UTC (elapsed 42307s of 172800s; remaining 130493s)

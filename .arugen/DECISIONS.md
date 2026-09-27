@@ -426,3 +426,31 @@ code path that would run one, plus a test. Production server untouched
   no container created, host Docker untouched. The mid-stream failure is the
   regression test for the original defect. The route's early returns were
   re-checked on a live instance after rewiring (400/400/400/401).
+
+## 2026-09-27 - The security log has to be real, or it is not evidence
+- FINDING 1: `executor.run()` documents an audit hook and accepts
+  `opts.audit`/`auditLogger`. No caller passed them, and the hook fired only on
+  success. So no privileged command left a trace, and failures -- the ones an
+  operator actually needs -- were the ones guaranteed to be missing.
+- FINDING 2: the same funnel discarded stderr on failure, so every privileged
+  error reached the UI as "Command failed: ip link delete eth9.4242" with the
+  reason ("Cannot find device") thrown away.
+- FINDING 3, found while verifying 1 and 2: the harness redirects data, users,
+  backup, firewall and .env, but not the security log. Every ephemeral server
+  appended to the live production log and could rotate it away at 5MB. Test
+  entries were indistinguishable from real ones in the file an investigation
+  depends on, and `test/log-injection.test.js` was passing on exactly the
+  pollution it caused.
+- DECISION: log every privileged failure as `HOST_EXEC_FAIL`, keep the success
+  hook opt-in (a read-only `ip link show` on page load is not an event), and put
+  the stderr tail into the error text. Four hand-built copies of the log path
+  become one `SECURITY_LOG` const with an `ARUGEN_SECURITY_LOG` override;
+  production behaviour is unchanged when the variable is absent.
+- EVIDENCE: 4/4 isolation tests assert the temp log receives the entry and the
+  repo log is byte-identical afterwards -- size, mtime AND inode, so a rotation
+  is caught. Removing the override fails 2 of 4 and grows the real log by 195
+  bytes in one run. Full unit+integration run leaves it at 0 bytes growth.
+- NOTE ON A FALSE PASS: the log-injection suite previously read the repo log
+  while attacking the temp server, so it would have failed on a clean machine and
+  passed on a polluted one. Worth remembering: a test asserting on shared state
+  can be made to pass by the very bug it is looking for.

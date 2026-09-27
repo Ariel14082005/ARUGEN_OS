@@ -241,3 +241,23 @@ Run locally at the end of each phase:
 - Verification: unit 131 pass 0 fail (17 files); integration PASS; audit 0;
   install route early returns re-checked live (400/400/400/401); production
   `/api/health` 200.
+
+## The privileged-command audit trail, and the log it was polluting
+- `services/executor.js` offered an audit hook no caller used, and it fired only
+  on success, so failed privileged commands left no trace. Failures now log as
+  `HOST_EXEC_FAIL`.
+- Failure text kept only `e.message`; stderr -- where the real reason lives --
+  was dropped. `formatFailure()` appends it: "Cannot find device \"eth9.4242\""
+  now reaches the operator instead of "Command failed".
+- Verifying that exposed a bigger problem: ephemeral test servers appended to the
+  production `security.log` and could rotate it away. The log path is now one
+  `SECURITY_LOG` const with an `ARUGEN_SECURITY_LOG` override that the harness
+  points into its temp dir; production is unchanged without the variable.
+- `test/log-injection.test.js` was reading the repo log while attacking the temp
+  server. It now reads the server under test.
+- `test/security-log-isolation.test.js` 4/4: entry lands in the temp log, and the
+  repo log is byte-identical afterwards (size, mtime, inode). Removing the
+  override fails 2 of 4 and grows the real log during the run.
+- Verification: unit 153 pass 0 fail (18 files); integration PASS (17 suites, 200
+  TAP assertions); production security.log 0 bytes growth across a full run;
+  audit 0; 0 temp leftovers; production `/api/health` 200.
