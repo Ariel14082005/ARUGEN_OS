@@ -71,14 +71,30 @@ describe('harness anti-orphan (regression)', () => {
 
   test('tidak ada proses server.js yatim milik harness yang tersisa', async () => {
     // Deteksi process-level: anak harness tidak boleh punya ppid=1.
-    const { stdout } = await execFileAsync('sh', ['-c',
-      'ps -eo pid,ppid,args --no-headers | grep "server.js" | grep -v grep || true'
-    ], { timeout: 10000 });
-    const orphans = stdout.split('\n').filter(Boolean).filter(line => {
-      const parts = line.trim().split(/\s+/);
-      return parts[1] === '1' && /ARUGEN_OS\/Source\/server\.js/.test(line);
-    });
+    //
+    // CATATAN race: proses yang baru di-SIGKILL masih dapat muncul sebentar
+    // sebagai ZOMBIE (state Z, ppid=1) sampai init mereapnya. Zombie sudah
+    // tidak berjalan dan tidak memakai RAM/CPU, jadi TIDAK dihitung sebagai
+    // kebocoran. Karena itu: (a) kolom stat ikut diambil, (b) hasil dibaca
+    // ulang dalam grace period singkat untuk menutup race teardown.
+    const readOrphans = async () => {
+      const { stdout } = await execFileAsync('sh', ['-c',
+        'ps -eo pid,ppid,stat,args --no-headers | grep "ARUGEN_OS/Source/server.js" | grep -v grep || true'
+      ], { timeout: 10000 });
+      return stdout.split('\n').filter(Boolean).filter(line => {
+        const parts = line.trim().split(/\s+/);
+        const stat = parts[2] || '';
+        if (stat.startsWith('Z')) return false;           // sudah mati, sedang di-reap
+        return parts[1] === '1' && /ARUGEN_OS\/Source\/server\.js/.test(line);
+      });
+    };
+
+    let orphans = await readOrphans();
+    for (let i = 0; i < 8 && orphans.length > 0; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      orphans = await readOrphans();
+    }
     assert.deepStrictEqual(orphans, [],
-      'ditemukan server.js yatim (ppid=1):\n' + orphans.join('\n'));
+      'ditemukan server.js yatim yang masih berjalan (ppid=1):\n' + orphans.join('\n'));
   });
 });
