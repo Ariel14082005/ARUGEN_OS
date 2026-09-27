@@ -92,6 +92,9 @@ Prioritas (paling penting dulu):
       (canonical auth yg dipakai login) via `usersMgr.changePassword`, TIDAK hanya env
       `ADMIN_HASH` (fix auth-bypass-agnosia: password baru tak pernah berlaku). Suite uji
       `test/change-password.test.js` + unit `users-store.test.js`.
+- [x] Perf `/api/services` single-flight: koalesensikan cache-miss bersamaan utk probe
+      Pi-hole + docker.ping + tailscale (konsisten dgn `/api/system`); suite
+      `test/system-singleflight.test.js` diperluas (system & services).
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).

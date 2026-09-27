@@ -573,12 +573,19 @@ app.post('/api/system/reboot', async (req, res) => {
 // mencegah probe mahal berjalan tiap-poll dari banyak client (kedua role).
 let servicesCache = null, servicesCacheAt = 0;
 const SERVICES_CACHE_TTL = 5000;
+// Single-flight: /api/services berisi probe Pi-hole (phHealthChecker ~0.6s) +
+// docker.ping + subproses tailscale. Saat banyak client dashboard poll saat cache
+// kedaluwarsa bersamaan, koalesensikan agar HANYA satu probe dijalankan.
+let servicesInFlight = null;
 app.get('/api/services', async (req, res) => {
   const now = Date.now();
   if (servicesCache && now - servicesCacheAt < SERVICES_CACHE_TTL) return res.json(servicesCache);
-  const out = {};
-  // Arugen OS (proses ini sendiri)
-  out['arugen-os'] = { name: 'Arugen OS', status: 'RUNNING', detail: 'PID ' + process.pid };
+  if (servicesInFlight) return res.json(await servicesInFlight);
+  servicesInFlight = (async () => {
+    try {
+      const out = {};
+      // Arugen OS (proses ini sendiri)
+      out['arugen-os'] = { name: 'Arugen OS', status: 'RUNNING', detail: 'PID ' + process.pid };
   // Docker daemon
   try {
     const v = await docker.ping();
@@ -605,7 +612,13 @@ app.get('/api/services', async (req, res) => {
   }
   servicesCache = { success: true, services: out };
   servicesCacheAt = Date.now();
-  res.json(servicesCache);
+  return servicesCache;
+    } catch (err) { throw err; }
+  })();
+  try {
+    return res.json(await servicesInFlight);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+  finally { servicesInFlight = null; }
 });
 
 // ==========================================

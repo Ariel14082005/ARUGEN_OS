@@ -38,3 +38,21 @@ test('[SYS] burst /api/system SERENTAK -> semua 200 dengan hostname konsisten', 
   const hostnames = new Set(results.map(r => r.body.hostname));
   assert.strictEqual(hostnames.size, 1, 'hostname identik semua respons');
 });
+
+test('[SVC] burst /api/services SERENTAK -> semua 200 & layanan terdefinisi', async () => {
+  const N = 8;
+  const results = await Promise.all(
+    Array.from({ length: N }, () =>
+      fetch(BASE + '/api/services', { headers: { 'Authorization': 'Bearer ' + token } })
+        .then(async r => ({ status: r.status, body: await r.json() }))
+        .catch(e => ({ status: 0, body: { error: String(e && e.message) } }))
+    )
+  );
+  for (let i = 0; i < N; i++) {
+    assert.strictEqual(results[i].status, 200, `services request ${i} HRUS 200, dapat: ${results[i].status} ${results[i].body?.error || ''}`);
+  }
+  // payload berisi kunci layanan inti yang selalu ada (arugen-os; lainnya mungkin pending/enviro)
+  for (let i = 0; i < N; i++) {
+    assert.ok(results[i].body?.services?.['arugen-os'], `services[${i}] punya arugen-os`);
+  }
+});

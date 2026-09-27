@@ -82,6 +82,11 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   env utk user `admin` (seed-on-restart). Suite uji `test/change-password.test.js`
   (workflow penuh: ganti → baru berlaku, lama ditolak, pulihkan) + unit
   `users-store.test.js`.
+- **Perf — `/api/services` single-flight (cache-miss stampede)**: selaras dgn `/api/system`,
+  `GET /api/services` (memuat probe Pi-hole `phHealthChecker` ~0.6s + docker.ping +
+  subproses tailscale) kini dikoalesensikan pada cache-miss bersamaan → satu probe utk
+  banyak client. Suite `test/system-singleflight.test.js` diperluas (burst `/api/system`
+  & `/api/services`).
 
 ## [5.7.0-beta] — 2026-09-21
 
