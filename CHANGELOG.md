@@ -39,6 +39,11 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   aksi offline). Sesuai policy keamanan roadmap, antrean mutasi offline utk host-control
   (files/Docker/firewall/VLAN/Pi-hole/terminal/reboot) dilarang karena stale replayed
   action berbahaya; hanya tersisa komentar penegasan larangan tsb.
+- **Firewall self-lock guard (production safety)**: `selfFwGuard` kini juga menolak aturan
+  DENY pada port terproteksi ({server-port}, 22) dengan source any/loopback IPv6
+  (`::`, `::/0`, `::1`) dan `0.0.0.0/32`, `*` — menutup celah self-lockout via IPv6 yang
+  sebelumnya lolos guard (hanya memeriksa IPv4/`127.0.0.1`). Ditambah suite uji
+  `test/firewall-selflock.test.js` (DENY any/loopback → 400; rule wajar → 200).
 
 ## [5.7.0-beta] — 2026-09-21
 

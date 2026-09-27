@@ -675,7 +675,7 @@ app.post('/api/backup/settings', (req, res) => {
 // ==========================================
 const selfFwGuard = (rule) => {
   // Cegah self-lock: tolak aturan DENY yang memblokir port yang dipakai server/SSH
-  // selama source-nya mencakup seluruhnya (inkl dari localhost).
+  // selama source-nya mencakup seluruhnya (inkl dari localhost, IPv4/IPv6 any).
   if (rule?.action !== 'deny') return null;
   const proto = String(rule?.protocol || 'tcp');
   if (proto !== 'tcp' && proto !== 'udp') return null;
@@ -683,9 +683,16 @@ const selfFwGuard = (rule) => {
   if (!port) return null;
   const protectedPorts = [Number(PORT || 8080), 22]; // server & SSH
   if (!protectedPorts.includes(port)) return null;
-  const src = String(rule?.source || '');
-  // Blokir jika source kosong(=any) atau source termasuk loopback/0.0.0.0
-  if (src === '' || src === '0.0.0.0' || src === '0.0.0.0/0' || src.includes('127.0.0.1')) {
+  const src = String(rule?.source || '').trim();
+  // Bentuk "any"/unspecified network yang bisa mengunci access sendiri:
+  //    IPv4 any            : '', 0.0.0.0, 0.0.0.0/0, 0.0.0.0/32, * , */0
+  //    IPv6 any/loopback   : :: , ::/0 , ::1
+  //    loopback            : 127.0.0.1 (dan prefix-nya)
+  const isAnyOrLoopback =
+    src === '' || src === '0.0.0.0' || src === '0.0.0.0/0' || src === '0.0.0.0/32' ||
+    src === '*' || src === '*/0' || src === '::' || src === '::/0' || src === '::1' ||
+    src.includes('127.0.0.1');
+  if (isAnyOrLoopback) {
     return `Menolak: menambahkan rule DENY port ${port} (milik sistem/SSH) dapat mengunci akses.`;
   }
   return null;

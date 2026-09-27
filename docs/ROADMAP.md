@@ -64,6 +64,13 @@ Prioritas (paling penting dulu):
 - [x] `npm audit --omit=dev --audit-level=high` = 0 vuln; manifests 8 valid;
       `npm test` (unit+integration) hijau.
 
+## Batch 5 — Production-safety hardening (beyond documented batches)
+
+- [x] Firewall self-lock guard diperluas: tutup celah self-lockout via IPv6 any/loopback
+      (`::`, `::/0`, `::1`) & `0.0.0.0/32`, `*` pada port terproteksi ({server-port}, 22);
+      tambah suite uji `test/firewall-selflock.test.js` (DENY any/loopback → 400, rule
+      wajar → 200). Integral: semua 10 suite integration hijau.
+
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).
 

@@ -25,6 +25,7 @@ const INTEGRATION_FILES = [
   'auth-access.test.js',
   'auth-constant-time.test.js',
   'files-access.test.js',
+  'firewall-selflock.test.js',
   'pihole-config.test.js',
   'security.test.js',
   'security2.test.js',
