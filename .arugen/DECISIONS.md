@@ -1,0 +1,147 @@
+# ARUGEN OS — DECISION LOG
+
+## 2026-09-27 12:54 UTC — CI EACCES root cause and fix
+DATE/UTC:
+2026-09-27 12:54 UTC (elapsed 20171s)
+
+WHAT:
+Fixed the reported CI blocker `EACCES: permission denied, mkdir
+'/mnt/harddisk/firewall'` in `test/core-ops.test.js`. Two parts: (1)
+`services/firewall.js load()` is now a pure read and no longer creates
+directories; (2) `test/core-ops.test.js` is hermetic, pointing all data dirs at
+a `mkdtemp` directory before any module require.
+
+WHY:
+`load()` called `fs.mkdirSync(RULES_DIR, {recursive:true})` outside its
+try/catch. `RULES_DIR` defaults to `/mnt/harddisk/firewall`, absent on a GitHub
+runner and uncreatable by the non-root runner user, so a read function threw.
+That single throw aborted the core-ops suite. Reproduced exactly on this host:
+running the old `load()` as `nobody` with the rules dir absent under an
+unwritable parent produced `EACCES: permission denied, mkdir ...`. The new
+`load()` returns `{enabled:false, defaultInput:'ACCEPT', policies:[], rules:[]}`
+under the identical condition.
+
+ALTERNATIVES:
+- `chmod 777 /mnt/harddisk[/firewall]` — REJECTED: weakens production
+  permissions globally and does not help CI, where the directory does not exist
+  and the parent is not writable by the runner user.
+- Skip / delete the test — REJECTED: hides the failure, forbidden.
+- Weaken assertions — REJECTED: forbidden.
+- `continue-on-error` / `|| true` — REJECTED: masks failures.
+- Add an ad hoc `ARUGEN_TEST_DATA_DIR` variable — REJECTED as unnecessary: the
+  repository already has the correct, in-use mechanism
+  (`ARUGEN_DATA_DIR` / `ARUGEN_FIREWALL_DIR` via `services/paths.js`), already
+  used by `test/helpers/spawn-server.js`, `test/users-store.test.js` and
+  `test/restore-hardening.test.js`. Introducing a parallel variable would be
+  duplicate configuration for no gain. The fix reuses the existing convention.
+
+EVIDENCE:
+- OLD code, non-root, absent dir under unwritable parent: `EACCES: permission
+  denied, mkdir '/mnt/harddisk/...'` (identical to the reported CI error).
+- NEW code, same condition: returns defaults, exit 0.
+- `test/core-ops.test.js` as user `nobody` with no `/mnt/harddisk/firewall`:
+  13/13 pass.
+- `npm run test:unit`: 96 pass, 0 fail (was 92; +4 regression tests).
+- `npm run test:integration`: 14/14 suites pass.
+- `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
+- `node --check server.js`, `node --check services/firewall.js`: clean.
+- `git diff --check`: clean.
+- Production `/mnt/harddisk/firewall/rules.json` untouched (mtime unchanged,
+  Sep 20 14:11, 83 bytes).
+
+IMPACT:
+Read-path resilience: `GET /api/firewall` and `/api/firewall/rules` can no
+longer return 500 merely because the rules directory cannot be created (absent
+on first boot, read-only media, wrong path type). Firewall default posture is
+UNCHANGED and still dormant (`enabled:false`, `defaultInput:ACCEPT`, no
+INPUT-policy enforcement). `save()` — the write path — still creates the
+directory and still throws on failure, so write integrity and operator-visible
+errors are unchanged. No iptables, routing, SSH, Tailscale, Docker, Pi-hole or
+storage behaviour was touched. No test was weakened, skipped, or deleted.
+
+## 2026-09-27 12:50 UTC — CI observability limitation
+DATE/UTC:
+2026-09-27 12:50 UTC
+
+WHAT:
+Recorded that GitHub Actions results cannot be observed from this host.
+
+WHY:
+`gh` CLI is not installed and the unauthenticated GitHub API returns HTTP 404
+for `Ariel14082005/ARUGEN_OS`, so the repository is not publicly listable and
+no run ID can be retrieved. The prompt forbids claiming CI status without
+evidence.
+
+ALTERNATIVES:
+- Guessing CI passed because local tests pass — REJECTED: fabrication.
+- Installing gh and attempting to authenticate — REJECTED: no credentials are
+  available on this host, and inventing a token is out of scope.
+
+EVIDENCE:
+- `gh: command not found`
+- `https://api.github.com/repos/Ariel14082005/ARUGEN_OS/actions/runs` -> 404
+  `{"message":"Not Found"}`
+
+IMPACT:
+`CI_STATUS: UNVERIFIED`. The local evidence substitute is to execute the exact
+CI command set from `.github/workflows/ci.yml` and report those results. The
+final release report must state that CI was not observed, rather than implying
+it passed.
+
+## 2026-09-27 13:20 UTC — Ephemeral test server leak (P1)
+DATE/UTC:
+2026-09-27 13:20 UTC (elapsed 21910s)
+
+WHAT:
+`test/helpers/spawn-server.js` now reaps every ephemeral server it spawns on
+all parent-exit paths (process exit, SIGINT/SIGTERM/SIGHUP, uncaughtException,
+unhandledRejection, and failed `waitForHealth`). Added
+`test/harness-orphan.test.js` (3 tests) proving no server survives a parent
+that exits without `close()`.
+
+WHY:
+An aborted probe run left two ARUGEN OS server processes running with ppid=1.
+On the 1.8 GB STB this was not cosmetic:
+
+- `GET /api/system` first request: 11,027 ms and 11,205 ms with the orphans.
+- Same endpoint, same code, orphans reaped: 833 ms and 1,108 ms.
+- Warm (TTL cache) was always 22-96 ms, so the application cache and
+  single-flight were never the problem — contention was.
+- The host was at 89 MiB free / 258 MiB available with 2.3 GiB swap in use.
+
+Sustained contention is the most plausible mechanism for the intermittent
+`security.test.js` integration failure (failed once, passed twice).
+
+ALTERNATIVES:
+- Optimise `/api/system` (it does `await si.networkStats()` serially after its
+  `Promise.all`) — REJECTED: measured at 18-67 ms, so parallelising it is a
+  refactor with no measurable benefit. Rejected per section 40/18
+  ("measure before optimizing", "no refactor without evidence").
+- Raise the harness rate limits or add retries to the flaky suite — REJECTED:
+  masks the cause and weakens tests.
+- `detached: true` plus a pidfile reaper — REJECTED: more moving parts;
+  process-group signalling is unnecessary because the parent already knows its
+  own children.
+- SIGTERM in the exit hook — REJECTED by measurement: the server's graceful
+  shutdown waits for keep-alive sockets and force-exits only after 10 s, so
+  orphans survived long enough to be measured. Ephemeral instances hold no
+  state outside their temp dir, so SIGKILL is correct and deterministic there.
+
+EVIDENCE:
+- Latency with orphans: /api/system 11,027 ms then 11,205 ms; warm 22-96 ms.
+- Latency after reaping: /api/system 833 ms / 1,108 ms; warm 22-23 ms.
+- Negative control: the new test run against the pre-fix harness fails with
+  "server temporer masih hidup di http://127.0.0.1:20261 setelah parent exit
+  (yatim)"; against the fixed harness 3/3 pass.
+- No `server.js` process with ppid=1 remains after unit or integration runs.
+- `npm run test:unit`: 99 pass, 0 fail (was 96).
+- `npm run test:integration`: 14/14 suites, exit 0.
+- `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
+- Production untouched: pm2 pid 1639, ppid 1627, `/api/health` = 200 before
+  and after; it is not a child of any test process and was never signalled.
+
+IMPACT:
+Test infrastructure only. No production code, no API, no security control
+changed. CI stability and STB resource usage improve; orphaned servers can no
+longer accumulate across runs. The test remains a true regression test because
+it demonstrably fails on the previous implementation.
