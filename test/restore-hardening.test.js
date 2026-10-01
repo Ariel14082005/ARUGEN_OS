@@ -335,6 +335,112 @@ test('B7 rollback: direktori apps/ yang baru dibuat langsung dihapus jika commit
   });
 });
 
+// --- Jalur SUKSES: keempat target harus benar-benar terpasang ---
+test('B7: restore sukses memasang .env, apps/, pihole, dan users.json', () => {
+  runIsolated(async (ROOT, BACKUP_DIR, B, assert, fs, path, execFileSync) => {
+    const envFile = path.join(ROOT, '.env');
+    fs.writeFileSync(envFile, 'ADMIN_HASH=orig\n');
+    const usersFile = path.join(ROOT, 'users', 'users.json');
+    fs.mkdirSync(path.join(ROOT, 'users'), { recursive: true });
+    fs.writeFileSync(usersFile, '{"users":[{"hash":"orig"}]}');
+    fs.mkdirSync(path.join(ROOT, 'apps', 'oldapp'), { recursive: true });
+    fs.mkdirSync(path.join(ROOT, 'app_data', 'pihole', 'etc-pihole'), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, 'app_data', 'pihole', 'etc-pihole', 'pihole.toml'), 'ORIGINAL');
+
+    const stage = path.join(ROOT, 'stage');
+    fs.mkdirSync(path.join(stage, 'apps', 'newapp'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'apps', 'newapp', 'manifest.json'), '{"id":"newapp"}');
+    fs.writeFileSync(path.join(stage, '.env'), 'ADMIN_HASH=new\nPIHOLE_PASSWORD=newpw\n');
+    fs.writeFileSync(path.join(stage, 'users.json'), '{"users":[{"hash":"new"}]}');
+    fs.mkdirSync(path.join(stage, 'app_data', 'pihole', 'etc-pihole'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'app_data', 'pihole', 'etc-pihole', 'pihole.toml'), 'NEW');
+    execFileSync('tar', ['-czf', path.join(BACKUP_DIR, 'ok.tar.gz'), '-C', stage,
+      '.env', 'users.json', 'apps', 'app_data/pihole/etc-pihole']);
+
+    const r = await B.restoreBackup('ok.tar.gz');
+
+    assert.strictEqual(r.success, true, 'restore harus sukses');
+    assert.strictEqual(fs.readFileSync(envFile, 'utf8'), 'ADMIN_HASH=new\nPIHOLE_PASSWORD=newpw\n', '.env dari arsip');
+    assert.strictEqual(fs.readFileSync(usersFile, 'utf8'), '{"users":[{"hash":"new"}]}', 'users.json dari arsip');
+    assert.ok(fs.existsSync(path.join(ROOT, 'apps', 'newapp', 'manifest.json')), 'apps/ baru terpasang');
+    assert.ok(!fs.existsSync(path.join(ROOT, 'apps', 'oldapp')), 'apps/ lama diganti, bukan digabung');
+    assert.strictEqual(fs.readFileSync(path.join(ROOT, 'app_data', 'pihole', 'etc-pihole', 'pihole.toml'), 'utf8'), 'NEW', 'pihole ter-update');
+    assert.strictEqual(fs.statSync(envFile).mode & 0o777, 0o600, '.env tetap 0600');
+    const leftovers = fs.readdirSync(process.env.TMPDIR).filter(d => /^arugen-rs-[A-Za-z0-9]{6}$/.test(d));
+    assert.deepStrictEqual(leftovers, [], 'staging dibersihkan setelah sukses');
+  });
+});
+
+// REGRESI: .env yang TIDAK ada sebelum restore tidak boleh tertinggal.
+// Keempat target lain (apps/, pihole) sudah dihapus saat rollback bila baru
+// dibuat, tapi .env/users.json tidak — sehingga restore yang GAGAL tetap
+// memasang .env dari arsip (isi ADMIN_HASH & PIHOLE_PASSWORD) di produksi
+// padahal pemanggil diberi tahu "restore gagal".
+test('B7 rollback: .env yang baru dibuat restore yang GAGAL ikut dihapus', () => {
+  runIsolated(async (ROOT, BACKUP_DIR, B, assert, fs, path, execFileSync) => {
+    // Sengaja TIDAK ada .env maupun users.json di ROOT.
+    fs.mkdirSync(path.join(ROOT, 'apps', 'oldapp'), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, 'apps', 'oldapp', 'manifest.json'), '{"id":"oldapp"}');
+    fs.mkdirSync(path.join(ROOT, 'app_data', 'pihole', 'etc-pihole'), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, 'app_data', 'pihole', 'etc-pihole', 'pihole.toml'), 'ORIGINAL');
+
+    const stage = path.join(ROOT, 'stage');
+    fs.mkdirSync(path.join(stage, 'apps', 'newapp'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'apps', 'newapp', 'manifest.json'), '{"id":"newapp"}');
+    fs.writeFileSync(path.join(stage, '.env'), 'ADMIN_HASH=FROM_ARCHIVE\n');
+    fs.mkdirSync(path.join(stage, 'app_data', 'pihole', 'etc-pihole'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'app_data', 'pihole', 'etc-pihole', 'pihole.toml'), 'NEW');
+    execFileSync('tar', ['-czf', path.join(BACKUP_DIR, 'newenv.tar.gz'), '-C', stage,
+      '.env', 'apps', 'app_data/pihole/etc-pihole']);
+
+    // Jebak: target pihole jadi file biasa -> cpSync gagal di commit step 3,
+    // jadi .env (step 1) & apps/ (step 2) sudah sempat terpasang.
+    const piholeTarget = path.join(ROOT, 'app_data', 'pihole', 'etc-pihole');
+    fs.rmSync(piholeTarget, { recursive: true, force: true });
+    fs.writeFileSync(piholeTarget, 'i-am-a-file');
+
+    let rejected = null;
+    try { await B.restoreBackup('newenv.tar.gz'); } catch (e) { rejected = e; }
+    assert.ok(rejected, 'restore harus gagal');
+
+    const envFile = path.join(ROOT, '.env');
+    assert.ok(!fs.existsSync(envFile),
+      '.env tidak ada sebelum restore, jadi tidak boleh ditinggalkan oleh restore yang gagal');
+    assert.ok(fs.existsSync(path.join(ROOT, 'apps', 'oldapp', 'manifest.json')), 'apps/ asli kembali');
+    assert.ok(!fs.existsSync(path.join(ROOT, 'apps', 'newapp')), 'apps/ baru dihapus');
+  });
+});
+
+// Rollback yang SENDIRI gagal harus dilaporkan sebagai kegagalan keras,
+// beserta alasannya — bukanreported sama dengan rollback yang sukses.
+test('B7 rollback: kegagalan rollback dilaporkan sebagai hard failure', () => {
+  runIsolated(async (ROOT, BACKUP_DIR, B, assert, fs, path, execFileSync) => {
+    // .env "ada" tapi berupa direktori non-kosong: readFileSync gagal, jadi
+    // snapshot tidak bisa dipulihkan. Ini harus Reported, bukan dianggap
+    // ".env tidak ada" (yang pada versi lama berarti direktori ini dihapus).
+    const envFile = path.join(ROOT, '.env');
+    fs.mkdirSync(envFile, { recursive: true });
+    fs.writeFileSync(path.join(envFile, 'sentinel'), 'JANGAN-HAPUS');
+
+    const stage = path.join(ROOT, 'stage');
+    fs.mkdirSync(stage, { recursive: true });
+    fs.writeFileSync(path.join(stage, '.env'), 'ADMIN_HASH=FROM_ARCHIVE\n');
+    execFileSync('tar', ['-czf', path.join(BACKUP_DIR, 'dirlib.tar.gz'), '-C', stage, '.env']);
+
+    let rejected = null;
+    try { await B.restoreBackup('dirlib.tar.gz'); } catch (e) { rejected = e; }
+    assert.ok(rejected, 'restore harus gagal (safeCopy rename ke direktori non-kosong)');
+    assert.match(rejected.message, /Rollback:/i, 'status rollback harus ada');
+    assert.match(rejected.message, /\(rollback:.*\.env/i,
+      'kegagalan rollback harus disebut beserta alasannya, bukan ditelan: ' + rejected.message);
+
+    // Data yang sudah ada SEBELUM restore tidak boleh dihapus oleh rollback.
+    assert.ok(fs.existsSync(path.join(envFile, 'sentinel')), 'data pre-existing tidak boleh ikut terhapus');
+    const stale = fs.readdirSync(ROOT).filter(f => f.endsWith('.restore-tmp'));
+    assert.deepStrictEqual(stale, [], 'safeCopy tidak boleh meninggalkan .restore-tmp: ' + stale.join(','));
+  });
+});
+
 // Harus bisa membersihkan dir test di akhir (best-effort)
 test('cleanup temp dirs', () => {
   try { fs.rmSync(tmpBase, { recursive: true, force: true }); } catch {}

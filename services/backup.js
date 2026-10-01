@@ -186,25 +186,8 @@ async function restoreBackup(name) {
 
   // 0) Snapshot data sebelum commit (restore point).
   let rollback = {};
-  if (fs.existsSync(ENV_FILE)) {
-    try {
-      rollback[ENV_FILE] = {
-        existed: true,
-        content: fs.readFileSync(ENV_FILE),
-        mode: fs.statSync(ENV_FILE).mode & 0o777
-      };
-    } catch { rollback[ENV_FILE] = {existed: false, content: null, mode: null}; }
-  } else { rollback[ENV_FILE] = {existed: false, content: null, mode: null} }
-  // Snapshot users.json sebelum di-overwrite
-  if (fs.existsSync(USERS_FILE)) {
-    try {
-      rollback[USERS_FILE] = {
-        existed: true,
-        content: fs.readFileSync(USERS_FILE),
-        mode: fs.statSync(USERS_FILE).mode & 0o777
-      };
-    } catch { rollback[USERS_FILE] = {existed: false, content: null, mode: null}; }
-  } else { rollback[USERS_FILE] = {existed: false, content: null, mode: null} }
+  rollback[ENV_FILE] = snapshotFile(ENV_FILE);
+  rollback[USERS_FILE] = snapshotFile(USERS_FILE);
   // Snapshot apps/ asli ke staging sebelum commit.
   const origApps = path.join(ROOT, 'apps');
   if (fs.existsSync(origApps)) {
@@ -277,6 +260,13 @@ async function restoreBackup(name) {
           if (rEnv.mode !== undefined) fs.chmodSync(ENV_FILE, rEnv.mode);
           rEnv.restored = true;
         } catch (rb) { rollbackError = 'gagal memulihkan .env: ' + rb.message; }
+      } else if (rEnv.existed && rEnv.readError) {
+        rollbackError = 'gagal membaca snapshot .env: ' + rEnv.readError;
+      } else if (!rEnv.existed) {
+        // .env tidak ada sebelumnya; jika sekarang ada (baru dibuat dari arsip), hapus.
+        try {
+          if (fs.existsSync(ENV_FILE)) { fs.unlinkSync(ENV_FILE); rEnv.restored = true; }
+        } catch (rb) { rollbackError = 'gagal menghapus .env yang dibuat baru: ' + rb.message; }
       }
       const rUsers = rollback[USERS_FILE] || {};
       if (rUsers.existed && rUsers.content !== null) {
@@ -287,6 +277,12 @@ async function restoreBackup(name) {
           if (rUsers.mode !== undefined) fs.chmodSync(USERS_FILE, rUsers.mode);
           rUsers.restored = true;
         } catch (rb) { rollbackError = 'gagal memulihkan users.json: ' + rb.message; }
+      } else if (rUsers.existed && rUsers.readError) {
+        rollbackError = 'gagal membaca snapshot users.json: ' + rUsers.readError;
+      } else if (!rUsers.existed) {
+        try {
+          if (fs.existsSync(USERS_FILE)) { fs.unlinkSync(USERS_FILE); rUsers.restored = true; }
+        } catch (rb) { rollbackError = 'gagal menghapus users.json yang dibuat baru: ' + rb.message; }
       }
       // apps/: kembalikan dari snapshot asli; jika tidak ada, hapus baru.
       const rApps = rollback[origApps] || {};
@@ -327,7 +323,14 @@ function safeCopy(src, dst, mode) {
   const tmp = dst + '.restore-tmp';
   fs.copyFileSync(src, tmp);
   if (mode) fs.chmodSync(tmp, mode);
-  fs.renameSync(tmp, dst);
+  try {
+    fs.renameSync(tmp, dst);
+  } catch (e) {
+    // rename gagal: file sementara berisi konten arsip (bisa .env/users.json)
+    // TIDAK boleh tertinggal di direktori produksi sebagai artefak.
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    throw e;
+  }
 }
 
 // Ganti direktori secara atomik: salin ke direktori sibling lebih dulu (selalu satu
@@ -370,6 +373,33 @@ function swapDir(src, dst) {
 function copyToStaging(src, dst, mode) {
   fs.copyFileSync(src, dst);
   if (mode) fs.chmodSync(dst, mode);
+}
+
+// Snapshot satu file sebelum commit, untuk rollback.
+//
+// 'existed' harus berarti benar-benar ADA sebelum commit, bukan "ada atau tidak".
+// Versi lama memakai satu flag untuk dua keadaan berbeda: file tidak ada, dan
+// file ada tapi tidak terbaca (mis. path-nya direktori, atau tidak punya izin).
+// Percampur keduanya berakibat dua arah:
+//   - file yang tidak ada sebelumnya TIDAK dihapus saat rollback, jadi restore
+//     yang gagal meninggalkan .env dari arsip terpasang diam-diam di produksi
+//     (isi .env = ADMIN_HASH & PIHOLE_PASSWORD dari arsip), padahal pemanggil
+//     diberi tahu restore gagal;
+//   - file yang sudah ada sebelumnya bisa ikut terhapus, karena terbaca "tidak
+//     ada" hanya karena tidak berhasil dibaca.
+// Jadi 'existed' dipisah dari 'content', dan kegagalan membaca dilaporkan
+// sebagai kegagalan rollback, bukan disembunyikan jadi "tidak ada".
+function snapshotFile(p) {
+  let st = null;
+  try { st = fs.lstatSync(p); }
+  catch { return { existed: false, content: null, mode: null, readError: null }; }
+  const isDir = st.isDirectory();
+  try {
+    if (isDir) throw new Error('path adalah direktori, bukan file');
+    return { existed: true, content: fs.readFileSync(p), mode: st.mode & 0o777, readError: null };
+  } catch (e) {
+    return { existed: true, isDir, content: null, mode: st.mode & 0o777, readError: e.message };
+  }
 }
 
 module.exports = { createBackup, listBackups, restoreBackup, applyRetention, BACKUP_DIR, unsafeTarEntry, validateTarListing, swapDir };
