@@ -4,7 +4,7 @@ Panduan memperlakukan ARUGEN OS sebagai panel operator server jaringan secara **
 
 ## 1. Jangan expose port langsung ke internet
 
-Port default 8080 **tidak** diasumsikan aman untuk akses publik. Menghubungkannya ke internet terbuka membuat dashboard (dan endpoint `/api/...`) bisa diserang brute-force / eksploitasi browser bug. Selalu bungkus dengan salah satu opsi di bawah.
+Port default 1808 **tidak** diasumsikan aman untuk akses publik. Menghubungkannya ke internet terbuka membuat dashboard (dan endpoint `/api/...`) bisa diserang brute-force / eksploitasi browser bug. Selalu bungkus dengan salah satu opsi di bawah.
 
 ## 2. Opsi akses yang dianjurkan
 
@@ -14,8 +14,8 @@ Port default 8080 **tidak** diasumsikan aman untuk akses publik. Menghubungkanny
 - Tidak melakukan auth tambahan di depan (app sudah pakai login + RBAC + CSRF).
 
 ### VPN (WireGuard / OpenVPN)
-- Produksi disarankan di belakang VPN. Client mengakses `http://<server-ip>:8080` lewat tunnel yang terenkripsi.
-- ARUGEN hanya mendengarkan di `0.0.0.0` — pastikan port 8080 tidak diteruskan ke WAN oleh router.
+- Produksi disarankan di belakang VPN. Client mengakses `http://<server-ip>:1808` lewat tunnel yang terenkripsi.
+- ARUGEN hanya mendengarkan di `0.0.0.0` — pastikan port 1808 tidak diteruskan ke WAN oleh router.
 
 ### Tailscale
 - Instal Tailscale di host dan gunakan IP `tailnet` (`100.x.y.z`) untuk mengakses dashboard.
@@ -24,7 +24,7 @@ Port default 8080 **tidak** diasumsikan aman untuk akses publik. Menghubungkanny
 
 ### Reverse proxy HTTPS (nginx / caddy / traefik)
 - Satu-satunya cara menganjurkan akses dari luar **tanpa VPN**, dan **wajib HTTPS**.
-- Proxy lajak `http://127.0.0.1:8080`, sertakan header:
+- Proxy lajak `http://127.0.0.1:1808`, sertakan header:
   - `X-Forwarded-For`, `X-Real-IP`, `Host`
   - `Sec-WebSocket-*` untuk upgrade terminal
 - Pasang **pembatasan asal (Origin)** untuk endpoint WebSocket terminal — set `TERMINAL_ALLOWED_ORIGINS` di `.env` agar hanya origin domain HTTPS Anda yang diizinkan.
@@ -66,7 +66,7 @@ Port default 8080 **tidak** diasumsikan aman untuk akses publik. Menghubungkanny
 ## 8. Ringkasan (checklist singkat)
 
 - [ ] Akses hanya via LAN / VPN / Tailscale / reverse proxy HTTPS.
-- [ ] Tidak ada penerusan port 8080 ke WAN tanpa auth depan.
+- [ ] Tidak ada penerusan port 1808 ke WAN tanpa auth depan.
 - [ ] Terminal `TERMINAL_ENABLED=false` (kecuali perlu) + origin dibatasi.
 - [ ] Docker socket tidak diexpose via network.
 - [ ] `npm audit --omit=dev --audit-level=high` hijau.

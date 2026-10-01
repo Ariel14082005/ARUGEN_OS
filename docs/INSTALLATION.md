@@ -69,7 +69,7 @@ Installer memeriksa & menghentikan bila:
 - Node dan/atau npm tidak ada (atau Node < 20).
 - Storage tidak writable atau free space < 1 GB.
 - Docker CLI ada tapi daemon tidak berjalan (kecuali `ARUGEN_SKIP_DOCKER=1`).
-- Port `53 / 8080 / 8088` sudah dipakai (peringatan).
+- Port `53 / 1808 / 8088` sudah dipakai (peringatan).
 
 ## 5. Rollback
 
@@ -80,7 +80,7 @@ Jika instalasi gagal di tengah (`npm install`, dsb.), installer otomatis **rollb
 Bila `.env` belum ada, installer membuatnya (password admin acak dicetak). Struktur — lihat `.env.example`:
 
 ```
-PORT=8080
+PORT=1808
 ADMIN_USER=admin
 ADMIN_HASH=<bcrypt>
 LOGIN_LIMIT_MAX=5
@@ -108,11 +108,11 @@ journalctl -u arugen-os -f
 ## 8. Verifikasi
 
 ```bash
-curl -s http://127.0.0.1:8080/api/health
+curl -s http://127.0.0.1:1808/api/health
 # {"status":"ok", ... "pihole":"v6", ...}
 ```
 
-Login di `http://<IP>:8080`.
+Login di `http://<IP>:1808`.
 
 ## 9. Instalasi Manual (opsional)
 
@@ -128,7 +128,7 @@ node server.js
 
 ## 10. Deployment Aman
 
-- Jangan expose `:8080` langsung ke internet. Gunakan **LAN tepercaya**, **VPN**, **Tailscale**, atau **reverse proxy HTTPS**.
+- Jangan expose `:1808` langsung ke internet. Gunakan **LAN tepercaya**, **VPN**, **Tailscale**, atau **reverse proxy HTTPS**.
 - Docker socket bersifat privileged — jangan diexpose ke network.
 
 ## 11. Uninstall

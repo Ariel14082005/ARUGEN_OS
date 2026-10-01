@@ -31,7 +31,7 @@ Penyebab lama: klien membuka banyak sesi FTL. **Sudah diperbaiki** — kini satu
 
 ```bash
 docker restart pihole        # bersihkan seat FTL yang menumpuk dari versi lama
-curl -s http://127.0.0.1:8080/api/apps/pihole/health
+curl -s http://127.0.0.1:1808/api/apps/pihole/health
 ```
 
 ## Port 53

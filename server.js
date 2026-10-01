@@ -785,7 +785,7 @@ const selfFwGuard = (rule) => {
   if (proto !== 'tcp' && proto !== 'udp') return null;
   const port = Number(rule?.port);
   if (!port) return null;
-  const protectedPorts = [Number(PORT || 8080), 22]; // server & SSH
+  const protectedPorts = [Number(PORT || 1808), 22]; // server & SSH
   if (!protectedPorts.includes(port)) return null;
   const src = String(rule?.source || '').trim();
   // Bentuk "any"/unspecified network yang bisa mengunci access sendiri:
@@ -1124,13 +1124,13 @@ function portInUse(hostPort) {
   });
 }
 // Port khusus yang sering dipakai layanan host (mengarahkan ke potensi overlap)
-const RESERVED_HOST_PORTS = [22, 53, 80, 443, 8080];
+const RESERVED_HOST_PORTS = [22, 53, 80, 443, 1808];
 // Cek konflik untuk daftar port host; return daftar yang konflik.
 async function checkPorts(hostPorts) {
   const conflicts = [];
   for (const hp of hostPorts) {
     if (!hp) continue;
-    if (RESERVED_HOST_PORTS.includes(hp) && hp !== 53 && hp !== 8080) continue; // 22/80/443 bisa disjoint di banyak env, tapi tetap cek
+    if (RESERVED_HOST_PORTS.includes(hp) && hp !== 53 && hp !== 1808) continue; // 22/80/443 bisa disjoint di banyak env, tapi tetap cek
     if (await portInUse(hp)) conflicts.push(hp);
   }
   return conflicts;
@@ -1260,7 +1260,7 @@ app.get('/api/apps/port-check', async (req, res) => {
     if (!Number.isInteger(p) || p < 1 || p > 65535) return res.status(400).json({ error: 'port tidak valid (1-65535).' });
     extra = p;
   }
-  const desired = [8080, 8088, 53, 80, 443].concat(extra !== null ? [extra] : []);
+  const desired = [1808, 8088, 53, 80, 443].concat(extra !== null ? [extra] : []);
   const used = [];
   for (const hp of desired) { if (hp && await portInUse(hp)) used.push(hp); }
   res.json({ success: true, ports: { used, free: desired.filter(p => !used.includes(p)) } });
@@ -1646,7 +1646,7 @@ app.use((err, req, res, next) => {
 // ==========================================
 // SERVER + WEBSOCKET TERMINAL
 // ==========================================
-const PORT = process.env.PORT || 8080;
+const PORT = process.env.PORT || 1808;
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ noServer: true });
 

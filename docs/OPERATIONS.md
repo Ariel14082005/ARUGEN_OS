@@ -15,8 +15,8 @@ ARUGEN memisahkan **liveness** (proses hidup) dan **readiness** (siap menerima k
 
 Contoh probe deployment:
 ```sh
-curl -fsS http://127.0.0.1:8080/api/health
-curl -fsS http://127.0.0.1:8080/api/health/ready    # 503 sampai Docker && Pi-hole siap
+curl -fsS http://127.0.0.1:1808/api/health
+curl -fsS http://127.0.0.1:1808/api/health/ready    # 503 sampai Docker && Pi-hole siap
 ```
 
 ### Readiness "fail-closed"

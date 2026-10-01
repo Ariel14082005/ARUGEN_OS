@@ -139,11 +139,11 @@ else
   say "  storage: writable, ~$((FREE_KB/1024)) MB tersedia."
 fi
 
-# 0.7 cek port konflik (53, 8080, 8088)
+# 0.7 cek port konflik (53, 1808, 8088)
 set_step "preflight:ports"
-for port in 53 8080 8088; do
+for port in 53 1808 8088; do
   if ss -lntu 2>/dev/null | grep -q ":$port\b"; then
-    warn "  Port $port SUDAH dipakai. Pastikan Pi-hole/8080/8088 tidak bentrok."
+    warn "  Port $port SUDAH dipakai. Pastikan Pi-hole/1808/8088 tidak bentrok."
   else
     say "  port $port: bebas"
   fi
@@ -194,7 +194,7 @@ else
   ADMIN_PASS="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)"
   HASH="$("$NODE_BIN" -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" "$ADMIN_PASS")"
   cat > "$INSTALL_DIR/.env" <<EOF
-PORT=8080
+PORT=1808
 ADMIN_USER=admin
 ADMIN_HASH=$HASH
 LOGIN_LIMIT_MAX=5
@@ -266,7 +266,7 @@ fi
 
 sleep 4
 PORT="$(grep -E '^PORT=' "$INSTALL_DIR/.env" 2>/dev/null | cut -d= -f2)"
-PORT="${PORT:-8080}"
+PORT="${PORT:-1808}"
 if ss -ltn 2>/dev/null | grep -q ":$PORT\b"; then
   say "  Health: port $PORT terbuka — server aktif."
 else

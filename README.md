@@ -118,7 +118,7 @@ Repo `ARUGEN_OS` **bersifat private**. Installer TIDAK mengandung token/credenti
 sudo bash install.sh
 ```
 
-Installer menjalankan **preflight**: OS, arsitektur, Node, npm, Docker CLI, Docker daemon, systemd, storage writable, free space, dan cek port `53 / 8080 / 8088`. Jalur data dapat diatur:
+Installer menjalankan **preflight**: OS, arsitektur, Node, npm, Docker CLI, Docker daemon, systemd, storage writable, free space, dan cek port `53 / 1808 / 8088`. Jalur data dapat diatur:
 
 ```bash
 ARUGEN_DATA_DIR=/mnt/harddisk \
@@ -170,13 +170,13 @@ journalctl -u arugen-os -f
 
 ## Dashboard
 
-Buka `http://<IP-server>:8080`. Login dengan kredensial yang dicetak installer (atau yang Anda set di `.env`). Semua mutasi memerlukan role `admin` **dan** header CSRF (`X-CSRF-Token`), dijaga otomatis oleh frontend.
+Buka `http://<IP-server>:1808`. Login dengan kredensial yang dicetak installer (atau yang Anda set di `.env`). Semua mutasi memerlukan role `admin` **dan** header CSRF (`X-CSRF-Token`), dijaga otomatis oleh frontend.
 
 ## Port
 
 | Port | Penggunaan | Wajib |
 |---|---|---|
-| `8080` | Dashboard ARUGEN OS (HTTP) | Ya |
+| `1808` | Dashboard ARUGEN OS (HTTP) | Ya |
 | `8088` | Web UI Pi-hole | Ya (dibind ke container) |
 | `53/tcp+udp` | DNS Pi-hole | Ya (publik ke jaringan) |
 

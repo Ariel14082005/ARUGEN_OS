@@ -60,7 +60,7 @@ Log **auto-rotate** pada 5 MB (menyimpan `security.log.1`).
 ### Boundary & Jaringan
 
 - **Docker socket** diperlakukan **privileged**; **jangan** diexpose ke network.
-- **Port 8080 tidak diasumsikan aman untuk internet.** Deploy hanya di:
+- **Port 1808 tidak diasumsikan aman untuk internet.** Deploy hanya di:
   - **LAN** yang tepercaya
   - **VPN** (mis. WireGuard)
   - **Tailscale**
