@@ -20,10 +20,25 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 
-// Bersihkan canary walau proses mati mendadak di tengah test, supaya tidak
-// tertinggal file .js rusak di services/ yang akan menggagalkan update nanti.
+// Fixture sendiri untuk uji gate, di /tmp. Versi lama menulis file .js rusak
+// ke services/ NYATA supaya validateTree() memindainya — itu berarti test ini
+// menulis ke source tree yang sedang di-update, dan dua jalannya suite yang
+// berjalan bersamaan saling menabrak canary milik satu sama lain.
+// Canary sisa dari run sebelumnya itupun muncul sebagai kegagalan
+// "canary belum dibersihkan" yang sama sekali bukan tentang gate.
+const os = require('os');
+const FIXTURE_PREFIX = 'arugen-uv-canary-';
+
+// Pembersihan best-effort: buang sisa canary versi lama di services/ (kitchen
+// sink dari test yang dulu menulis ke sana), plus fixture yang belum sempat
+// terhapus bila proses mati mendadak.
 process.on('exit', () => {
   try { fs.rmSync(path.join(ROOT, 'services', 'zz-syntax-canary.js'), { force: true }); } catch {}
+  try {
+    for (const d of fs.readdirSync(os.tmpdir())) {
+      if (d.startsWith(FIXTURE_PREFIX)) fs.rmSync(path.join(os.tmpdir(), d), { recursive: true, force: true });
+    }
+  } catch {}
 });
 const { validateTree, checkSyntax, unitSuite, SKIP_DURING_UPDATE } = require('../services/update.js');
 
@@ -53,29 +68,54 @@ test('unitSuite tidak rekursif dan semua filenya ada', () => {
   for (const f of selected) assert.ok(fs.existsSync(path.join(ROOT, f)), 'file tidak ada: ' + f);
 });
 
-// concurrency:false — test canary menulis file .js rusak ke services/, sedangkan
-// validateTree() memindai services/. Keduanya TIDAK BOLEH tumpang tindih.
+// validateTree() tidak menerima argumen dan ROOT-nya dikunci di services/update.js,
+// jadi gate ini tidak bisa diarahkan ke fixture tree tanpa mengubah kode
+// produksi. Yang diuji di sini adalah primitif yang dipanggil validateTree untuk
+// SETIAP file .js: checkSyntax(file), tanpa try/catch diumplingsnya — jadi
+// penolakan di sini memang akan menggagalkan validateTree.
 describe('validateTree (serial)', { concurrency: false }, () => {
-test('validateTree() hijau pada tree saat ini (gate yang diperluas tidak menolak tree yang baik)', async () => {
-  // Menjalankan gate sungguhan: node --check untuk server.js + services/** +
-  // public/js/**, `npm ls --omit=dev`, lalu unit test yang dipilih.
-  await validateTree();
-  assert.ok(true);
-});
+  test('validateTree() hijau pada tree saat ini (gate yang diperluas tidak menolak tree yang baik)', async () => {
+    // Menjalankan gate sungguhan: node --check untuk server.js + services/** +
+    // public/js/**, `npm ls --omit=dev`, lalu unit test yang dipilih.
+    await validateTree();
+    assert.ok(true);
+  });
 
-test('validateTree() menolak file JS rusak (gate benar-benar menegakkan)', async () => {
-  // Bukti negatif: taruh file .js rusak di services/ sementara, pastikan
-  // gate MENOLAK, lalu bersihkan. Ini membuktukan gate bukan no-op.
-  const canary = path.join(ROOT, 'services', 'zz-syntax-canary.js');
-  assert.ok(!fs.existsSync(canary), 'canary dari run sebelumnya belum dibersihkan');
-  try {
-    fs.writeFileSync(canary, 'function broken( { this is not valid javascript ]]]');
-    await assert.rejects(() => validateTree(), 'gate harus menolak tree dengan file JS rusak');
-  } finally {
-    fs.rmSync(canary, { force: true });
-  }
-  assert.ok(!fs.existsSync(canary), 'canary harus dibersihkan');
-});
+  test('gate menolak file JS rusak — fixture di /tmp, source tree tidak disentuh', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), FIXTURE_PREFIX));
+    const canary = path.join(dir, 'broken.js');
+    try {
+      // Kontrol positif: file valid harus lolos, supaya penolakan di bawah
+      // benar-benar blaming syntax-nya, bukan karena checkSyntax selalu gagal.
+      const good = path.join(dir, 'good.js');
+      fs.writeFileSync(good, 'function ok(a, b) { return a + b; }\n');
+      await checkSyntax(good);
+
+      fs.writeFileSync(canary, 'function broken( { this is not valid javascript ]]]');
+      await assert.rejects(
+        () => checkSyntax(canary),
+        'checkSyntax harus menolak file .js rusak — inilah yang menggagalkan validateTree');
+
+      // Tidak ada yang boleh bocor ke tree asli.
+      assert.ok(!fs.existsSync(path.join(ROOT, 'services', 'zz-syntax-canary.js')),
+        'test ini tidak boleh menulis ke services/');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('validateTree() memindai services/ — gate benar-benar ditegakkan di situ', () => {
+    // Bukti wiring. checkSyntax() terbukti menegakkan diri (test di atas), tapi
+    // itu belum berarti validateTree() memanggilnya untuk file di services/.
+    // ROOT services/update.js adalah konstanta modul dan file list-nya tidak
+    // diekspor, jadi tanpa seam di kode produksi satu-satunya cara membuktikan
+    // wiring-nya adalah membaca sumbernya.
+    const src = fs.readFileSync(path.join(ROOT, 'services', 'update.js'), 'utf8');
+    assert.match(src, /walk\(path\.join\(ROOT,\s*'services'\)\)/,
+      'validateTree harus memindai services/ — kalau tidak, gate tidak menegakkan file baru di sana');
+    assert.match(src, /await checkSyntax\(f\)/,
+      'validateTree harus menjalankan checkSyntax untuk tiap file hasil pindai');
+  });
 });
 
 // checkSyntax(): retry hanya untuk kegagalan yang ambigu, bukan untuk file rusak.
