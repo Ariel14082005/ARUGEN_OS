@@ -23,10 +23,33 @@ process.env.ARUGEN_DATA_DIR = dataDir;
 process.env.ARUGEN_ENV_FILE = envFile;
 process.env.ARUGEN_USERS_DIR = path.join(dataDir, 'auth');
 
-const { unsafeTarEntry, validateTarListing, validateArchive, restoreBackup } = (() => {
+// Staging createBackup()/restoreBackup() dibuat di os.tmpdir(). Assertion
+// "tidak ada artefak tersisa" HANYA boleh menyisir direktori staging milik
+// test ini: menyisir /tmp global membuat test ini gagal secara palsu bila
+// proses lain sedang punya staging sendiri — mis. suite paralel yang memanggil
+// createBackup() lewat apply(), atau server integration yang sedang backup.
+// Assertion jadi tidak hermetik persis di saat ia harus palingandal.
+const stagingRoot = path.join(tmpBase, 'tmp');
+fs.mkdirSync(stagingRoot, { recursive: true });
+process.env.TMPDIR = stagingRoot;
+
+function stagingLeftovers(re) {
+  return fs.readdirSync(stagingRoot).filter(d => re.test(d));
+}
+
+// Staging restoreBackup() bernama persis 'arugen-rs-XXXXXX' (suffix 6 char dari
+// mkdtemp). Pencocokan harus PERSIS: prefix longgar ikut menandai direktori milik
+// test ini sendiri, sehingga assertion melaporkan artefak yang memang benar.
+const RESTORE_STAGING = /^arugen-rs-[A-Za-z0-9]{6}$/;
+const BACKUP_STAGING = /^arugen-bk-[A-Za-z0-9]{6}$/;
+
+const { unsafeTarEntry, validateTarListing, validateArchive, restoreBackup, swapDir } = (() => {
   const b = require('../services/backup.js');
-  return { unsafeTarEntry: b.unsafeTarEntry, validateTarListing: b.validateTarListing, validateArchive: b.validateArchive, restoreBackup: b.restoreBackup };
+  return { unsafeTarEntry: b.unsafeTarEntry, validateTarListing: b.validateTarListing, validateArchive: b.validateArchive, restoreBackup: b.restoreBackup, swapDir: b.swapDir };
 })();
+
+// Helper to create test archives
+const { execFileSync } = require('child_process');
 
 test('unsafeTarEntry: menolak special/hardlink/symlink', () => {
   for (const t of ['l', 'h', 'c', 'b', 'p']) {
@@ -59,23 +82,27 @@ test('validateTarListing: listing aman lolos, listing jahat ditolak', () => {
 
 // Buat arsip tar di BACKUP_DIR dengan entri symlink, lalu pastikan restore MENOLAK.
 test('restoreBackup: menolak arsip memuat symlink (M2) & membersihkan staging', async () => {
-  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-rs-src-'));
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-src-'));
   fs.writeFileSync(path.join(stage, 'ok.txt'), 'hello');
   fs.symlinkSync('/etc/passwd', path.join(stage, 'evil'));
   const { execFileSync } = require('child_process');
   // buat arsip gzip berisi file + symlink
   execFileSync('tar', ['-czf', path.join(backupDir, 'evil.tar.gz'), '-C', stage, 'ok.txt', 'evil']);
-
-  // restore harus menolak arsip (symlink) & tidak melempar artifact
-  await assert.rejects(
-    () => restoreBackup('evil.tar.gz'),
-    /symlink|non-regular|tidak aman/i,
-    'restore harus menolak arsip memuat symlink'
-  );
-  // staging tidak boleh tersisa (restoreBackup memakai prefix /tmp/arugen-rs-*)
-  const leftovers = fs.readdirSync('/tmp').filter(d => /^arugen-rs-[A-Za-z0-9]{6}$/.test(d));
-  assert.strictEqual(leftovers.length, 0, 'tidak boleh ada staging tersisa: ' + leftovers.join(','));
-  fs.rmSync(stage, { recursive: true, force: true });
+  try {
+    // restore harus menolak arsip (symlink) & tidak melempar artifact
+    await assert.rejects(
+      () => restoreBackup('evil.tar.gz'),
+      /symlink|non-regular|tidak aman/i,
+      'restore harus menolak arsip memuat symlink'
+    );
+    // staging tidak boleh tersisa (restoreBackup memakai prefix arugen-rs-* di TMPDIR)
+    assert.strictEqual(os.tmpdir(), stagingRoot, 'isolasi staging harus aktif, kalau tidak assertion di bawah hampa');
+    const leftovers = stagingLeftovers(RESTORE_STAGING);
+    assert.deepStrictEqual(leftovers, [], 'tidak boleh ada staging tersisa: ' + leftovers.join(','));
+  } finally {
+    // di finally: assertion yang gagal tidak boleh menyisakan artefak di /tmp
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
 });
 
 // Backup archive contains .env (ADMIN_HASH, PIHOLE_PASSWORD) and users.json
@@ -94,8 +121,8 @@ test('createBackup: arsip berisi secret dibuat mode 0600', async () => {
     // Hapus segera: arsip ini berisi salinan .env produksi.
     try { fs.rmSync(r.path, { force: true }); } catch {}
   }
-  const leftovers = fs.readdirSync('/tmp').filter(d => /^arugen-bk-/.test(d));
-  assert.strictEqual(leftovers.length, 0, 'staging backup tidak boleh tersisa: ' + leftovers.join(','));
+  const leftovers = stagingLeftovers(BACKUP_STAGING);
+  assert.deepStrictEqual(leftovers, [], 'staging backup tidak boleh tersisa: ' + leftovers.join(','));
 });
 
 // swapDir mengganti pohon direktori secara atomik. Implementasi lama doing
@@ -139,6 +166,173 @@ test('swapDir: tree live UTUH saat staged copy gagal', () => {
     'isi tree live harus UTUH: rm-sebelum-copy akan menghapusnya');
   assert.strictEqual(fs.lstatSync(dst).isDirectory(), true, 'apps/ harus tetap direktori');
   fs.rmSync(base, { recursive: true, force: true });
+});
+
+// ============================================================
+// B7: RESTORE ROLLBACK TESTS (Hermetic via ARUGEN_ROOT)
+// ============================================================
+const { spawnSync } = require('child_process');
+
+function runIsolated(scenarioFn) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-b7-'));
+  const backupDir = path.join(root, 'backups');
+  // TMPDIR pribadi untuk anak: staging restoreBackup() milik anak ini tidak
+  // boleh tercampur staging anak lain yang berjalan bersamaan.
+  const childTmp = path.join(root, 'tmp');
+  fs.mkdirSync(backupDir, { recursive: true });
+  fs.mkdirSync(childTmp, { recursive: true });
+  try {
+    const fnBody = scenarioFn.toString();
+    const script = `
+'use strict';
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const ROOT = process.env.ARUGEN_ROOT;
+const BACKUP_DIR = process.env.ARUGEN_BACKUP_DIR;
+const B = require(${JSON.stringify(path.join(__dirname, '..', 'services', 'backup.js'))});
+
+(${fnBody})(ROOT, BACKUP_DIR, B, assert, fs, path, execFileSync)
+  .catch(err => {
+    console.error('SCENARIO_ERROR:', err && err.stack ? err.stack : err);
+    process.exit(1);
+  });
+`;
+    const res = spawnSync(process.execPath, ['-e', script], {
+      env: {
+        ...process.env,
+        ARUGEN_ROOT: root,
+        TMPDIR: childTmp,
+        ARUGEN_ENV_FILE: path.join(root, '.env'),
+        ARUGEN_USERS_DIR: path.join(root, 'users'),
+        ARUGEN_DATA_DIR: path.join(root, 'data'),
+        ARUGEN_BACKUP_DIR: backupDir,
+        ARUGEN_SECURITY_LOG: path.join(root, 'security.log')
+      },
+      encoding: 'utf8',
+      timeout: 30000
+    });
+
+    if (res.status !== 0) {
+      throw new Error('Isolated scenario failed (exit ' + res.status + '):\n' + (res.stdout || '') + (res.stderr || ''));
+    }
+  } finally {
+    try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
+  }
+}
+
+test('B7 rollback: konten .env/apps/pihole/users.json pulih EXACT setelah commit gagal', () => {
+  runIsolated(async (ROOT, BACKUP_DIR, B, assert, fs, path, execFileSync) => {
+    // Setup original state
+    const envFile = path.join(ROOT, '.env');
+    fs.writeFileSync(envFile, 'ADMIN_HASH=orig\nPIHOLE_PASSWORD=origpw\n');
+    const usersDir = path.join(ROOT, 'users');
+    fs.mkdirSync(usersDir, { recursive: true });
+    fs.writeFileSync(path.join(usersDir, 'users.json'), '{"users":[{"hash":"orig"}]}');
+    const appsDir = path.join(ROOT, 'apps');
+    fs.mkdirSync(path.join(appsDir, 'oldapp'), { recursive: true });
+    fs.writeFileSync(path.join(appsDir, 'oldapp', 'manifest.json'), '{"id":"oldapp"}');
+    fs.mkdirSync(path.join(ROOT, 'app_data', 'pihole', 'etc-pihole'), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, 'app_data', 'pihole', 'etc-pihole', 'pihole.toml'), 'ORIGINAL_TOML');
+
+    // Build archive with NEW content for all targets
+    const stage = path.join(ROOT, 'stage');
+    fs.mkdirSync(path.join(stage, 'apps', 'newapp'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'apps', 'newapp', 'manifest.json'), '{"id":"newapp"}');
+    fs.writeFileSync(path.join(stage, '.env'), 'ADMIN_HASH=new\n');
+    fs.writeFileSync(path.join(stage, 'users.json'), '{"users":[{"hash":"new"}]}');
+    fs.mkdirSync(path.join(stage, 'app_data', 'pihole', 'etc-pihole'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'app_data', 'pihole', 'etc-pihole', 'pihole.toml'), 'NEW_TOML');
+    fs.writeFileSync(path.join(stage, 'app_data', 'pihole', 'etc-pihole', 'injected.txt'), 'INJECTED');
+    execFileSync('tar', ['-czf', path.join(BACKUP_DIR, 'b7.tar.gz'), '-C', stage,
+      '.env', 'users.json', 'apps', 'app_data/pihole/etc-pihole']);
+
+    // Natural failure: make etc-pihole a FILE so cpSync(dir -> file) throws at commit step 3
+    // (after .env at step 1 & apps/ at step 2 succeed)
+    const piholeTarget = path.join(ROOT, 'app_data', 'pihole', 'etc-pihole');
+    fs.rmSync(piholeTarget, { recursive: true, force: true });
+    fs.writeFileSync(piholeTarget, 'i-am-a-file');
+
+    let rejected = null;
+    try { await B.restoreBackup('b7.tar.gz'); } catch (e) { rejected = e; }
+    assert.ok(rejected, 'restoreBackup harus melempar saat commit gagal');
+    assert.match(rejected.message, /Rollback:/, 'status rollback harus dilaporkan');
+    assert.match(rejected.message, /\.env ter-restored/, 'harus klaim .env pulih');
+
+    // .env: konten asli pulih byte-exact
+    assert.strictEqual(fs.readFileSync(envFile, 'utf8'), 'ADMIN_HASH=orig\nPIHOLE_PASSWORD=origpw\n', '.env pulih');
+    // apps/: oldapp kembali, newapp hilang
+    assert.ok(fs.existsSync(path.join(appsDir, 'oldapp', 'manifest.json')), 'apps/oldapp kembali');
+    assert.ok(!fs.existsSync(path.join(appsDir, 'newapp')), 'apps/newapp dihapus');
+    // pihole: cpSync gagal sebelum menulis apa pun, jadi file jebakan utuh dan
+    // konten arsip (pihole.toml + injected.txt) TIDAK bocor ke live target
+    assert.strictEqual(fs.readFileSync(piholeTarget, 'utf8'), 'i-am-a-file', 'target pihole tetap file');
+    assert.ok(!fs.existsSync(path.join(ROOT, 'app_data', 'pihole', 'etc-pihole.restore-old')), 'sisa swap pihole tak boleh ada');
+    // staging bersih — hanya menyisir TMPDIR milik anak ini
+    const leftovers = fs.readdirSync(process.env.TMPDIR).filter(d => /^arugen-rs-[A-Za-z0-9]{6}$/.test(d));
+    assert.deepStrictEqual(leftovers, [], 'staging bersih');
+  });
+});
+
+test('B7 rollback: konten apps/ pulih persis saat langkah berikutnya gagal', () => {
+  runIsolated(async (ROOT, BACKUP_DIR, B, assert, fs, path, execFileSync) => {
+    // 1. Setup pohon apps asli
+    const appsDir = path.join(ROOT, 'apps');
+    fs.mkdirSync(path.join(appsDir, 'app1'), { recursive: true });
+    fs.writeFileSync(path.join(appsDir, 'app1', 'manifest.json'), '{"id":"app1","v":"1.0"}');
+
+    // 2. Buat arsip valid dengan apps baru (app2) dan file users.json
+    const stage = path.join(ROOT, 'stage');
+    fs.mkdirSync(path.join(stage, 'apps', 'app2'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'apps', 'app2', 'manifest.json'), '{"id":"app2","v":"2.0"}');
+    fs.writeFileSync(path.join(stage, 'users.json'), '{"users":[{"username":"test"}]}');
+
+    const archive = path.join(BACKUP_DIR, 'apps_and_users.tar.gz');
+    execFileSync('tar', ['-czf', archive, '-C', stage, 'apps', 'users.json']);
+
+    // 3. Pasang jebakan alami: jadikan USERS_FILE sebuah DIRECTORY
+    // swapDir apps/ akan sukses dulu, lalu safeCopy users.json gagal saat renameSync ke directory
+    const usersFile = path.join(ROOT, 'users', 'users.json');
+    fs.mkdirSync(usersFile, { recursive: true });
+
+    let rejected = false;
+    try {
+      await B.restoreBackup('apps_and_users.tar.gz');
+    } catch (e) {
+      rejected = true;
+      assert.match(e.message, /Rollback:/i, 'Status rollback harus dilaporkan');
+    }
+
+    assert.ok(rejected, 'Harus gagal di langkah users.json');
+    assert.ok(fs.existsSync(path.join(appsDir, 'app1', 'manifest.json')), 'app1 asli harus kembali');
+    assert.ok(!fs.existsSync(path.join(appsDir, 'app2')), 'app2 baru harus dihapus dari apps/');
+  });
+});
+
+test('B7 rollback: direktori apps/ yang baru dibuat langsung dihapus jika commit gagal', () => {
+  runIsolated(async (ROOT, BACKUP_DIR, B, assert, fs, path, execFileSync) => {
+    // Repo awal TANPA folder apps/
+    const stage = path.join(ROOT, 'stage');
+    fs.mkdirSync(path.join(stage, 'apps', 'newapp'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'apps', 'newapp', 'manifest.json'), '{"id":"newapp"}');
+    fs.writeFileSync(path.join(stage, 'users.json'), '{"users":[]}');
+
+    const archive = path.join(BACKUP_DIR, 'new_apps.tar.gz');
+    execFileSync('tar', ['-czf', archive, '-C', stage, 'apps', 'users.json']);
+
+    // Gagalkan di users.json
+    const usersFile = path.join(ROOT, 'users', 'users.json');
+    fs.mkdirSync(usersFile, { recursive: true });
+
+    try {
+      await B.restoreBackup('new_apps.tar.gz');
+    } catch (e) {}
+
+    const appsDir = path.join(ROOT, 'apps');
+    assert.ok(!fs.existsSync(appsDir), 'Folder apps/ yang sebelumnya tidak ada wajib dibersihkan');
+  });
 });
 
 // Harus bisa membersihkan dir test di akhir (best-effort)

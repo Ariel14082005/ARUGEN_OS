@@ -5,13 +5,14 @@
  * DESAIN: restore memvalidasi isi arsip sebelum menimpa (fail-safe). */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 const { BACKUP_DIR, DATA_DIR, USERS_FILE, APP_DATA, ENV_FILE } = require('./paths');
 
-const ROOT = path.join(__dirname, '..');
+const ROOT = process.env.ARUGEN_ROOT ? path.resolve(process.env.ARUGEN_ROOT) : path.join(__dirname, '..');
 const DEFAULT_RETENTION = process.env.BACKUP_RETENTION || 7;
 
 // Direktori/data yang ikut diarsipkan (relatif ke ROOT).
@@ -73,7 +74,7 @@ async function createBackup() {
   const dest = path.join(BACKUP_DIR, name);
 
   // Buat file "network-note" sementara untuk diarsipkan
-  const tmpDir = fs.mkdtempSync(path.join('/tmp', 'arugen-bk-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-bk-'));
   fs.writeFileSync(path.join(tmpDir, 'network-note.txt'), networkNote());
   // Sertakan users.json canonical (M7) ke dalam arsip via staging (aman, 0600).
   let hasUsers = false;
@@ -181,8 +182,45 @@ function validateTarListing(stdout) {
 async function restoreBackup(name) {
   validateArchive(name);
   const file = path.join(BACKUP_DIR, name);
-  const tmpDir = fs.mkdtempSync(path.join('/tmp', 'arugen-rs-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-rs-'));
 
+  // 0) Snapshot data sebelum commit (restore point).
+  let rollback = {};
+  if (fs.existsSync(ENV_FILE)) {
+    try {
+      rollback[ENV_FILE] = {
+        existed: true,
+        content: fs.readFileSync(ENV_FILE),
+        mode: fs.statSync(ENV_FILE).mode & 0o777
+      };
+    } catch { rollback[ENV_FILE] = {existed: false, content: null, mode: null}; }
+  } else { rollback[ENV_FILE] = {existed: false, content: null, mode: null} }
+  // Snapshot users.json sebelum di-overwrite
+  if (fs.existsSync(USERS_FILE)) {
+    try {
+      rollback[USERS_FILE] = {
+        existed: true,
+        content: fs.readFileSync(USERS_FILE),
+        mode: fs.statSync(USERS_FILE).mode & 0o777
+      };
+    } catch { rollback[USERS_FILE] = {existed: false, content: null, mode: null}; }
+  } else { rollback[USERS_FILE] = {existed: false, content: null, mode: null} }
+  // Snapshot apps/ asli ke staging sebelum commit.
+  const origApps = path.join(ROOT, 'apps');
+  if (fs.existsSync(origApps)) {
+    try {
+      fs.cpSync(origApps, path.join(tmpDir, 'apps-backup'), {recursive: true});
+      rollback[origApps] = {existed: true, backupDir: path.join(tmpDir, 'apps-backup'), restored: false};
+    } catch { rollback[origApps] = {existed: true, backupDir: null, restored: false}; }
+  } else { rollback[origApps] = {existed: false, backupDir: null, restored: false}; }
+  // Snapshot app_data/pihole/etc-pihole: salin ke tmpDir sebelum commit.
+  const piholeSrc = path.join(ROOT, 'app_data/pihole/etc-pihole');
+  if (fs.existsSync(piholeSrc)) {
+    try {
+      fs.cpSync(piholeSrc, path.join(tmpDir, 'pihole-backup'), {recursive: true});
+      rollback[piholeSrc] = {existed: true, backupDir: path.join(tmpDir, 'pihole-backup'), restored: false};
+    } catch { rollback[piholeSrc] = {existed: true, backupDir: null, restored: false}; }
+  } else { rollback[piholeSrc] = {existed: false, backupDir: null, restored: false} }
   try {
     // 1) List + validasi entri (verbose) — tolak arsip tidak aman sebelum ekstrak
     const listOut = await execFileAsync('tar', ['-tvf', file], { timeout: 30000 }).catch(e => { throw new Error('Arsip tidak dapat dibaca: ' + e.message); });
@@ -213,17 +251,75 @@ async function restoreBackup(name) {
       (usersPresent ? [path.join(tmpDir, 'users.json'), USERS_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }] : null)
     ].filter(Boolean);
 
-    // 5) COMMIT. Gagal pada salah satu item -> batal (throw) -> tmpDir dibersihkan.
+    // 5) COMMIT. Gagal pada salah satu item -> rollback setiap target yang sudah diedit.
     const restored = [];
-    for (const [src, dst, copier] of mapRestore) {
-      if (!fs.existsSync(src)) continue;
-      try { copier(src, dst); restored.push(path.basename(dst)); }
-      catch (e) { throw new Error('Restore gagal diterapkan ke ' + dst + ': ' + e.message); }
+    let commitFailed = false;
+    let failedTarget = null;
+    let rollbackError = null;
+    try {
+      for (const [src, dst, copier] of mapRestore) {
+        if (!fs.existsSync(src)) continue;
+        try { copier(src, dst); restored.push(path.basename(dst)); }
+        catch (e) {
+          commitFailed = true;
+          failedTarget = dst;
+          throw e;
+        }
+      }
+    } catch (e) {
+      // Rollback: kembalikan setiap target yang sudah diedit ke snapshot asli.
+      const rEnv = rollback[ENV_FILE] || {};
+      if (rEnv.existed && rEnv.content !== null) {
+        try {
+          const dir = path.dirname(ENV_FILE);
+          if (!fs.existsSync(dir)) fs.mkdirSync(dir, {recursive: true});
+          fs.writeFileSync(ENV_FILE, rEnv.content);
+          if (rEnv.mode !== undefined) fs.chmodSync(ENV_FILE, rEnv.mode);
+          rEnv.restored = true;
+        } catch (rb) { rollbackError = 'gagal memulihkan .env: ' + rb.message; }
+      }
+      const rUsers = rollback[USERS_FILE] || {};
+      if (rUsers.existed && rUsers.content !== null) {
+        try {
+          const dir = path.dirname(USERS_FILE);
+          if (!fs.existsSync(dir)) fs.mkdirSync(dir, {recursive: true});
+          fs.writeFileSync(USERS_FILE, rUsers.content);
+          if (rUsers.mode !== undefined) fs.chmodSync(USERS_FILE, rUsers.mode);
+          rUsers.restored = true;
+        } catch (rb) { rollbackError = 'gagal memulihkan users.json: ' + rb.message; }
+      }
+      // apps/: kembalikan dari snapshot asli; jika tidak ada, hapus baru.
+      const rApps = rollback[origApps] || {};
+      if (rApps.backupDir && fs.existsSync(rApps.backupDir)) {
+        try { swapDir(rApps.backupDir, origApps); rApps.restored = true; }
+        catch (rb) { rollbackError = 'gagal memulihkan apps/: ' + rb.message; }
+      } else if (!rApps.existed) {
+        try { fs.rmSync(origApps, {recursive: true, force: true}); } catch (rb) { rollbackError = 'gagal menghapus apps/ yang dibuat baru: ' + rb.message; }
+      }
+      // pihole: kembalikan dari snapshot asli; jika tidak ada, hapus baru.
+      const rPihole = rollback[piholeSrc] || {};
+      if (rPihole.backupDir && fs.existsSync(rPihole.backupDir)) {
+        try { fs.cpSync(rPihole.backupDir, piholeSrc, {recursive: true}); rPihole.restored = true; }
+        catch (rb) { rollbackError = 'gagal memulihkan pihole dir: ' + rb.message; }
+      } else if (!rPihole.existed) {
+        try { fs.rmSync(piholeSrc, {recursive: true, force: true}); } catch (rb) { rollbackError = 'gagal menghapus pihole dir yang dibuat baru: ' + rb.message; }
+      }
+      // Jika gagal, laporkan dengan catatan hasil rollback sebenarnya.
+      if (commitFailed) {
+        const detail = [];
+        if (rEnv.restored) detail.push('.env ter-restored');
+        if (rUsers.restored) detail.push('users.json ter-restored');
+        if (rApps.restored) detail.push('apps/ ter-restored');
+        if (rPihole.restored) detail.push('pihole dir ter-restored');
+        const note = rollbackError ? ' (rollback: ' + rollbackError + ')' : '';
+        throw new Error('Restore gagal diterapkan ke ' + failedTarget + ': ' + e.message + '. Rollback: ' + (detail.length ? detail.join(', ') : 'gagal') + '.' + note);
+      }
     }
-    return { success: true, restored };
+    return {success: true, restored};
   } finally {
     // Selalu bersihkan staging, termasuk pada kegagalan (M3: no artifact left behind)
-    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    try { fs.rmSync(tmpDir, {recursive: true, force: true}); }
+    catch {}
   }
 }
 
