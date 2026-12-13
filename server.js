@@ -3,7 +3,14 @@ const http = require('http');
 const WebSocket = require('ws');
 const os = require('os');
 const net = require('net');
-const pty = require('node-pty');
+// node-pty punya native binding. Di Linux tanpa toolchain, require top-level
+// membuat SELURUH dashboard gagal boot walau TERMINAL_ENABLED=false. Dimuat
+// lazily, hanya saat sesi terminal benar-benar dibuka.
+let _pty;
+function loadPty() {
+  if (!_pty) _pty = require('node-pty');
+  return _pty;
+}
 const multer = require('multer');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
@@ -20,6 +27,9 @@ const rateLimit = require('express-rate-limit');
 
 const app = express();
 const docker = new Docker({ socketPath: '/var/run/docker.sock' });
+// Cek murah: socket Docker ada? Endpoint yang butuh daemon memakainya untuk
+// membalas "tidak ada container" alih-alih 500 di host tanpa Docker.
+const dockerAvailable = () => fs.existsSync('/var/run/docker.sock');
 
 // Modul aplikasi Pi-hole (instal/kelola/status/health di lapisan container)
 const phInstaller = require('./services/pihole/installer');
@@ -1138,6 +1148,9 @@ async function checkPorts(hostPorts) {
 
 app.get('/api/containers', async (req, res) => {
   if (!requireAdmin(req, res)) return; // container details = admin-only (Docker page)
+  // Docker daemon tidak tersedia -> daftar kosong (sama seperti belum ada
+  // container), bukan 500. RBAC tetap 403/401 sebelum ini.
+  if (!dockerAvailable()) return res.json([]);
   try {
     const cs = await docker.listContainers({ all: true });
     res.json(cs.map(c => ({
@@ -1340,7 +1353,16 @@ app.get('/api/download', (req, res) => {
   if (fs.statSync(tp).isDirectory()) return res.status(400).json({ error: 'Tidak bisa mengunduh folder' });
   if (isSensitivePath(tp)) return res.status(403).json({ error: 'Akses ke file sensitif ditolak.' });
   secLog('FS_DOWNLOAD', tp, req.ip);
-  res.download(tp);
+  // dotfiles:'allow' -> path jail & isSensitivePath di atas sudah jadi otoritas;
+  // kebijakan dotfile bawaan `send` hanya membuat file sah di path ber-dot
+  // (mis. TMPDIR /root/.hermes/...) gagal. Callback = error nyata, bukan 500 bisu.
+  res.download(tp, path.basename(tp), { dotfiles: 'allow' }, err => {
+    if (!err) return;
+    if (res.headersSent) return;
+    const code = err.code === 'ENOENT' ? 404 : 500;
+    if (code === 500) console.error('[download]', err.message);
+    res.status(code).json({ error: code === 404 ? 'File tidak ditemukan' : 'Gagal mengunduh file.' });
+  });
 });
 
 app.get('/api/files', (req, res) => {
@@ -1692,7 +1714,7 @@ wss.on('connection', (ws, req) => {
   const resetIdle = () => { clearTimeout(idleTimer); idleTimer.refresh(); };
   const closeSession = () => { if (closed) return; closed = true; clearTimeout(idleTimer); try { p.kill(); } catch {} try { ws.close(); } catch {} terminalSessions = Math.max(0, terminalSessions - 1); };
   try {
-    const p = pty.spawn(shell, [], {
+    const p = loadPty().spawn(shell, [], {
       name: 'xterm-color', cols: 100, rows: 30,
       cwd: process.env.HOME || '/root',
       env: { ...process.env, TERM: 'x256color' }
