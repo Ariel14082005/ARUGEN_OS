@@ -36,12 +36,13 @@ function fakeDocker(opts = {}) {
       cb(null, { fake: 'stream' });
     },
     modem: {
-      followProgress(stream, onFinished, onError) {
-        // Real dockerode memanggil onFinished saat stream selesai; onError saat
-        // stream gagal. Kita replikasi keduanya sesuai skenario.
-        if (opts.streamFails) return onError(new Error('unexpected EOF'));
-        if (opts.bothFire) { onFinished(); onError(new Error('late stream error')); return; }
-        onFinished();
+      followProgress(stream, onFinished, onProgress) {
+        // Tanda tangan dockerode SEBENARNYA: onFinished(err, output) saat stream
+        // selesai, onProgress(obj) tiap baris JSON progres.
+        if (opts.progressFires) onProgress({ status: 'Pulling fs layer' }); // tidak boleh menyelesaikan install
+        if (opts.streamFails) return onFinished(new Error('unexpected EOF'));
+        if (opts.bothFire) { onFinished(); onFinished(new Error('late stream error')); return; }
+        onFinished(null, []);
       }
     },
     createContainer: async (o) => {
@@ -118,6 +119,13 @@ describe('app install — kegagalan dilaporkan, tidak ditelan', () => {
     assert.strictEqual(d.state.started, true, 'container harus tetap jalan');
     // Hasilnya satu nilai yang settled (tidak menggantung, tidak dobel).
     assert.ok(r && typeof r.ok === 'boolean', 'harus satu hasil yang definite');
+  });
+
+  test('progres pull TIDAK menyelesaikan install dengan gagal (regresi onProgress vs onFinished)', async () => {
+    // Dockerode memanggil onProgress untuk tiap baris JSON pull. Versi lama
+    // memberi done() di sana, jadi install selalu "gagal pull" walau image ada.
+    const r = await runInstall(fakeDocker({ progressFires: true, name: 'pg' }), OPTS);
+    assert.strictEqual(r.ok, true, 'progres bukan kegagalan: ' + JSON.stringify(r));
   });
 
   test('settleOnce hanya membolehkan satu jawaban', async () => {
