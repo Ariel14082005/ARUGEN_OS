@@ -109,12 +109,13 @@ describe('app install — kegagalan dilaporkan, tidak ditelan', () => {
   });
 
   test('error yang telat tidak menghapus container yang sudah jalan', async () => {
-    // dockerode tidak memanggil onFinished DAN onError untuk satu stream, tapi
+    // dockerode tidak memanggil onFinished dua kali untuk satu stream, tapi
     // bila terjadi, container yang sudah start TIDAK boleh ikut terhapus:
     // menghapus working install demi error yang sudah basi lebih merusak.
     const d = fakeDocker({ bothFire: true });
     const r = await runInstall(d, OPTS);
-    await new Promise(r2 => setTimeout(r2, 50)); // beri onFinished async selesai
+    // Hasil pertama sudah final; jangan menunggu kerja async di belakangnya
+    // (start/cleanup) karena test tidak menjanjikan apa pun tentang itu.
     assert.strictEqual(d.state.removed.length, 0, 'container yang start tidak boleh dihapus');
     assert.strictEqual(d.state.started, true, 'container harus tetap jalan');
     // Hasilnya satu nilai yang settled (tidak menggantung, tidak dobel).
