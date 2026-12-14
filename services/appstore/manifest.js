@@ -71,6 +71,13 @@ function validateManifest(m) {
     throw new Error('resources.memory format tak valid (mis. 256m)');
   }
 
+  // seed: file config di apps/<id>/ yang disalin ke volume saat instal
+  if (m.seed != null && !Array.isArray(m.seed)) throw new Error('seed harus array');
+  for (const s of m.seed || []) {
+    if (typeof s.file !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(s.file)) throw new Error('seed.file tak valid');
+    if (typeof s.target !== 'string' || !s.target.startsWith('/')) throw new Error('seed.target harus path absolut container');
+  }
+
   // icon & category
   if (m.icon != null && typeof m.icon !== 'string') throw new Error('icon harus string');
 

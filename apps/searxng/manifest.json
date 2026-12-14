@@ -1,0 +1,26 @@
+{
+  "id": "searxng",
+  "name": "SearXNG",
+  "version": "2026.12.12-24d2ed53d",
+  "description": "Meta search engine privat (menggabungkan Google, Bing, DuckDuckGo, dll.) tanpa tracking. Bisa jadi search engine default browser lewat http://<IP>:8088.",
+  "icon": "search",
+  "category": "Tools",
+  "architectures": ["arm64", "arm", "amd64"],
+  "image": "searxng/searxng:2026.12.12-24d2ed53d",
+  "ports": [
+    { "host": "8088", "container": "8080/tcp" }
+  ],
+  "volumes": [
+    { "host_suffix": "config", "container": "/etc/searxng" }
+  ],
+  "environment": [
+    { "key": "SEARXNG_BASE_URL", "value": "/" }
+  ],
+  "healthcheck": { "type": "http", "port": 8080, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "256m" },
+  "seed": [
+    { "file": "settings.yml", "target": "/etc/searxng/settings.yml" }
+  ],
+  "note": "settings.yml minimal (limiter off, format json aktif) ikut dipasang ke volume config saat instalasi."
+}

@@ -1109,6 +1109,7 @@ app.delete('/api/network/vlan', async (req, res) => {
 // APPS — source of truth = manifest di apps/<id>/manifest.json
 // ==========================================
 const appStore = require('./services/appstore/manifest');
+const manifest = appStore; // alias: APPS_DIR & validator dipakai di /api/apps/install
 const backupMgr = require('./services/backup');
 const fwMgr = require('./services/firewall');
 const updateMgr = require('./services/update');
@@ -1229,6 +1230,23 @@ app.post('/api/apps/install', async (req, res) => {
     const hp = path.join(baseHost, sub);
     fs.mkdirSync(hp, { recursive: true });
     binds.push(hp + ':' + v.container + (v.readonly ? ':ro' : ''));
+  }
+  // Config seed: file di apps/<id>/<file> (mis. settings.yml) disalin ke volume
+  // host tujuan bila belum ada. Manifest tetap source of truth config default;
+  // admin bisa mengeditnya nanti di path volume.
+  if (Array.isArray(m.seed)) {
+    for (const s of m.seed) {
+      if (typeof s.file !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(s.file)) continue;
+      if (typeof s.target !== 'string' || !s.target.startsWith('/')) continue;
+      const src = path.join(manifest.APPS_DIR, appId, s.file);
+      const vol = (m.volumes || []).find(v => !v.system && s.target.startsWith(v.container));
+      if (!vol || !fs.existsSync(src)) continue;
+      const rel = s.target.slice(vol.container.length).replace(/^\/+/, '');
+      const dest = path.join(baseHost, vol.host_suffix || 'data', rel);
+      if (fs.existsSync(dest)) continue;
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(src, dest);
+    }
   }
   // environment dari manifest (default / value_from pihole_password)
   const env = [];
