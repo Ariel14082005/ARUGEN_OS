@@ -76,7 +76,7 @@ Pi-hole dikelola dari `server.js` + `services/pihole/*`. Status Pi-hole berasal 
 
 - Dashboard sistem real-time (CPU/RAM/storage/load/temp/service).
 - **Pi-hole** status penuh: container, FTL API, DNS, blocking, gravity, port 53, versi, uptime — dengan status `RUNNING / DEGRADED / BLOCKING_DISABLED / API_ERROR / DNS_ERROR / PORT_CONFLICT / GRAVITY_EMPTY / NOT_INSTALLED / STOPPED / ERROR`.
-- **App Store** manifest-based, image di-pin (bukan `:latest`), cek arsitektur + port + storage.
+- **App Store** manifest-based, image di-pin (bukan `:latest`), cek arsitektur + port + storage. Termasuk **SearXNG** (search engine privat) sebagai app bawaan, plus importer `docker-compose.yml` (preview dulu, simpan bila cocok).
 - **Docker & Apps** — list, start/stop/restart, log, resource.
 - **Firewall & Domains** — aturan `allow/deny` (tcp/udp/icmp), blacklist/whitelist, self-lock guard.
 - **Storage** — disk/partisi/mount/SMART/suhu.
@@ -97,10 +97,16 @@ Pi-hole dikelola dari `server.js` + `services/pihole/*`. Status Pi-hole berasal 
 
 | Komponen | Minimum | Rekomendasi |
 |---|---|---|
-| CPU | 1 core ARM64/x64 | 2+ core |
-| RAM | 2 GB | 4 GB+ |
-| Storage | 8 GB | 32 GB+ (SSD) |
-| Arsitektur | armv7 / arm64 / amd64 | arm64 / amd64 |
+| CPU | 1 core (arsitektur apa pun yang didukung Node 20) | 2+ core |
+| RAM | 126 MB (Node 20 + dashboard; heap teruji sehat sampai `--max-old-space-size=32`) | 512 MB+ untuk App Store/Pi-hole |
+| Storage | 2 GB | 32 GB+ (SSD) |
+| Arsitektur | x86_64/amd64, aarch64/arm64, armv7l, armv6l, ppc64le, s390x | arm64 / amd64 |
+
+Semua arsitektur Linux resmi Node 20 didukung karena ARUGEN hanya memakai
+`process.arch` (tanpa binary native kecuali `node-pty` yang bersifat opsional
+dan dimuat lazily). App Store mengecek `architectures` per manifest sebelum
+instal, jadi app yang image-nya tidak punya varian arsitektur host ditolak
+dengan pesan jelas, bukan gagal di tengah pull.
 
 ## Persyaratan Node & Docker
 
