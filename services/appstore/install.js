@@ -42,7 +42,12 @@ function runInstall(docker, opts) {
         if (err) return done({ ok: false, phase: 'pull', error: err.message });
         if (!stream) return done({ ok: false, phase: 'pull', error: 'Docker tidak memberikan stream pull' });
 
-        docker.modem.followProgress(stream, async () => {
+        // followProgress(stream, onFinished(err, output), onProgress(obj)):
+        // argumen KETIGA adalah onProgress per baris JSON, bukan error callback.
+        // Versi lama memberi done() di onProgress -> install selalu "gagal pull"
+        // pada event progres pertama, dan err dari onFinished diabaikan.
+        docker.modem.followProgress(stream, async (perr) => {
+          if (perr) return done({ ok: false, phase: 'pull', error: perr.message || String(perr) });
           try {
             const binds_ = binds && binds.length ? binds : undefined;
             const c = await docker.createContainer({
@@ -60,10 +65,7 @@ function runInstall(docker, opts) {
             await cleanup();
             done({ ok: false, phase: createdId ? 'start' : 'create', error: e.message });
           }
-        },
-        // 1) + 2) error callback yang dulu kosong: sekarang kegagalan pull
-        //         di tengah jalur sampai ke pemanggil.
-        (perr) => done({ ok: false, phase: 'pull', error: (perr && perr.message) || 'Pull image gagal' }));
+        }, () => {});
       });
     } catch (e) {
       done({ ok: false, phase: 'pull', error: e.message });
