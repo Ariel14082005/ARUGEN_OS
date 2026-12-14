@@ -1,0 +1,20 @@
+# SearXNG minimal config untuk ARUGEN OS.
+# Dipasang ke /etc/searxng/settings.yml pada volume app saat instalasi.
+use_default_settings: true
+
+general:
+  instance_name: "SearXNG (ARUGEN OS)"
+
+server:
+  # bind_address dibiarkan default container (0.0.0.0)
+  port: 8080
+  # secret_key diisi acak oleh installer ARUGEN (lihat services/appstore/install.js)
+  secret_key: "change-me-arugen"
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 0
+  formats:
+    - html
+    - json

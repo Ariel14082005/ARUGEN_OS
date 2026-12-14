@@ -78,10 +78,25 @@ else
 fi
 set_step "preflight:arch"
 ARCH="$(uname -m)"; say "  arch: $ARCH"
+# Semua arsitektur Linux yang didukung Node 20 (baseline repo): x64, arm64,
+# armv6/v7, ppc64le, s390x. Yang lain tetap dicoba, hanya diberi peringatan.
 case "$ARCH" in
-  x86_64|aarch64|armv7l|armv6l) : ;;
-  *) warn "  Arsitektur '$ARCH' tidak umum untuk ARUGEN OS." ;;
+  x86_64|amd64|aarch64|arm64|armv7l|armv6l|ppc64le|s390x) say "  arch didukung Node 20." ;;
+  *) warn "  Arsitektur '$ARCH' belum teruji; Node mungkin tidak tersedia untuknya." ;;
 esac
+
+# 0.1b RAM & CPU minimum (dasar target: 126 MB RAM, 1 core)
+set_step "preflight:resources"
+MEM_MB=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo 2>/dev/null || echo 0) / 1024 ))
+CORES=$(nproc 2>/dev/null || echo 1)
+say "  RAM: ${MEM_MB} MB, CPU: ${CORES} core"
+if [ "$MEM_MB" -lt 126 ]; then
+  err "  RAM < 126 MB tidak didukung. Node 20 + dashboard butuh minimal ~126 MB."
+fi
+if [ "$MEM_MB" -lt 256 ]; then
+  warn "  RAM tipis (< 256 MB): jalankan TERMINAL_ENABLED=false (default) dan hindari app berat."
+fi
+[ "$CORES" -ge 1 ] || err "  CPU minimal 1 core."
 
 # 0.2 Node.js & npm (dinamis)
 set_step "preflight:node"
@@ -92,6 +107,12 @@ case "$NODE_VER" in
   20.*|22.*|24.*) : ;;
   18.*) warn "  Node 18 didukung namun baseline ARUGEN adalah Node 20; pertimbangkan upgrade." ;;
   *) err "  Node $NODE_VER tidak didukung. Minimal Node 20." ;;
+esac
+# Node 21/23/25/26+ = versi ganjil/lebih baru: banyak yang bekerja, tapi tidak
+# dijanjikan. node-pty mis. hanya punya prebuild untuk versi LTS tertentu.
+case "$NODE_VER" in
+  20.*|22.*|24.*) : ;;
+  *) warn "  Node $NODE_VER di luar baseline yang diuji (20/22/24). Jika terminal dipakai, pastikan build-essential + python3 tersedia." ;;
 esac
 set_step "preflight:npm"
 [ -n "$NPM_BIN" ] || err "  npm tidak ditemukan."

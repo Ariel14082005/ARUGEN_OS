@@ -40,6 +40,8 @@ const phUtil = require('./services/pihole/util');
 const phCfg = require('./services/pihole/config');
 const phHealthChecker = phHealth.createHealthChecker(3000);
 const { runInstall } = require('./services/appstore/install');
+const { composeToManifest } = require('./services/appstore/compose');
+const { validateManifest } = require('./services/appstore/manifest');
 const { DATA_DIR, APP_DATA, ALLOWED_ROOTS } = require('./services/paths');
 // Phase 8.5: mutex in-process untuk serialisasi operasi privileged (update/
 // backup/restore/reboot). Dilibatkan di route, bukan module-level side effect.
@@ -1109,6 +1111,7 @@ app.delete('/api/network/vlan', async (req, res) => {
 // APPS — source of truth = manifest di apps/<id>/manifest.json
 // ==========================================
 const appStore = require('./services/appstore/manifest');
+const manifest = appStore; // alias: APPS_DIR & validator dipakai di /api/apps/install
 const backupMgr = require('./services/backup');
 const fwMgr = require('./services/firewall');
 const updateMgr = require('./services/update');
@@ -1230,6 +1233,23 @@ app.post('/api/apps/install', async (req, res) => {
     fs.mkdirSync(hp, { recursive: true });
     binds.push(hp + ':' + v.container + (v.readonly ? ':ro' : ''));
   }
+  // Config seed: file di apps/<id>/<file> (mis. settings.yml) disalin ke volume
+  // host tujuan bila belum ada. Manifest tetap source of truth config default;
+  // admin bisa mengeditnya nanti di path volume.
+  if (Array.isArray(m.seed)) {
+    for (const s of m.seed) {
+      if (typeof s.file !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(s.file)) continue;
+      if (typeof s.target !== 'string' || !s.target.startsWith('/')) continue;
+      const src = path.join(manifest.APPS_DIR, appId, s.file);
+      const vol = (m.volumes || []).find(v => !v.system && s.target.startsWith(v.container));
+      if (!vol || !fs.existsSync(src)) continue;
+      const rel = s.target.slice(vol.container.length).replace(/^\/+/, '');
+      const dest = path.join(baseHost, vol.host_suffix || 'data', rel);
+      if (fs.existsSync(dest)) continue;
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(src, dest);
+    }
+  }
   // environment dari manifest (default / value_from pihole_password)
   const env = [];
   for (const e of m.environment || []) {
@@ -1253,6 +1273,38 @@ app.post('/api/apps/install', async (req, res) => {
   }
   secLog('APP_INSTALL', `${imageName} sebagai ${containerName}`, req.ip);
   res.json({ success: true, message: `Aplikasi ${containerName} berhasil diinstal!` });
+});
+
+// Impor docker-compose -> manifest. Hanya admin+CSRF (middleware /api sudah
+// memaksa keduanya). Manifest disimpan ke apps/<id>/ dan katalog di-reload;
+// tidak ada eksekusi container di endpoint ini (instal terpisah).
+app.post('/api/apps/import', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  // Persist hanya bila diminta eksplisit; default = preview (dry run).
+  const save = req.body && req.body.save === true;
+  const composeText = req.body && req.body.compose;
+  if (typeof composeText !== 'string' || !composeText.trim()) {
+    return res.status(400).json({ error: 'Field compose wajib berisi teks docker-compose.yml.' });
+  }
+  if (composeText.length > 64 * 1024) return res.status(413).json({ error: 'compose terlalu besar (maks 64 KB).' });
+
+  const r = composeToManifest(composeText, { id: req.body.id, name: req.body.name });
+  if (!r.ok) return res.status(400).json({ error: r.error });
+
+  const m = r.manifest;
+  if (save && APP_CATALOG[m.id]) return res.status(409).json({ error: `App '${m.id}' sudah ada di katalog.` });
+  try {
+    validateManifest(m);
+  } catch (e) {
+    return res.status(400).json({ error: 'manifest hasil impor tidak valid: ' + e.message });
+  }
+  if (!save) return res.json({ success: true, dryRun: true, manifest: m, warnings: r.warnings });
+  const dir = path.join(manifest.APPS_DIR, m.id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(m, null, 2) + '\n');
+  reloadAppCatalog();
+  secLog('APP_IMPORT', `${m.id} dari compose (${m.image})`, req.ip);
+  res.json({ success: true, manifest: m, warnings: r.warnings });
 });
 
 app.get('/api/apps/catalog', (req, res) => {
