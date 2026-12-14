@@ -24,9 +24,11 @@ const execFileAsync = promisify(execFile);
 //   - lsmod : baca modul kernel (read-only, tanpa arg)
 //   - nmcli : persist konfigurasi VLAN di rute network (arg DIVALIDASI di route)
 // cat TIDAK dimasukkan — pembacaan file dilakukan via fs.readFileSync di JS.
+//   - lsblk : baca layout disk (read-only, arg fixed di /api/system) — tanpa
+//     binary ini agregasi disk selalu gagal dan field disk kosong.
 const ALLOWED = new Set([
   'ip', 'iptables', 'node', 'npm', 'git', 'tar', 'tailscale', 'reboot',
-  'ss', 'awk', 'sh', 'systemctl', 'docker', 'which', 'lsmod', 'nmcli'
+  'ss', 'awk', 'sh', 'systemctl', 'docker', 'which', 'lsmod', 'nmcli', 'lsblk'
 ]);
 
 function validate(cmd, args) {
