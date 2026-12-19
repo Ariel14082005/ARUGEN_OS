@@ -111,7 +111,7 @@ Prioritas (paling penting dulu):
       `/api/neutron/status|history`, panel Diagnostik. Unit `test/neutron.test.js` (8).
 - [x] P2 App Store templates & logs per aplikasi — `/api/apps/templates[/:id]`,
       `/api/apps/:id/logs`, `/logs/summary`; tombol Log di UI. Integration
-      `test/apps-templates-logs.test.js` (6).
+      `test/apps-templates-logs.test.js` (7, termasuk RBAC NEUTRON admin/anonim).
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).
