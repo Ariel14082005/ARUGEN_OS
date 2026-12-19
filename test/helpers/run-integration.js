@@ -22,7 +22,9 @@ const TEST_DIR = path.join(__dirname, '..');
 // penanda BASE server). Unit murni TIDAK dimasukkan.
 const INTEGRATION_FILES = [
   'app-input.test.js',
+  'apps-templates-logs.test.js',
   'auth-access.test.js',
+  'auth-lockout-bucket.test.js',
   'auth-constant-time.test.js',
   'change-password.test.js',
   'files-access.test.js',

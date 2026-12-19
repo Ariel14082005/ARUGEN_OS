@@ -49,8 +49,12 @@ const jobs = require('./services/jobs');
 
 // Helper: tulis/update nilai pada file .env (pakai konvensi KEY=value, aman dari injeksi)
 const ENV_FILE = require('./services/paths').ENV_FILE;
+// P0 audit: hanya key yang memang ditulis aplikasi. Tanpa allowlist, key dari
+// request bisa menimpa variabel kritis (ADMIN_HASH, PIHOLE_PASSWORD, PATH) lalu
+// merusak auth atau membajak eksekusi setelah restart.
+const ENV_WRITABLE_KEYS = new Set(['BACKUP_RETENTION']);
 function fs_appendEnv(key, value) {
-  if (!/^[A-Z0-9_]+$/.test(key)) return;
+  if (!ENV_WRITABLE_KEYS.has(key)) return false;
   const clean = String(value).replace(/[\r\n]/g, '');
   let content = '';
   try { content = fs.readFileSync(ENV_FILE, 'utf8'); } catch {}
@@ -59,6 +63,7 @@ function fs_appendEnv(key, value) {
   else content += (content ? '\n' : '') + key + '=' + clean + '\n';
   fs.writeFileSync(ENV_FILE, content, { mode: 0o600 });
   process.env[key] = clean;
+  return true;
 }
 
 // Helmet: CSP & CORP MATI agar CSS/JS/CDN terload normal
@@ -296,15 +301,19 @@ function registerFail(username) {
 
 app.post('/api/login', loginLimiter, async (req, res) => {
   const { username, password } = req.body || {};
-  const uname = String(username || '');
-  const lockMsg = checkLock(uname || 'admin');
+  // P0 audit: username kosong JANGAN di-fallback ke 'admin' (dulu: menggabung
+  // semua percobaan kosong ke akun admin → DoS lockout admin). Tolak langsung;
+  // tidak ada kredensial yang bisa valid tanpa username.
+  const uname = typeof username === 'string' ? username.trim() : '';
+  if (!uname) return res.status(400).json({ error: 'Username dan password wajib diisi.' });
+  const lockMsg = checkLock(uname);
   if (lockMsg) { secLog('LOGIN_BLOCKED', uname, req.ip); return res.status(423).json({ error: lockMsg }); }
   if (!password || typeof password !== 'string') return res.status(400).json({ error: 'Password wajib diisi.' });
   // RBAC multi-user: verifikasi dari store users (bcrypt; constant-time utk
   // user tak dikenal melalui DUMMY_HASH — anti username enumeration).
   const v = usersMgr.verifyPassword(uname, password, DUMMY_HASH);
   if (!v.ok) {
-    registerFail(uname || 'admin');
+    registerFail(uname);
     secLog('LOGIN_FAIL', `"${uname}"`, req.ip);
     return res.status(401).json({ error: 'Username atau password salah.' });
   }
@@ -1317,6 +1326,96 @@ app.get('/api/apps/catalog', (req, res) => {
   res.json({ success: true, catalog });
 });
 
+// ---------- TEMPLATE INSTALLER (P2) ----------
+// Template = manifest katalog + parameter yang boleh diubah (port, env
+// opsional) + ringkasan resource. Browser hanya MEMILIH nilai yang
+// divalidasi di sini; image & volume tetap dari manifest server-side.
+app.get('/api/apps/templates', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const templates = Object.values(APP_CATALOG).map(m => ({
+    id: m.id, name: m.name, version: m.version, description: m.description,
+    icon: m.icon, category: m.category,
+    params: {
+      ports: (m.ports || []).map(p => ({ host: p.host, container: p.container })),
+      env: (m.environment || []).filter(e => e.default !== undefined).map(e => ({ key: e.key, default: e.default })),
+      resources: m.resources || {}
+    },
+    installed: false
+  }));
+  // Isi flag installed dari docker bila tersedia (nama container 'arugen-<id>').
+  if (dockerAvailable()) {
+    docker.listContainers({ all: true })
+      .then(cs => {
+        const names = new Set(cs.map(c => c.Names[0].replace('/', '')));
+        for (const t of templates) t.installed = names.has('arugen-' + t.id);
+        res.json({ success: true, templates });
+      })
+      .catch(() => res.json({ success: true, templates }));
+  } else res.json({ success: true, templates });
+});
+
+app.get('/api/apps/templates/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const m = APP_CATALOG[req.params.id];
+  if (!m) return res.status(404).json({ error: 'Template tidak ditemukan' });
+  res.json({ success: true, template: {
+    id: m.id, name: m.name, version: m.version, description: m.description,
+    image: m.image, architectures: m.architectures || [],
+    params: {
+      ports: (m.ports || []).map(p => ({ host: p.host, container: p.container })),
+      env: (m.environment || []).filter(e => e.default !== undefined).map(e => ({ key: e.key, default: e.default })),
+      resources: m.resources || {}
+    }
+  } });
+});
+
+// ---------- LOGS PER APLIKASI (P2) ----------
+// Sumber: Docker logs container aplikasi (arugen-<id>). Hanya nama container
+// yang berasal dari katalog yang dilayani (tidak ada ID arbitrer dari browser).
+app.get('/api/apps/:id/logs', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const id = req.params.id;
+  if (!Object.prototype.hasOwnProperty.call(APP_CATALOG, id)) return res.status(404).json({ error: 'Aplikasi tidak dikenal' });
+  const tail = Math.max(10, Math.min(parseInt(req.query.tail, 10) || 200, 2000));
+  if (!dockerAvailable()) return res.json({ success: true, logs: '', note: 'Docker tidak tersedia' });
+  try {
+    const buf = await docker.getContainer('arugen-' + id).logs({ stdout: true, stderr: true, tail, timestamps: false });
+    // Stream docker = header 8-byte per frame (1 stdout, 2 stderr).
+    const out = [];
+    let o = 0;
+    while (o + 8 <= buf.length) {
+      const len = buf.readUInt32BE(o + 4);
+      out.push(buf.slice(o + 8, o + 8 + len).toString('utf8'));
+      o += 8 + len;
+    }
+    const logs = (o === buf.length && out.length ? out.join('') : buf.toString('utf8'));
+    res.json({ success: true, app: id, container: 'arugen-' + id, tail, logs });
+  } catch (e) {
+    if (/no such container/i.test(e.message)) return res.json({ success: true, app: id, logs: '', note: 'Container belum terpasang' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Hapus log aplikasi (truncate Docker log tidak didukung langsung; yang aman:
+// hapus file log container via docker exec tidak diizinkan). Sebagai gantinya,
+// endpoint ini mengembalikan ringkasan ukuran log agar UI bisa menampilkan.
+app.get('/api/apps/:id/logs/summary', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const id = req.params.id;
+  if (!Object.prototype.hasOwnProperty.call(APP_CATALOG, id)) return res.status(404).json({ error: 'Aplikasi tidak dikenal' });
+  if (!dockerAvailable()) return res.json({ success: true, bytes: 0 });
+  try {
+    const info = await docker.getContainer('arugen-' + id).inspect();
+    const p = info.LogPath;
+    let bytes = 0;
+    try { bytes = (await require('fs').promises.stat(p)).size; } catch {}
+    res.json({ success: true, app: id, container: 'arugen-' + id, bytes, state: info.State?.Status });
+  } catch (e) {
+    if (/no such container/i.test(e.message)) return res.json({ success: true, app: id, bytes: 0, note: 'Container belum terpasang' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get('/api/apps/port-check', async (req, res) => {
   if (!requireAdmin(req, res)) return;
   let extra = null;
@@ -1438,14 +1537,21 @@ app.get('/api/files', (req, res) => {
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      const tp = req.query.path || DATA_DIR;
-      if (!isPathAllowed(tp)) return cb(new Error('Path tujuan tidak diizinkan'));
-      if (isProtectedSourcePath(tp)) return cb(new Error('Modifikasi direktori source aplikasi ditolak.'));
-      cb(null, tp);
+      // P0 audit: realpath dulu. isPathAllowed memang symlink-aware, tapi
+      // multer menulis ke path literal yang diberikan; direktori yang lolos
+      // karena symlink bisa berganti target antara cek & tulis (TOCTOU).
+      // Tulis selalu ke direktori nyata yang sudah divalidasi.
+      const req0 = req.query.path || DATA_DIR;
+      let real;
+      try { real = fs.realpathSync(req0); } catch { return cb(new Error('Path tujuan tidak ada')); }
+      if (!isPathAllowed(real)) return cb(new Error('Path tujuan tidak diizinkan'));
+      if (isProtectedSourcePath(real)) return cb(new Error('Modifikasi direktori source aplikasi ditolak.'));
+      req.uploadDirReal = real;
+      cb(null, real);
     },
     filename: (req, file, cb) => {
       const safe = path.basename(file.originalname).replace(/[^\w.\- ]/g, '_').slice(0, 120) || ('upload_' + Date.now());
-      const dir = req.query.path || DATA_DIR;
+      const dir = req.uploadDirReal || fs.realpathSync(req.query.path || DATA_DIR);
       if (isSensitivePath(safe)) return cb(new Error('Nama file sensitif tidak diizinkan diupload.'));
       if (isProtectedSourcePath(path.join(dir, safe))) return cb(new Error('Menimpa berkas source aplikasi ditolak.'));
       let final = safe, i = 1;
@@ -1844,6 +1950,18 @@ try {
 } catch {}
 
 // ==========================================
+
+// NEUTRON (P5): rule-based heuristics ringan atas metrik host. Read-only;
+// hanya saran, tidak mengeksekusi aksi. Mulai sampler hanya bila diaktifkan.
+const neutron = require('./services/neutron');
+if (process.env.NEUTRON_DISABLED !== '1') neutron.start();
+app.get('/api/neutron/status', (req, res) => {
+  res.json({ enabled: process.env.NEUTRON_DISABLED !== '1', ...neutron.latest() });
+});
+app.get('/api/neutron/history', (req, res) => {
+  const n = Math.min(parseInt(req.query.n, 10) || 60, neutron.HISTORY);
+  res.json({ history: neutron.getHistory(n) });
+});
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('=================================');
