@@ -4,7 +4,48 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 
 ## [Unreleased]
 
-> Fase setelah 5.x. Dirilis saat *Final Acceptance* lulus.
+> Kandidat stabil berikutnya (promosi ke `main` setelah regression testing final).
+
+### Added
+- **P5 — NEUTRON (layanan mandiri, rule-based)**: sampler ringan `/proc` (RAM, load,
+  suhu, disk, RSS panel) dengan ring buffer ~1 jam; `evaluate()` murni menghasilkan
+  level `ok/warn/critical` + saran adaptif (tanpa eksekusi aksi); API
+  `/api/neutron/status|history` (admin); panel saran di halaman Diagnostik;
+  `NEUTRON_DISABLED=1` mematikan sampler. Neural inference lazy & opsional
+  (hanya profil 2 GB) — RSS profil 500 MB tidak naik. `docs/ARCHITECTURE.md` §9
+  diperbarui (NEUTRON terpisah dari core OS). Unit `test/neutron.test.js` (8).
+- **P2 — App Store templates & logs per aplikasi**: `GET /api/apps/templates[/:id]`
+  (manifest → template: ports, env default, resources, flag installed dari container
+  `arugen-<id>`); `GET /api/apps/:id/logs?tail=10..2000` (docker logs container katalog,
+  id divalidasi terhadap APP_CATALOG, parser frame 8-byte; jawaban rapi saat Docker
+  mati/container belum ada); `GET /api/apps/:id/logs/summary`; tombol Log di UI App Store.
+  Integration `test/apps-templates-logs.test.js` (6).
+
+### Security
+- **P0 — job lock file-based (crash-recoverable)**: `services/jobs.js` kini memakai
+  lock di `<DATA_DIR>/locks/<name>.lock` `{pid,host,ts}` — pemilik dianggap hidup hanya
+  bila PID live; crash/kill-9 → lock basi → diambil alih otomatis (menggantikan mutex
+  RAM yang membuat deadlock permanen saat crash). Unit `test/jobs-mutex.test.js` (6 kasus:
+  persistensi, stale takeover, file korup, timeout, eksklusi lintas-job deterministik).
+- **P0 — login tidak lagi fallback ke `admin`** untuk username kosong → `400` langsung
+  sebelum logika lockout (mencegah DoS lockout admin via bucket kosong). Integration
+  `test/auth-lockout-bucket.test.js`.
+- **P0 — upload Multer anti symlink-traversal/TOCTOU**: `fs.realpathSync()` pada path
+  tujuan sebelum `isPathAllowed`/`isProtectedSourcePath`. Integration
+  `test/files-access.test.js` (symlink keluar root ditolak).
+- **P0 — `fs_appendEnv` allowlist**: hanya key aman (`BACKUP_RETENTION`) yang bisa
+  ditulis dari request; `.env` ditulis mode `0600`.
+- Secret scan (tree + git history, semua tipe dokumen/konfigurasi): **0 secret asli** —
+  temuan hanya fixture test (password viewer ephemeral, token invalid, jalur negatif).
+
+### Changed
+- README: repo kini publik (hapus narasi private/deploy-key wajib), storage min 1 GB
+  (sesuai preflight install.sh) / 2 GB disarankan, `npm ci` di setiap update, maturity
+  label STABLE/BETA/EXPERIMENTAL/PLANNED per fitur.
+- Roadmap: P0 round-2, P5 NEUTRON, P2 templates/logs ditandai selesai; boundary NEUTRON
+  diperbarui (rule-based wajib, neural opsional).
+
+## [5.7.0-beta] — 2026-09-21
 
 ### Added
 - **Performance + Mobile/PWA (Phase 1)**: pre-cache `store.svg` & `users.svg` di

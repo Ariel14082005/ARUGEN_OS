@@ -18,7 +18,7 @@
 - [Dukungan OS](#dukungan-os)
 - [Persyaratan Hardware](#persyaratan-hardware)
 - [Persyaratan Node & Docker](#persyaratan-node--docker)
-- [Instalasi (repo private)](#instalasi-repo-private)
+- [Instalasi](#instalasi)
 - [SSH Deploy Key](#ssh-deploy-key)
 - [Instalasi Manual](#instalasi-manual)
 - [systemd](#systemd)
@@ -39,7 +39,7 @@
 
 ## Apa itu ARUGEN OS
 
-ARUGEN OS adalah panel kontrol jaringan berbasis `Node.js` (tanpa framework UI berat) yang berjalan sebagai satu-poros (`server.js`) di pelabuhan Anda. Ia menyediakan:
+ARUGEN OS adalah panel kontrol jaringan berbasis `Node.js` (tanpa framework UI berat) yang berjalan sebagai satu proses (`server.js`) di port Anda. Ia menyediakan:
 
 - Dashboard sistem (CPU, RAM, disk, load, swap/zram, suhu, uptime, service).
 - Pi-hole sebagai **DNS + ad-blocker** seluruh jaringan.
@@ -99,7 +99,7 @@ Pi-hole dikelola dari `server.js` + `services/pihole/*`. Status Pi-hole berasal 
 |---|---|---|
 | CPU | 1 core (arsitektur apa pun yang didukung Node 20) | 2+ core |
 | RAM | 126 MB (Node 20 + dashboard; heap teruji sehat sampai `--max-old-space-size=32`) | 512 MB+ untuk App Store/Pi-hole |
-| Storage | 2 GB | 32 GB+ (SSD) |
+| Storage | 1 GB (min. instalasi, dicek preflight) | 32 GB+ (SSD); 2 GB disarankan |
 | Arsitektur | x86_64/amd64, aarch64/arm64, armv7l, armv6l, ppc64le, s390x | arm64 / amd64 |
 
 Semua arsitektur Linux resmi Node 20 didukung karena ARUGEN hanya memakai
@@ -115,9 +115,9 @@ dengan pesan jelas, bukan gagal di tengah pull.
 - **Docker CLI + daemon** (untuk App Store / instalasi container). Pi-hole dijalankan sebagai container.
 - **systemd** (untuk auto-start; opsional).
 
-## Instalasi (repo private)
+## Instalasi
 
-Repo `ARUGEN_OS` **bersifat private**. Installer TIDAK mengandung token/credential apa pun.
+Repo `ARUGEN_OS` bersifat **publik** di GitHub (`https://github.com/Ariel14082005/ARUGEN_OS`). Installer TIDAK mengandung token/credential apa pun.
 
 ```bash
 # Prasyarat: root, git, node>=20, npm, docker
@@ -138,7 +138,8 @@ Jika instalasi gagal, installer melakukan **rollback** otomatis (memulihkan `.en
 
 ## SSH Deploy Key
 
-Karena repo private, akses cloning direkomendasikan via **SSH deploy key read-only**:
+Repo publik tidak butuh key untuk clone. Deploy key read-only tetap berguna bila
+Anda memakai fork/mirror private atau ingin menarik tanpa interaksi password:
 
 1. Buat key: `ssh-keygen -t ed25519 -f ~/.ssh/arugen_deploy -C "arugen-deploy"`
 2. Tambahkan **public key** ke repo → *Settings → Deploy keys* (centang **Allow write access** bila perlu update pull).
@@ -210,7 +211,7 @@ Port 53 bisa dipakai sistem (systemd-resolved) atau layanan DNS lain. Bila bentr
 ## Restore
 
 - `restore` memvalidasi nama backup (anti `../`).
-- Seluruh entri arsip **divalidasi sebelum ekstraksi**: path absolut, `..`, symlink/hardlink/special ditolak; ekstraksi memakai `--no-same-owner`. Bila ada entri tidak aman atau penerapan gagal, resto dibatalkan dan staging dibersihkan (tanpa menyisakan artifact parsial).
+- Seluruh entri arsip **divalidasi sebelum ekstraksi**: path absolut, `..`, symlink/hardlink/special ditolak; ekstraksi memakai `--no-same-owner`. Bila ada entri tidak aman atau penerapan gagal, restore dibatalkan dan staging dibersihkan (tanpa menyisakan artifact parsial).
 - Setelah restore, service harus di-restart untuk menerapkan.
 
 ## Update
@@ -221,7 +222,7 @@ Update Manager (lihat `services/update.js`) menjalankan pipeline aman:
 2. `git fetch` → cek jumlah commit behind/ahead.
 3. **Stash** perubahan lokal (jangan dibuang).
 4. `git pull --rebase`.
-5. `npm ci` (bila dependensi berubah).
+5. `npm ci` setiap update (kecuali `installDeps: false`) — dipastikan `package-lock.json` sinkron dengan `package.json`; CI mengecek versi konsisten.
 6. **Validasi menyeluruh**: parse semua `.js` di `services/` + `server.js`, `npm ls --omit=dev`, dan **unit test** murni.
 7. Rollback otomatis ke SHA sebelumnya bila validasi gagal.
 
@@ -262,16 +263,21 @@ Uninstaller TIDAK menghapus root filesystem, user, konfigurasi SSH, ataupun memu
 
 ## Feature Maturity
 
+Label: **STABLE** (teruji E2E + test) | **BETA** (fungsi utuh, uji lapangan) | **EXPERIMENTAL** (bisa berubah) | **PLANNED** (belum ada).
+
 | Fitur | Maturity |
 |---|---|
-| Pi-hole status/state machine | Stabil (v5.1) |
-| Installer + preflight + rollback | Stabil (v5.2) |
-| Security (CSRF/RBAC/audit/rotasi) | Stabil (v5.3) |
-| App Store + Update | Stabil (v5.4) |
-| Testing + CI | Stabil (v5.5) |
-| Dokumen (file ini) | Stabil (v5.6) |
-| Arsitektur refactor bertahap | Bertahap (v5.7) |
-| Security hardening (auth/CSP/file/terminal/pi-hole/storage) + test hermetik CI | 5.7.0-beta |
+| Pi-hole status/state machine | STABLE (v5.1) |
+| Installer + preflight + rollback | STABLE (v5.2) |
+| Security (CSRF/RBAC/audit/rotasi) | STABLE (v5.3) |
+| App Store + Update | STABLE (v5.4) |
+| Testing + CI | STABLE (v5.5) |
+| Dokumen (file ini) | STABLE (v5.6) |
+| Security hardening round-2 (job lock file-based, upload realpath, env allowlist, empty-user 400) | STABLE (v5.7.0-beta) |
+| NEUTRON (rule-based heuristics + saran) | BETA |
+| App Store templates + logs per aplikasi | BETA |
+| Neural inference (profil 2 GB) | PLANNED |
+| Arsitektur refactor bertahap | EXPERIMENTAL |
 
 ## Pengembangan
 

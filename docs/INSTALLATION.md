@@ -1,6 +1,6 @@
 # Installation — ARUGEN OS
 
-Panduan lengkap memasang ARUGEN OS dari repositori private.
+Panduan lengkap memasang ARUGEN OS dari repositori publik.
 
 ## Ringkas
 
@@ -45,14 +45,17 @@ ARUGEN_DATA_DIR=/srv/arugen \
   sudo bash install.sh
 ```
 
-## 3. Repo private & SSH Deploy Key
+## 3. Sumber kode (repo publik)
 
-**Via SSH deploy key (direkomendasikan):**
+Repo `https://github.com/Ariel14082005/ARUGEN_OS` bersifat **publik** — clone tidak
+butuh key/token. Installer sudah memakai URL publik secara default.
+
+**Fork/mirror private (opsional):** arahkan installer ke repo Anda via SSH deploy key:
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/arugen_deploy -C "arugen-deploy"
 # tambahkan ~/.ssh/arugen_deploy.pub → repo: Settings → Deploy keys (Allow write access)
-ARUGEN_REPO=git@github.com:Ariel14082005/ARUGEN_OS.git sudo bash install.sh
+ARUGEN_REPO=git@github.com:ANDA/ARUGEN_OS.git sudo bash install.sh
 ```
 
 **Clone manual lalu install:** clone repo dengan akses Anda, cd ke folder, lalu jalankan installer.

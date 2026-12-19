@@ -60,7 +60,7 @@ Port default 1808 **tidak** diasumsikan aman untuk akses publik. Menghubungkanny
 ## 7. Secret handling
 
 - Semua secret (admin hash, Pi-hole password) disimpan di `.env` (mode `0600`), TIDAK di source/repo/log.
-- Repo private; instalasi via **SSH deploy key read-only**, bukan token PAT.
+- Repo publik; jika memakai fork/mirror private, gunakan **SSH deploy key read-only**, bukan token PAT.
 - Update Manager memakai git `origin` (repo terverifikasi); tidak mengeksekusi sumber sembarangan.
 
 ## 8. Ringkasan (checklist singkat)
