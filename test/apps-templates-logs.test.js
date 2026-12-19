@@ -75,4 +75,17 @@ describe('apps templates & logs (P2)', () => {
     assert.ok([401, 403].includes(b.status), 'status: ' + b.status);
     admin = saved;
   });
+
+  test('NEUTRON: admin 200; anonim 401; history berbentuk array', async () => {
+    const ok = await jreq('GET', '/api/neutron/status');
+    assert.strictEqual(ok.status, 200);
+    assert.ok(['ok', 'warn', 'critical'].includes(ok.data.level));
+    const h = await jreq('GET', '/api/neutron/history?n=5');
+    assert.strictEqual(h.status, 200);
+    assert.ok(Array.isArray(h.data.history) && h.data.history.length >= 1);
+    const saved = admin; admin = null;
+    const a = await jreq('GET', '/api/neutron/status');
+    assert.ok([401, 403].includes(a.status), 'status: ' + a.status);
+    admin = saved;
+  });
 });

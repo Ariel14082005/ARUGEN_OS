@@ -1956,9 +1956,11 @@ try {
 const neutron = require('./services/neutron');
 if (process.env.NEUTRON_DISABLED !== '1') neutron.start();
 app.get('/api/neutron/status', (req, res) => {
+  if (!requireAdmin(req, res)) return; // topologi metrik host = admin-only
   res.json({ enabled: process.env.NEUTRON_DISABLED !== '1', ...neutron.latest() });
 });
 app.get('/api/neutron/history', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const n = Math.min(parseInt(req.query.n, 10) || 60, neutron.HISTORY);
   res.json({ history: neutron.getHistory(n) });
 });

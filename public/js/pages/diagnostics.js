@@ -7,6 +7,7 @@ async function loadNeutron() {
   try {
     const r = await api('/api/neutron/status').then(r => r.json()).catch(() => null);
     if (!r) { $('neutronAdvice').innerHTML = '<li>Gagal memuat NEUTRON</li>'; return; }
+    if (r.error) { $('neutronAdvice').innerHTML = `<li>${esc(r.error)}</li>`; return; }
     const lvl = $('neutronLevel');
     lvl.textContent = (r.level || 'ok').toUpperCase();
     lvl.className = 'badge ' + (r.level === 'critical' ? 'off' : r.level === 'warn' ? 'warn' : 'on');
