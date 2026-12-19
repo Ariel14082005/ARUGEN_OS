@@ -15,15 +15,26 @@ const { BACKUP_DIR, DATA_DIR, USERS_FILE, APP_DATA, ENV_FILE } = require('./path
 const ROOT = process.env.ARUGEN_ROOT ? path.resolve(process.env.ARUGEN_ROOT) : path.join(__dirname, '..');
 const DEFAULT_RETENTION = process.env.BACKUP_RETENTION || 7;
 
-// Direktori/data yang ikut diarsipkan (relatif ke ROOT).
-// Setiap entri: { src, label }. Semua harus aman (tanpa symlink keluar).
+// Di deploy nyata data Pi-hole ada di ARUGEN_APP_DATA (<data>/app_data), bukan
+// di ROOT (repo). Dev/test membuat ROOT/app_data. Pilih base yang ada:
+// ROOT/app_data tetap ditulis 'app_data/...' di arsip agar format tetap sama.
+const APP_DATA_PARENT = path.dirname(APP_DATA);
+function piholeBase() {
+  return fs.existsSync(path.join(ROOT, 'app_data', 'pihole')) ? ROOT : APP_DATA_PARENT;
+}
+function piholeEtcPihole() {
+  return path.join(piholeBase(), 'app_data', 'pihole', 'etc-pihole');
+}
+
+// Direktori/data yang ikut diarsipkan (relatif ke base-nya).
+// Setiap entri: { base, src, label }. Semua harus aman (tanpa symlink keluar).
 function sources() {
   return [
-    { src: '.env', label: 'arugen/env' },
-    { src: 'apps', label: 'arugen/manifest' },
-    { src: 'app_data/pihole/etc-pihole', label: 'pihole/etc-pihole' },
-    { src: 'app_data/pihole/etc-dnsmasq.d', label: 'pihole/etc-dnsmasq.d' }
-  ].filter(s => fs.existsSync(path.join(ROOT, s.src)));
+    { base: ROOT, src: '.env', label: 'arugen/env' },
+    { base: ROOT, src: 'apps', label: 'arugen/manifest' },
+    { base: piholeBase(), src: 'app_data/pihole/etc-pihole', label: 'pihole/etc-pihole' },
+    { base: piholeBase(), src: 'app_data/pihole/etc-dnsmasq.d', label: 'pihole/etc-dnsmasq.d' }
+  ].filter(s => fs.existsSync(path.join(s.base, s.src)));
 }
 
 // Snapshot konfigurasi jaringan/VLAN/firewall saat ini (catatan teks).
@@ -86,12 +97,21 @@ async function createBackup() {
   }
 
   const files = sources();
-  // tar -czf dest -C root src1 src2 ... + network-note
-  const args = ['-czf', dest, '-C', ROOT];
-  for (const s of files) args.push(s.src);
+  // tar -czf dest -C base src ... : tiap entri punya -C sendiri agar data
+  // Pi-hole di ARUGEN_APP_DATA ikut terarsip dengan path member yang sama.
+  // --ignore-failed-read: sebagian file di etc-pihole dibuat container sebagai
+  // root (logrotate 0640) dan tak terbaca user panel; tanpa ini seluruh backup
+  // gagal. File itu dibuat ulang container, jadi aman dilewati — tapi dicatat.
+  const args = ['-czf', dest, '--ignore-failed-read'];
+  for (const s of files) args.push('-C', s.base, s.src);
   args.push('-C', tmpDir, 'network-note.txt');
   if (hasUsers) args.push('users.json');
-  await execFileAsync('tar', args, { timeout: 120000 });
+  let skipped = [];
+  const tarRes = await execFileAsync('tar', args, { timeout: 120000 }).catch(e => {
+    throw new Error('tar gagal: ' + (e.stderr || e.message).trim().split('\n').slice(-1)[0]);
+  });
+  skipped = String(tarRes.stderr || '').split('\n')
+    .map(l => l.trim()).filter(l => l.includes('Cannot open') || l.includes('permission'));
 
   // Arsip memuat .env (ADMIN_HASH, PIHOLE_PASSWORD, secret lain) + users.json
   // (hash bcrypt). `tar -czf` membuat file dengan 0666 & ~umask, yaitu 0644 di
@@ -101,7 +121,7 @@ async function createBackup() {
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
   applyRetention();
-  return { success: true, name, path: dest, count: files.length };
+  return { success: true, name, path: dest, count: files.length, skipped };
 }
 
 // Validasi isi arsip sebelum restore (pastikan aman & bukan arsip arbitrary)
@@ -197,7 +217,7 @@ async function restoreBackup(name) {
     } catch { rollback[origApps] = {existed: true, backupDir: null, restored: false}; }
   } else { rollback[origApps] = {existed: false, backupDir: null, restored: false}; }
   // Snapshot app_data/pihole/etc-pihole: salin ke tmpDir sebelum commit.
-  const piholeSrc = path.join(ROOT, 'app_data/pihole/etc-pihole');
+  const piholeSrc = piholeEtcPihole();
   if (fs.existsSync(piholeSrc)) {
     try {
       fs.cpSync(piholeSrc, path.join(tmpDir, 'pihole-backup'), {recursive: true});
@@ -230,7 +250,7 @@ async function restoreBackup(name) {
     const mapRestore = [
       [path.join(tmpDir, '.env'), ENV_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }],
       [path.join(tmpDir, 'apps'), path.join(ROOT, 'apps'), (src, dst) => { swapDir(src, dst); }],
-      [path.join(tmpDir, 'app_data/pihole/etc-pihole'), path.join(ROOT, 'app_data/pihole/etc-pihole'), (src, dst) => { fs.cpSync(src, dst, { recursive: true }); }],
+      [path.join(tmpDir, 'app_data/pihole/etc-pihole'), piholeEtcPihole(), (src, dst) => { fs.cpSync(src, dst, { recursive: true }); }],
       (usersPresent ? [path.join(tmpDir, 'users.json'), USERS_FILE, (src, dst) => { safeCopy(src, dst, 0o600); }] : null)
     ].filter(Boolean);
 
