@@ -100,6 +100,18 @@ Prioritas (paling penting dulu):
       dashboard (Node 20 default throw). Uji hermetik `test/process-safety.test.js`.
 - [x] P2 disclosure — `/api/firewall` tidak lagi mengekspos jalur absolut `RULES_FILE`;
       path internal disimpan di server. Regression `test/security.test.js`.
+- [x] P0 security audit (round 2) — `services/jobs.js` lock berbasis file
+      (`<DATA_DIR>/locks/<name>.lock` + cek PID hidup) menggantikan mutex RAM;
+      login username kosong → 400 (tidak fallback `admin`); Multer upload
+      `fs.realpathSync()` (anti symlink traversal); `fs_appendEnv` allowlist key.
+      Unit `jobs-mutex` (6) + integration `auth-lockout-bucket`, symlink-escape upload.
+- [x] P5 NEUTRON layanan mandiri (boundary §9 diperbarui) — rule-based heuristics
+      ringan (RAM/CPU/suhu/disk/RSS panel) → saran adaptif, TANPA neural inference
+      wajib (profil 500 MB aman; neural hanya opsional di profil 2 GB). API
+      `/api/neutron/status|history`, panel Diagnostik. Unit `test/neutron.test.js` (8).
+- [x] P2 App Store templates & logs per aplikasi — `/api/apps/templates[/:id]`,
+      `/api/apps/:id/logs`, `/logs/summary`; tombol Log di UI. Integration
+      `test/apps-templates-logs.test.js` (6).
 
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).
@@ -109,7 +121,9 @@ berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).
 - TIDAK implement offline mutation/action queue untuk host-control
   (files/Docker/firewall/VLAN/Pi-hole/terminal/reboot) karena stale replayed
   action berbahaya pada kontrol host.
-- TIDAK tambah Neutron integration (belum ada justifikasi roadmap/boundary).
+- NEUTRON kini layanan mandiri terbatas: rule-based heuristics untuk saran
+  resource (boundary §9). Neural inference tetap opsional & lazy; TIDAK ada
+  akses shell/Docker/filesystem arbitrer, dan saran tidak mengeksekusi aksi.
 - TIDAK introduksi React/Vue/Vite/webpack/Go/PostgreSQL/Redis tanpa bukti
   terukur bahwa arsitektur saat ini gagal memenuhi kebutuhan.
 - Pertahankan arsitektur vanilla JS / Node single-process ringan.
