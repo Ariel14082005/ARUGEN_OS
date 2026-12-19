@@ -134,7 +134,11 @@ async function ensureLocalAdlistFile() {
   const content = fs.readFileSync(C.ADLIST_FILE, 'utf8');
   const lines = content.split('\n').filter(l => /^(0\.0\.0\.0|127\.0\.0\.1)\s+\S/.test(l) && !/localhost/.test(l));
   if (lines.length < 1000) throw new Error('Adlist tidak valid (hanya ' + lines.length + ' entri)');
-  fs.writeFileSync(C.ADLIST_LIST, 'file://' + C.ADLIST_FILE + '\n');
+  // Path HOST ditulis ke adlists.list, tapi path itu dibaca pihole -g DI DALAM
+  // container (C.ADLIST_FILE = <data>/etc-pihole/adlists/... = /etc/pihole/adlists/...).
+  // pihole -g membaca file sebagai user non-owner: butuh a+r (bukan 600/640).
+  fs.chmodSync(C.ADLIST_FILE, 0o644);
+  fs.writeFileSync(C.ADLIST_LIST, 'file:///etc/pihole/adlists/' + path.basename(C.ADLIST_FILE) + '\n');
   return { file: C.ADLIST_FILE, domains: lines.length };
 }
 

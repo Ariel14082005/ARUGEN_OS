@@ -57,11 +57,18 @@ async function createContainer(docker) {
     name: CONTAINER,
     Env: [
       'TZ=' + (process.env.TZ || 'Etc/UTC'),
+      // Pi-hole v6 membaca password dari FTLCONF_webserver_api_password.
+      // WEBPASSWORD (v5) hanya dihormati saat bootstrap pertama; bila volume
+      // etc-pihole sudah berisi pihole.toml, nilai itu diabaikan sepenuhnya.
+      'FTLCONF_webserver_api_password=' + webPassword,
       'WEBPASSWORD=' + webPassword
     ],
     HostConfig: {
       PortBindings: {
-        [WEB_PORT + '/tcp']: [{ HostPort: WEB_PORT }],
+        // Pi-hole melayani web di port 80 di dalam container; WEB_PORT hanya
+        // port di sisi host. Memakai [WEB_PORT + '/tcp'] menghasilkan binding
+        // 8088->8088 yang tidak pernah dilisten FTL (health "fetch failed").
+        ['80/tcp']: [{ HostPort: WEB_PORT }],
         [DNS_TCP + '/tcp']: [{ HostPort: DNS_TCP }],
         [DNS_UDP + '/udp']: [{ HostPort: DNS_UDP }]
       },
