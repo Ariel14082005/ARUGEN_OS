@@ -124,10 +124,11 @@ Setiap ops sensitif punya: **auth, authorization, validasi, safe execution, audi
 safe errors, test.** Mutex `services/jobs` serialisasi operasi privileged. Browser
 **tidak pernah** mendapat akses shell/Docker/filesystem arbitrer.
 
-## 9. Boundary NEUTRON (UNCHANGED — protected boundary didokumentasikan)
+## 9. Boundary NEUTRON (DIPERBARUI — NEUTRON sebagai layanan mandiri)
 
-**Tidak ada integrasi Neutron pada fase ini.** Source/runtime Neutron TIDAK dipindah ke
-`public/static`. Arsitektur integrasi masa depan (jika dirilis) via boundary:
+**Keputusan (disetujui operator): NEUTRON kini layanan mandiri** di dalam proses panel,
+direktori `services/neutron/`, terpisah dari core OS. Sumber/runtime NEUTRON tetap TIDAK
+boleh dipindah ke `public/static`. Integrasi hanya melalui boundary:
 
 ```
 AI/automation
@@ -142,9 +143,17 @@ controlled host-agent interface
 ```
 
 Jangan expose: recollection, neural logs, runtime internal, perintah arbitrer, shell
-bebas. Bila integrasi terjadi: gunakan adapter/interface eksplisit, auth + authz,
-validasi input, audit aksi privileged, safe-error handling. Runtime data Neutron
-tetap terlindungi (e.g. `ARUGEN_DATA_DIR/neutron/` atau setara).
+bebas. Runtime data NEUTRON tetap terlindungi (`ARUGEN_DATA_DIR/neutron/`).
+
+**Fase ini: rule-based heuristics ringan (WAJIB), neural inference OPSIONAL.**
+- NEUTRON membaca metrik host yang SUDAH ada (`/proc/meminfo`, `/proc/loadavg`,
+  `/sys/class/thermal`, disk) tiap interval, menyimpan ring-buffer di memori.
+- Aturan ambang sederhana → rekomendasi adaptif (mis. "RSS panel tinggi", "suhu > X").
+- Rekomendasi bersifat SARAN: tidak mengeksekusi aksi sendiri. Aksi tetap lewat
+  authorization + approval rute privileged yang sudah ada.
+- Neural inference hanya untuk profil 2 GB, OPSIONAL, dimuat lazy; tidak boleh
+  memblokir start atau menaikkan RSS profil 500 MB. Dimatikan bila model absen.
+- Tidak ada akses shell/Docker/filesystem arbitrer dari NEUTRON.
 
 ## 10. Keputusan — FRONTEND (vanilla JS, RETAINED)
 

@@ -485,6 +485,11 @@
       <div class="page hidden" id="page-diag">
         <div class="grid">
           <div class="card c12">
+            <h3><img src="icons/diagnostic.svg" alt="" class="h3-icon"> NEUTRON <span id="neutronLevel" class="badge muted">…</span> <button class="btn btn-cyan" onclick="loadNeutron()" id="neutronBtn"><img src="icons/play.svg" alt="" class="btn-icon"> Muat Ulang</button></h3>
+            <ul id="neutronAdvice" class="muted" style="margin:8px 0 8px 18px"><li>Memuat…</li></ul>
+            <div class="muted" id="neutronMeta" style="font-size:12px"></div>
+          </div>
+          <div class="card c12">
             <h3><img src="icons/diagnostic.svg" alt="" class="h3-icon"> Uji Coba Sistem <button class="btn btn-cyan" onclick="runDiag()" id="diagBtn"><img src="icons/play.svg" alt="" class="btn-icon"> Jalankan Diagnostik</button></h3>
             <div style="max-height:500px;overflow:auto">
               <table><thead><tr><th>Tes</th><th>Status</th><th>Waktu</th><th>Detail</th></tr></thead>
