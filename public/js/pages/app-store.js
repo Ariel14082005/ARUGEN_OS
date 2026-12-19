@@ -33,9 +33,14 @@ async function loadAppStore() {
           <span class="muted" style="font-size:11px">Ports: ${(app.ports || []).map(p => p.host).join(', ')}</span>
         </div>
         ${app.note ? `<div class="muted" style="font-size:11px;background:var(--line);padding:6px 8px;border-radius:6px">${esc(app.note)}</div>` : ''}
-        <button class="btn btn-cyan" onclick="installApp(${escJs(app.id)})" style="width:100%">
-          <img src="icons/plus.svg" alt="" class="btn-icon"> Install
-        </button>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-cyan" onclick="installApp(${escJs(app.id)})" style="flex:1">
+            <img src="icons/plus.svg" alt="" class="btn-icon"> Install
+          </button>
+          <button class="btn" onclick="showAppLogs(${escJs(app.id)})" title="Log aplikasi">
+            <img src="icons/diagnostic.svg" alt="" class="btn-icon"> Log
+          </button>
+        </div>
       `;
       grid.appendChild(card);
     }
@@ -65,5 +70,21 @@ async function installApp(appId) {
   }
 }
 
+// Logs per aplikasi (P2): tampilkan tail log container di dialog.
+async function showAppLogs(appId, tail = 200) {
+  const n = await openDialog({ title: 'Log ' + appId, message: 'Jumlah baris (10-2000):', value: String(tail), prompt: true, okText: 'Tampilkan' });
+  if (n === null) return;
+  const parsed = parseInt(n, 10);
+  if (!Number.isInteger(parsed) || parsed < 10 || parsed > 2000) return toast('Jumlah baris harus 10-2000');
+  try {
+    const r = await api('/api/apps/' + encodeURIComponent(appId) + '/logs?tail=' + parsed);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Gagal memuat log');
+    const text = (d.logs || '').trim() || d.note || '(log kosong)';
+    openDialog({ title: 'Log ' + appId + ' (' + parsed + ' baris)', message: text.slice(-8000), okText: 'Tutup' });
+  } catch (e) { toast('❌ ' + e.message); }
+}
+
 window.loadAppStore = loadAppStore;
 window.installApp = installApp;
+window.showAppLogs = showAppLogs;
