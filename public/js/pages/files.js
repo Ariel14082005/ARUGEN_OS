@@ -13,7 +13,7 @@ async function fmDefaultRoot() {
 async function loadFiles(path) {
   if (!path) path = fmCurrentPath || (fmCurrentPath = await fmDefaultRoot());
   fmCurrentPath = path;
-  $('fmPath').innerText = path;
+  renderBreadcrumb(path);
   const tbody = $('fmBody');
   if (tbody) showSkeleton(tbody, 5, 'text');
   try {
@@ -23,10 +23,10 @@ async function loadFiles(path) {
     items.sort((a, b) => a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : (a.isDirectory ? -1 : 1));
     tbody.innerHTML = items.map(item => `
       <tr>
-        <td class="mono">${esc(item.name)}</td>
-        <td><span class="badge ${item.isDirectory ? 'on' : 'off'}">${item.isDirectory ? 'Folder' : 'File'}</span></td>
-        <td class="mono muted">${item.isDirectory ? '—' : fmt(item.size)}</td>
-        <td>
+        <td class="mono" data-label="Nama">${esc(item.name)}</td>
+        <td data-label="Tipe"><span class="badge ${item.isDirectory ? 'on' : 'off'}">${item.isDirectory ? 'Folder' : 'File'}</span></td>
+        <td class="mono muted" data-label="Ukuran">${item.isDirectory ? '—' : fmt(item.size)}</td>
+        <td data-label="Aksi">
           ${item.isDirectory ? `<button class="btn btn-ghost" onclick="loadFiles(${escJs(item.path)})" style="padding:4px 8px;font-size:11px"><img src="icons/folder.svg" alt="" class="btn-icon"> Buka</button>` : ''}
           <button class="btn btn-ghost" onclick="fmRename(${escJs(item.path)},${escJs(item.name)})" style="padding:4px 8px;font-size:11px"><img src="icons/edit.svg" alt="" class="btn-icon"></button>
           ${!item.isDirectory ? `<button class="btn btn-cyan" onclick="window.open('/api/download?path=${encodeURIComponent(item.path)}')" style="padding:4px 8px;font-size:11px"><img src="icons/download.svg" alt="" class="btn-icon"></button>` : ''}
@@ -35,6 +35,20 @@ async function loadFiles(path) {
       </tr>
     `).join('') || '<tr><td colspan="4" class="muted">Kosong</td></tr>';
   } catch (e) { console.warn(e); tbody.innerHTML = '<tr><td colspan="4" class="muted">Error</td></tr>'; }
+}
+
+/* Breadcrumb clickable: setiap segmen path bisa diklik untuk naik level. */
+function renderBreadcrumb(path) {
+  const el = $('fmPath');
+  if (!el) return;
+  const segs = path.split('/').filter(Boolean);
+  let acc = '';
+  const parts = segs.map((s, i) => {
+    acc += '/' + s;
+    const p = acc; // capture per iterasi
+    return `<a href="#" class="crumb" onclick="event.preventDefault();loadFiles(${escJs(p)})">${esc(s)}</a>`;
+  });
+  el.innerHTML = `<a href="#" class="crumb" onclick="event.preventDefault();loadFiles('/')">/</a>` + parts.join('<span class="muted">/</span>');
 }
 
 async function fmNewFolder() {

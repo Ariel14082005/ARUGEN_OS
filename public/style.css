@@ -436,3 +436,7 @@ html.theme-saving, html.theme-saving *{transition:none!important}
 .alert{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;font-size:12.5px;background:var(--bg-hover);border:1px solid var(--line)}
 .alert-warn{border-left:4px solid var(--status-warning);color:var(--status-warning)}
 .alert-error{border-left:4px solid var(--status-offline);color:var(--status-offline)}
+
+/* ---------- BREADCRUMB ---------- */
+.crumb{color:var(--cyan);text-decoration:none;font-size:13px;padding:2px 4px;border-radius:6px}
+.crumb:hover{background:var(--bg-hover)}
