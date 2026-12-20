@@ -21,6 +21,15 @@ async function loadContainers() {
 }
 
 async function dkAction(id, action) {
+  // Konfirmasi hanya untuk aksi yang menghentikan layanan (start tidak destruktif).
+  if (action === 'stop' || action === 'restart') {
+    const ok = await openDialog({
+      title: action === 'stop' ? 'Hentikan container' : 'Restart container',
+      message: (action === 'stop' ? 'Hentikan' : 'Restart') + ' container ini? Layanan di dalamnya akan berhenti sementara.',
+      destructive: action === 'stop', okText: action === 'stop' ? 'Hentikan' : 'Restart'
+    });
+    if (!ok) return;
+  }
   try {
     const r = await api('/api/containers/' + id + '/' + action, { method: 'POST' });
     const d = await r.json();

@@ -1,0 +1,17 @@
+{
+  "id": "maison",
+  "name": "Maison",
+  "version": "latest",
+  "description": "App Store pendamping ringan yang kompatibel dengan aplikasi CasaOS. Opsional: hanya dijalankan saat dibutuhkan agar RAM mode headless tetap irit.",
+  "icon": "store",
+  "category": "Companion",
+  "architectures": ["arm64", "amd64"],
+  "image": "ghcr.io/yundera/maison:latest",
+  "ports": [{ "host": "3011", "container": "3000/tcp" }],
+  "volumes": [{ "host_suffix": "data", "container": "/data" }],
+  "environment": [],
+  "healthcheck": { "type": "http", "port": 3000, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "128m" },
+  "note": "Opsional (mode appliance). Tag 'latest' tidak dipin versi: verifikasi dulu sebelum install di produksi."
+}
