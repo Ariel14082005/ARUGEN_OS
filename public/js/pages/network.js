@@ -3,7 +3,69 @@ async function loadNetwork() {
   const niBody = $('niBody'), vlBody = $('vlBody');
   if (niBody && !niBody.dataset.loaded) showSkeleton(niBody, 4, 'text');
   if (vlBody && !vlBody.dataset.loaded) showSkeleton(vlBody, 4, 'text');
-  await Promise.all([loadInterfaces(), loadVlans(), loadFirewall()]);
+  await Promise.all([loadInterfaces(), loadVlans(), loadFirewall(), loadTailscale()]);
+}
+
+/* ================== TAILSCALE (v5.8.0) ================== */
+async function loadTailscale() {
+  const badge = $('tsBadge'), info = $('tsInfo');
+  try {
+    const r = await api('/api/tailscale/status').then(r => r.json()).catch(() => null);
+    if (!r) { if (info) info.textContent = 'Gagal memuat status.'; return; }
+    if (!r.installed) {
+      badge.textContent = 'NOT INSTALLED'; badge.className = 'badge off';
+      info.textContent = 'Tailscale belum terpasang di host (opsional).';
+      return;
+    }
+    if (r.online) {
+      badge.textContent = 'ONLINE'; badge.className = 'badge on';
+      info.textContent = `${r.hostname || 'host'} · ${r.ip || 'tanpa IP'} · ${r.dnsName || ''} · peers: ${r.peers ?? 0}`;
+    } else if (r.needsLogin) {
+      badge.textContent = 'LOGIN DIPERLUKAN'; badge.className = 'badge off';
+      info.textContent = 'Tailscale terpasang tapi belum login. Klik Connect (tanpa key) untuk login via browser.';
+    } else {
+      badge.textContent = 'OFF'; badge.className = 'badge off';
+      info.textContent = 'Tailscale terpasang, status: ' + (r.state || 'tidak diketahui') + '.';
+    }
+  } catch (e) { if (info) info.textContent = 'Error: ' + e.message; }
+}
+
+async function tsUp() {
+  const b = event.target.closest('button');
+  setLoading(b, true);
+  const key = ($('tsKey') || {}).value || '';
+  const host = ($('tsHost') || {}).value || '';
+  try {
+    const r = await api('/api/tailscale/up', { method: 'POST', body: JSON.stringify({ authKey: key || undefined, hostname: host || undefined }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    if (d.loginUrl) {
+      const link = $('tsLoginLink');
+      link.href = d.loginUrl;
+      link.classList.remove('hidden');
+      toast('🔑 Buka URL login untuk authorize perangkat ini', 9000);
+      window.open(d.loginUrl, '_blank', 'noopener');
+    } else {
+      toast('✅ Tailscale up');
+      loadTailscale();
+    }
+  } catch (e) { toast('❌ ' + e.message); }
+  finally {
+    setLoading(b, false);
+    if ($('tsKey')) $('tsKey').value = '';
+  }
+}
+
+async function tsDown() {
+  const ok = await openDialog({ title: 'Disconnect Tailscale', message: 'Putuskan koneksi Tailscale?', destructive: true, okText: 'Disconnect' });
+  if (!ok) return;
+  try {
+    const r = await api('/api/tailscale/down', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    toast('🛑 Tailscale down');
+    loadTailscale();
+  } catch (e) { toast('❌ ' + e.message); }
 }
 
 async function loadInterfaces() {

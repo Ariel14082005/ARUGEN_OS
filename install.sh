@@ -144,6 +144,20 @@ else
   warn "  Instal: curl -fsSL https://get.docker.com | sh"
 fi
 
+# 0.4b Tailscale (opsional, TIDAK meminta auth key di sini)
+set_step "preflight:tailscale"
+if command -v tailscale >/dev/null 2>&1; then
+  say "  tailscale CLI: OK ($(command -v tailscale))"
+  if command -v tailscaled >/dev/null 2>&1 && (systemctl is-active --quiet tailscaled 2>/dev/null || pgrep -x tailscaled >/dev/null 2>&1); then
+    say "  tailscaled: running"
+  else
+    warn "  tailscaled tidak berjalan — sambungkan dari dashboard setelah install (tombol Connect Tailscale)."
+  fi
+else
+  warn "  tailscale tidak terpasang (opsional) — tombol Connect Tailscale di dashboard akan NONAKTIF."
+  warn "  Instal: curl -fsSL https://tailscale.com/install.sh | sh   (lalu login dari dashboard)"
+fi
+
 # 0.5 git
 set_step "preflight:git"; [ -n "$GIT_BIN" ] || err "  git tidak ditemukan."
 

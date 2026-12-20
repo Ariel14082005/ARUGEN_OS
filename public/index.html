@@ -213,6 +213,23 @@
           </div>
 
           <div class="card c12">
+            <h3><img src="icons/network.svg" alt="" class="h3-icon"> Tailscale VPN
+              <span class="badge off" id="tsBadge">OFF</span>
+              <button class="btn btn-ghost" onclick="loadTailscale()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+            </h3>
+            <div class="muted" id="tsInfo" style="font-size:12px;margin-bottom:10px">Memuat status…</div>
+            <div class="frm" style="grid-template-columns:1fr 1fr auto;margin-bottom:10px">
+              <input class="input" id="tsKey" type="password" placeholder="Auth key (opsional, tskey-...)" aria-label="Auth key Tailscale" autocomplete="off">
+              <input class="input" id="tsHost" placeholder="Hostname (opsional)" aria-label="Hostname Tailscale">
+              <button class="btn btn-cyan" onclick="tsUp()"><img src="icons/plus.svg" alt="" class="btn-icon"> Connect</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn btn-red" onclick="tsDown()">Disconnect</button>
+              <a id="tsLoginLink" class="hidden" href="#" target="_blank" rel="noopener">Buka halaman login Tailscale →</a>
+            </div>
+          </div>
+
+          <div class="card c12">
             <h3><img src="icons/shield.svg" alt="" class="h3-icon"> Firewall
               <span class="badge off" id="fwStatus">NON-AKTIF</span>
               <button class="btn btn-ghost" onclick="fwToggle()"><img src="icons/shield.svg" alt="" class="btn-icon"> Aktif/Non</button>

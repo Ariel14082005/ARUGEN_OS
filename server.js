@@ -1077,6 +1077,53 @@ app.get('/api/network/interfaces', (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// ---------- Tailscale (v5.8.0, Phase 15) ----------
+// Status: baca `tailscale status --json` via executor (array argumen).
+app.get('/api/tailscale/status', async (req, res) => {
+  if (!requireAuth(req, res)) return;
+  const ts = require('./services/tailscale');
+  const r = await run('tailscale', ['status', '--json'], { timeoutMs: 5000 });
+  if (!r.ok) {
+    const installed = await run('which', ['tailscale']);
+    return res.json({ success: true, installed: installed.ok, online: false, state: installed.ok ? 'Stopped' : 'NotInstalled' });
+  }
+  const st = ts.parseStatus(r.stdout);
+  res.json({ success: true, installed: true, ...st });
+});
+
+// Up: mode login-browser (URL OAuth) atau auth key (opsional, type=password di UI).
+// Auth key TIDAK pernah di-log atau disimpan plaintext: file 0600 sementara.
+app.post('/api/tailscale/up', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const ts = require('./services/tailscale');
+  const { authKey, hostname } = req.body || {};
+  if (hostname !== undefined) {
+    try { ts.validateHostname(hostname); } catch (e) { return res.status(400).json({ error: e.message }); }
+  }
+  let keyFile = null;
+  const args = ['up', '--accept-dns=false'];
+  if (hostname) args.push('--hostname=' + ts.validateHostname(hostname));
+  if (authKey) {
+    try { keyFile = ts.writeAuthKeyFile(authKey); } catch (e) { return res.status(400).json({ error: e.message }); }
+    args.push('--auth-key=file:' + keyFile);
+  }
+  try {
+    const r = await run('tailscale', args, { timeoutMs: 60000, audit: 'TAILSCALE_UP', auditLogger: secLog, auditIp: req.ip, label: 'tailscale up' + (keyFile ? ' (authkey)' : '') });
+    if (!r.ok) return res.status(500).json({ error: hostExec.formatFailure('tailscale', args, r) });
+    const url = ts.extractLoginUrl(r.stdout) || ts.extractLoginUrl(r.stderr);
+    res.json({ success: true, loginUrl: url });
+  } finally {
+    if (keyFile) ts.removeAuthKeyFile(keyFile);
+  }
+});
+
+app.post('/api/tailscale/down', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const r = await run('tailscale', ['down'], { timeoutMs: 15000, audit: 'TAILSCALE_DOWN', auditLogger: secLog, auditIp: req.ip });
+  if (!r.ok) return res.status(500).json({ error: hostExec.formatFailure('tailscale', ['down'], r) });
+  res.json({ success: true });
+});
+
 app.post('/api/network/vlan', async (req, res) => {
   const { parent = 'eth0', vlanId, persist } = req.body || {};
   const id = Number(vlanId);
