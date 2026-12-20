@@ -5,7 +5,7 @@ Centang semua sebelum menandai "release" / promosi ke `main`.
 
 ## Security
 - [x] `npm audit --omit=dev --audit-level=high` → **0** vulnerabilities (gate CI).
-- [x] Secret scan CI hijau (ghp_ / github_pat_ / private key).
+- [x] Secret scan CI hijau (`ghp_` / `github_pat_` / private key).
 - [x] Git history tidak memuat PAT/token/password/private key/.env
       (scan manual 2026-12-19: tree + `git rev-list --all` → 0 temuan asli;
       hanya fixture test ephemeral).

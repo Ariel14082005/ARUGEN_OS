@@ -130,7 +130,7 @@ safe errors, test.** Mutex `services/jobs` serialisasi operasi privileged. Brows
 direktori `services/neutron/`, terpisah dari core OS. Sumber/runtime NEUTRON tetap TIDAK
 boleh dipindah ke `public/static`. Integrasi hanya melalui boundary:
 
-```
+```text
 AI/automation
    ↓
 policy

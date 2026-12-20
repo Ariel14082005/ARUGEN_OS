@@ -138,7 +138,7 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   ke UI/viewer (tak pernah dipakai frontend). Regression `test/security.test.js`
   (`rulesFile` harus undefined pada respons firewall).
 
-## [5.7.0-beta] — 2026-09-21
+## [5.7.0-beta] (lanjutan)
 
 ### Added
 - **Security hardening** (phase 7.x): constant-time login (anti username enumeration), Pi-hole fail-closed (tanpa default `admin`), canonical user store di `ARUGEN_DATA_DIR` (atomic write, permission 0600/0700, migrasi legacy aman), CSP `Report-Only` + diagnostics admin-only, WebSocket origin + terminal single-use ticket, filesystem jail + sensitive-file policy, HTML escaping XSS.

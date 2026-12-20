@@ -4,6 +4,7 @@ Status per 2026-12-19 (branch `develop`, v5.7.0-beta). Format:
 `[status] ID — tugas` dengan status `DONE` / `DOING` / `TODO` / `BLOCKED`.
 
 ## Selesai (jangan diulang)
+
 - [DONE] P0 — Security round-2: job lock file-based, login menolak username kosong (400),
       upload `realpathSync`, `fs_appendEnv` allowlist, backup Pi-hole path.
 - [DONE] P2 — App Store: template installer, logs per aplikasi (+summary), tombol Log UI.
@@ -17,6 +18,7 @@ Status per 2026-12-19 (branch `develop`, v5.7.0-beta). Format:
 - [DONE] P9 — Evaluasi session store (§11b `docs/ARCHITECTURE.md`: tidak migrasi).
 
 ## Berikutnya
+
 - [DOING] P9 — Release readiness: `docs/RELEASE.md` diperbarui; sisa blocker di bawah.
 - [BLOCKED] Restart service produksi `arugen-os` untuk mengaktifkan route baru
       (`sudo systemctl restart arugen-os`) — perlu jendela maintenance/approval.

@@ -5,10 +5,18 @@
 **Network Command Center** — dashboard berbasis web untuk mengelola sebuah perangkat / server jaringan (Raspberry Pi, VM, mini-PC). ARUGEN mengintegrasikan Pi-hole, Docker/App Store, firewall, backup, update, storage & manajemen file dalam satu antarmuka.
 
 > Status: **Release-stabil (5.7.0-beta, phase 7.x)** — public-beta hardening (auth, host-control, core-ops). Lihat `docs/` (khususnya `DEPLOYMENT.md`, `OPERATIONS.md`, `ARCHITECTURE.md`) dan `CHANGELOG.md`.
-
+>
 > Lisensi: MIT — lihat `LICENSE`.
 
 ---
+
+## Mulai dari mana?
+
+- **Pemula** (baru kenal panel): ikuti [Instalasi](#instalasi) → buka dashboard → panduan NEUTRON ([docs/NEUTRON.md](docs/NEUTRON.md)) dan [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+- **Sysadmin**: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (LAN/VPN/HTTPS), [docs/OPERATIONS.md](docs/OPERATIONS.md) (service, backup, update), [docs/PIHOLE.md](docs/PIHOLE.md).
+- **Developer**: [ARCHITECTURE.md](docs/ARCHITECTURE.md) (§ batas modul, §11b session store), [CONTRIBUTING.md](CONTRIBUTING.md), `npm run test:unit` / `npm run test:integration`.
+
+Label status fitur: **STABLE** | **BETA** | **EXPERIMENTAL** | **PLANNED** (lihat *Feature Maturity*).
 
 ## Daftar Isi
 
@@ -51,7 +59,7 @@ ARUGEN OS adalah panel kontrol jaringan berbasis `Node.js` (tanpa framework UI b
 
 ## Arsitektur
 
-```
+```text
 server.js                       (entry point: Express + WS)
 └── services/
     ├── paths.js                (satu sumber direktori ARUGEN_DATA_DIR & turunannya)
@@ -144,9 +152,11 @@ Anda memakai fork/mirror private atau ingin menarik tanpa interaksi password:
 1. Buat key: `ssh-keygen -t ed25519 -f ~/.ssh/arugen_deploy -C "arugen-deploy"`
 2. Tambahkan **public key** ke repo → *Settings → Deploy keys* (centang **Allow write access** bila perlu update pull).
 3. Instal dengan URL SSH:
+
    ```bash
    ARUGEN_REPO=git@github.com:Ariel14082005/ARUGEN_OS.git sudo bash install.sh
    ```
+
    *(Atau clone manual dulu, lalu jalankan installer dari folder tersebut.)*
 
 > Jangan pernah menaruh `ghp_*` / `github_pat_*` di script, di `.env`, atau commit ke git. CI memblokir secret di source.

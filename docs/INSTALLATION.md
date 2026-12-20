@@ -82,7 +82,7 @@ Jika instalasi gagal di tengah (`npm install`, dsb.), installer otomatis **rollb
 
 Bila `.env` belum ada, installer membuatnya (password admin acak dicetak). Struktur — lihat `.env.example`:
 
-```
+```text
 PORT=1808
 ADMIN_USER=admin
 ADMIN_HASH=<bcrypt>
