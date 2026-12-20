@@ -28,6 +28,8 @@ Status per 2026-12-19 (branch `develop`, v5.7.0-beta). Format:
 - [BLOCKED] Restart service produksi `arugen-os` untuk mengaktifkan route baru
       (`sudo systemctl restart arugen-os`) — perlu jendela maintenance/approval.
 - [TODO] v5.8.0 — Tahap 1 parity CasaOS (dipindah dari v5.7.0 sesuai keputusan 2026-12-20).
+- [DONE] v5.8.0 Tahap 1-2 (branch develop): Tailscale dashboard, katalog app
+      (uptimekuma/speedtest-tracker/vaultwarden/epiphany), mount guard storage.
 - [BLOCKED] Uji ulang `install.sh` pada instance bersih (VM/container) — butuh host target.
 - [TODO] CI GitHub Actions pada commit kandidat (`unit`/`integration`/`audit`) —
       perlu cek hasil di GitHub setelah push (UNOBSERVED dari sini).

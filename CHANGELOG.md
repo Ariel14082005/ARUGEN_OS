@@ -6,6 +6,21 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 
 > Kandidat stabil berikutnya (promosi ke `main` setelah regression testing final).
 
+### v5.8.0 — Parity CasaOS & integrasi opsional (Tahap 1-2)
+- **Tailscale dari dashboard (Phase 15)**: `services/tailscale.js` (parse status JSON,
+  validasi auth key `tskey-...` & hostname DNS-label, ekstraksi URL login OAuth);
+  `GET /api/tailscale/status` (auth), `POST /api/tailscale/up|down` (admin-only,
+  argumen array, auth key lewat file 0600 sementara — tidak pernah di argv/log).
+  Kartu Tailscale di halaman Network; `install.sh` mendeteksi `tailscale`/`tailscaled`
+  tanpa meminta auth key.
+- **Katalog app (Phase 16-17)**: manifest baru `epiphany` (opsional, butuh X11/Wayland),
+  `uptimekuma`, `speedtest-tracker`, `vaultwarden` — semua valid arm64/amd64.
+- **Storage mount guard (Phase 18)**: `services/mounts.js` menolak target di luar
+  `/mnt`|`/media`, path sistem (`/`, `/etc`, `/root`, …), traversal `..`, dan symlink
+  keluar area; device wajib block device; filesystem allowlist. Endpoint
+  `POST /api/storage/mount|umount` admin-only dengan audit log.
+
+
 ### Security (v5.7.2) — 20-Phase hardening
 - **Executor tanpa shell (CWE-78)**: `sh` dihapus permanen dari allowlist
   `services/executor.js`; gateway default dibaca native dari `/proc/net/route`
