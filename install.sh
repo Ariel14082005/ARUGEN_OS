@@ -63,6 +63,13 @@ say "  node       : ${NODE_BIN:-<none>}"
 say "== PREFLIGHT =="
 set_step "preflight:root"; [ "$(id -u)" -eq 0 ] || err "harus root"
 
+# 0.0 User & grup sistem (M12): grup "arugen" dipakai untuk akses socket daemon.
+set_step "preflight:arugen-user"
+getent group arugen >/dev/null 2>&1 || groupadd --system arugen
+id -u arugen >/dev/null 2>&1 || useradd --system --gid arugen --home-dir /var/lib/arugen --shell /usr/sbin/nologin arugen
+usermod -aG arugen arugen 2>/dev/null || true
+say "  user/grup arugen siap"
+
 # 0.1 OS & arsitektur
 set_step "preflight:os"
 if [ -f /etc/os-release ]; then

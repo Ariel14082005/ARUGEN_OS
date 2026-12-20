@@ -1,0 +1,24 @@
+[Unit]
+Description=ARUGEN OS Web Panel (arugen-os)
+After=network-online.target arugen-sys.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=arugen
+Group=arugen
+WorkingDirectory=/opt/arugen/ARUGEN_OS
+EnvironmentFile=-/etc/arugen/arugen.env
+ExecStart=/usr/bin/node /opt/arugen/ARUGEN_OS/server.js
+Restart=on-failure
+RestartSec=3
+# Hardening M12: panel web tidak boleh root.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/DATA /var/lib/arugen /run
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
