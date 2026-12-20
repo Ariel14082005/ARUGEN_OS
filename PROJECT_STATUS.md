@@ -1,6 +1,6 @@
 # PROJECT STATUS — ARUGEN OS
 
-Diperbarui: 2026-12-19 · Branch aktif: `develop` · Versi: `5.7.0-beta`
+Diperbarui: 2026-12-20 · Branch aktif: `develop` · Versi: `5.7.0-beta`
 
 ## Ringkas
 
@@ -14,7 +14,7 @@ Pi-hole sebagai layanan inti.
 | Footprint | idle ~102 MB, peak ~107 MB RSS (profil 500 MB) |
 | Pi-hole | berjalan (pihole/pihole:2025.05.1), jangan diubah tanpa alasan |
 | Security | P0 round-2 selesai; NEUTRON endpoints admin-only |
-| Docs | README + 10 dokumen `docs/`, maturity label per fitur |
+| Docs | README (English) + 10 dokumen `docs/`, markdownlint bersih, maturity label per fitur |
 | Kandidat stabil | hampir siap — lihat `docs/RELEASE.md` untuk sisa blocker |
 
 ## Sudah selesai

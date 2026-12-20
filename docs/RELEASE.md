@@ -1,7 +1,8 @@
 # Release Checklist — ARUGEN OS
 
-Status per **2026-12-19** untuk kandidat stabil dari `5.7.0-beta` (branch `develop`).
+Status per **2026-12-20** untuk kandidat stabil dari `5.7.0-beta` (branch `develop`).
 Centang semua sebelum menandai "release" / promosi ke `main`.
+File ini adalah `RELEASE_CHECKLIST` (satu-satunya; tidak ada `RELEASE_CHECKLIST.md` terpisah).
 
 ## Security
 - [x] `npm audit --omit=dev --audit-level=high` → **0** vulnerabilities (gate CI).
@@ -21,8 +22,9 @@ Centang semua sebelum menandai "release" / promosi ke `main`.
       attack surface host-control.
 
 ## Tests
-- [x] `npm test` hijau: unit **171/171** + integration hermetik (250 tes:
-      249 pass, 0 fail, 1 skip bersyarat lingkungan Pi-hole).
+- [x] `npm test` hijau (2026-12-20, commit `5275cf4`): unit **171/171** +
+      integration hermetik semua suite pass (exit 0; suite Pi-hole-dependen
+      di-skip otomatis bila lingkungan tidak menyediakan container sehat).
 - [ ] CI: job `unit`, `integration` (ephemeral), `audit` hijau pada commit
       kandidat — **UNOBSERVED** (perlu push & cek GitHub Actions).
 
@@ -41,7 +43,10 @@ Centang semua sebelum menandai "release" / promosi ke `main`.
 - [x] `docs/INSTALLATION.md`, `docs/PIHOLE.md`, `docs/TROUBLESHOOTING.md` mutakhir.
 - [x] `docs/NEUTRON.md` (baru): panduan pemula berformat tujuan/syarat/command/
       hasil/verifikasi/troubleshooting/rollback.
-- [x] Link internal/eksternal README & docs diverifikasi (tidak ada yang rusak).
+- [x] Link internal/eksternal README & docs diverifikasi (tidak ada yang rusak);
+      anchor TOC README dicek otomatis.
+- [x] Markdown lint bersih (`.markdownlint.json` di root; `npx markdownlint-cli@0.41.0 README.md docs/*.md …`).
+- [x] README dalam bahasa Inggris; `docs/` tetap (campuran Indonesia/Inggris).
 
 ## Backup & Restore
 - [x] Backup create/list/restore teruji; restore anti path-traversal (base-only).

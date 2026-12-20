@@ -39,6 +39,8 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
   temuan hanya fixture test (password viewer ephemeral, token invalid, jalur negatif).
 
 ### Changed
+- README kini sepenuhnya bahasa Inggris + markdownlint bersih (`.markdownlint.json`),
+  TOC anchor diverifikasi.
 - README: repo kini publik (hapus narasi private/deploy-key wajib), storage min 1 GB
   (sesuai preflight install.sh) / 2 GB disarankan, `npm ci` di setiap update, maturity
   label STABLE/BETA/EXPERIMENTAL/PLANNED per fitur.

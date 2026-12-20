@@ -19,7 +19,9 @@ Status per 2026-12-19 (branch `develop`, v5.7.0-beta). Format:
 
 ## Berikutnya
 
-- [DOING] P9 — Release readiness: `docs/RELEASE.md` diperbarui; sisa blocker di bawah.
+- [DONE] P7/P8 docs final (2026-12-20): README bahasa Inggris penuh + lint bersih
+      (`.markdownlint.json`), TOC anchor diverifikasi, secret scan tree+history 0 temuan asli.
+- [DOING] P9 — Release readiness: `docs/RELEASE.md` diperbarui (2026-12-20, npm test exit 0).
 - [BLOCKED] Restart service produksi `arugen-os` untuk mengaktifkan route baru
       (`sudo systemctl restart arugen-os`) — perlu jendela maintenance/approval.
 - [BLOCKED] Uji ulang `install.sh` pada instance bersih (VM/container) — butuh host target.
