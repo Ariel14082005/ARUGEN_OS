@@ -17,18 +17,11 @@ const { execFile, execFileSync, promisify } = (() => {
 
 const execFileAsync = promisify(execFile);
 
-// Binary yang diizinkan index. Tidak memasukkan shell general (sh/bash)
-// sebagai output — sh -c hanya untuk constant-script internal di pihole/util.
-// Hanya ditambah binary yang benar-benar dipakai:
-//   - which : deteksi kehadiran binary dengan arg fixed (['tailscale'])
-//   - lsmod : baca modul kernel (read-only, tanpa arg)
-//   - nmcli : persist konfigurasi VLAN di rute network (arg DIVALIDASI di route)
-// cat TIDAK dimasukkan — pembacaan file dilakukan via fs.readFileSync di JS.
-//   - lsblk : baca layout disk (read-only, arg fixed di /api/system) — tanpa
-//     binary ini agregasi disk selalu gagal dan field disk kosong.
+// Binary yang diizinkan index. TIDAK memasukkan shell general (sh/bash).
+// Operasi internal yang sebelumnya memakai sh -c kini dialihkan ke native FileReader/WriteReader Node.js.
 const ALLOWED = new Set([
   'ip', 'iptables', 'node', 'npm', 'git', 'tar', 'tailscale', 'reboot',
-  'ss', 'awk', 'sh', 'systemctl', 'docker', 'which', 'lsmod', 'nmcli', 'lsblk'
+  'ss', 'awk', 'systemctl', 'docker', 'which', 'lsmod', 'nmcli', 'lsblk'
 ]);
 
 function validate(cmd, args) {

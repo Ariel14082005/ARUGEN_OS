@@ -86,4 +86,24 @@ describe('job lock (services/jobs)', async () => {
     const a = await acquire('bad');
     a.release();
   });
+
+  test('lock basi (PID mati) dibersihkan otomatis + lock baru diambil (v5.7.2, CWE-667)', async () => {
+    const { spawnSync } = require('node:child_process');
+    const r = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' });
+    const deadPid = Number(r.stdout);
+    const lockPath = path.join(tmp, 'stale-cleanup.lock');
+    fs.writeFileSync(lockPath,
+      JSON.stringify({ pid: deadPid, host: os.hostname(), name: 'stale-cleanup', ts: Date.now() }), { mode: 0o600 });
+    let cleaned = null;
+    const a = await acquire('stale-cleanup', { onStale: (n, rec) => { cleaned = rec; } });
+    try {
+      // file lock lama harus sudah terganti dengan milik PID proses ini
+      const rec = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+      assert.strictEqual(rec.pid, process.pid, 'lock file harus berisi PID proses sekarang');
+      assert.strictEqual(fs.statSync(lockPath).mode & 0o777, 0o600);
+      assert.strictEqual(fs.statSync(tmp).mode & 0o777, 0o700);
+      assert.ok(cleaned && cleaned.pid === deadPid, 'onStale harus dilaporkan');
+    } finally { a.release(); }
+    assert.ok(!fs.existsSync(lockPath), 'lock harus terlepas setelah release');
+  });
 });

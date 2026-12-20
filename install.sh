@@ -247,7 +247,13 @@ say "Direktori data siap."
 # ---------- 5. Instal dependensi Node ----------
 set_step "npm-install"
 say "Instal dependensi…"
-"$NPM_BIN" install --omit=dev --no-audit --no-fund >/dev/null 2>&1 || err "npm install gagal"
+# npm ci bila lockfile ada (cegah dependency confusion / versi transitif berubah diam-diam);
+# fallback ke install hanya untuk source tarball tanpa package-lock.json.
+if [ -f package-lock.json ]; then
+  "$NPM_BIN" ci --omit=dev --no-audit --no-fund >/dev/null 2>&1 || err "npm ci gagal"
+else
+  "$NPM_BIN" install --omit=dev --no-audit --no-fund >/dev/null 2>&1 || err "npm install gagal"
+fi
 
 # ---------- 6. Health check DLL ----------
 set_step "pm2-check"

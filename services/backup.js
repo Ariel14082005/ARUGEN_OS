@@ -119,6 +119,15 @@ async function createBackup() {
   // yang 0755. Set 0600 eksplisit setelah arsip jadi.
   try { fs.chmodSync(dest, 0o600); } catch (e) { console.error('[backup] chmod arsip gagal:', e.message); }
 
+  // Metadata integritas: SHA-256 arsip (sidecar 0600) untuk deteksi perubahan
+  // arsip di disk sebelum restore. Sidecar hilang -> restore tetap jalan (lama),
+  // tapi sidecar ADA dan beda -> restore ditolak.
+  try {
+    const crypto = require('crypto');
+    const sum = crypto.createHash('sha256').update(fs.readFileSync(dest)).digest('hex');
+    fs.writeFileSync(dest + '.sha256', sum + '  ' + name + '\n', { mode: 0o600 });
+  } catch (e) { console.error('[backup] checksum gagal:', e.message); }
+
   fs.rmSync(tmpDir, { recursive: true, force: true });
   applyRetention();
   return { success: true, name, path: dest, count: files.length, skipped };
@@ -135,6 +144,14 @@ function validateArchive(name) {
   const st = fs.statSync(file);
   if (!st.isFile()) throw new Error('Bukan file');
   if (st.size === 0) throw new Error('Arsip kosong');
+  // Verifikasi SHA-256 bila sidecar metadata tersedia.
+  const sidecar = file + '.sha256';
+  if (fs.existsSync(sidecar)) {
+    const crypto = require('crypto');
+    const want = String(fs.readFileSync(sidecar, 'utf8')).trim().split(/\s+/)[0];
+    const got = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    if (want && want !== got) throw new Error('Checksum arsip tidak cocok (arsip berubah/dirusak)');
+  }
   return true;
 }
 
@@ -146,6 +163,19 @@ function validateArchive(name) {
 // Hanya izinkan file biasa (-) dan direktori (d). Ini juga menghentikan
 // symlink-follow yang bisa menulis keluar staging saat ekstraksi/copy.
 // True bila entri tidak aman, dengan pesan alasan.
+// Ekstensi/nama file yang tidak boleh ikut restore (anti-persistensi malware):
+// unit systemd, skrip shell, cron, rc lokal, library preload, ssh authorized_keys.
+const FORBIDDEN_TAR_NAMES = [
+  /\.service$/, /\.socket$/, /\.timer$/, /\.path$/, /\.target$/,
+  /\.sh$/, /\.bash$/, /\.zsh$/, /\.py$/,
+  /(^|\/)crontab$/, /(^|\/)cron\.d\//, /(^|\/)rc\.local$/, /(^|\/)authorized_keys$/, /(^|\/)ld\.so\.preload$/,
+];
+function forbiddenTarName(name) {
+  const n = name.replace(/^\.\//, '');
+  if (FORBIDDEN_TAR_NAMES.some(re => re.test(n))) return 'file terlarang saat restore: ' + n;
+  return null;
+}
+
 function unsafeTarEntry(mode, nameRaw) {
   const name = String(nameRaw || '').replace(/ -> .*$/, '').trim(); // buang target symlink
   if (!name) return 'entri kosong';
@@ -155,6 +185,10 @@ function unsafeTarEntry(mode, nameRaw) {
   if (hasDotDot) return 'path traversal (..): ' + name;
   const m0 = String(mode || '')[0] || '';
   if (m0 !== '-' && m0 !== 'd') return 'entri non-regular (' + m0 + '): ' + name;
+  if (m0 === '-') {
+    const bad = forbiddenTarName(name);
+    if (bad) return bad;
+  }
   return null;
 }
 

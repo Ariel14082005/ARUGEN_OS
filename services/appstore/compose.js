@@ -130,6 +130,40 @@ function normEnv(environment, warnings) {
   return entries;
 }
 
+// ---------- v5.7.2 security: validasi compose sebelum dinormalisasi ----------
+// Menolak field yang memberi akses host berlebihan. Template resmi bawaan boleh
+// meminta network_mode host lewat opsi eksplisit `allowHostNetwork`.
+const DANGEROUS_CAPS = new Set(['ALL', 'SYS_ADMIN', 'SYS_PTRACE', 'SYS_MODULE', 'NET_ADMIN', 'NET_RAW', 'DAC_READ_SEARCH', 'SYS_RAWIO']);
+const CRITICAL_HOST_PATHS = ['/', '/etc', '/root', '/var/run/docker.sock', '/proc', '/sys', '/boot', '/dev', '/usr'];
+const IMAGE_RE = /^[a-z0-9][a-z0-9._\-]*(?:\/[a-z0-9._\-]+)*(?::[A-Za-z0-9._-]+)?(?:@sha256:[a-f0-9]{64})?$/i;
+
+function isCriticalHostPath(p) {
+  const norm = require('path').posix.normalize(String(p)).replace(/\/+$/, '') || '/';
+  if (norm.split('/').includes('..')) return true;
+  return CRITICAL_HOST_PATHS.some(c => c === '/' ? norm === '/' : norm === c || norm.startsWith(c + '/'));
+}
+
+function validateComposeSafety(doc, { allowHostNetwork = false } = {}) {
+  const errors = [];
+  const services = (doc && doc.services) || {};
+  for (const [sname, svc] of Object.entries(services)) {
+    if (!svc || typeof svc !== 'object') continue;
+    const at = `services.${sname}`;
+    if (svc.privileged === true) errors.push(`${at}: privileged: true tidak diizinkan`);
+    const caps = Array.isArray(svc.cap_add) ? svc.cap_add : (svc.cap_add ? [svc.cap_add] : []);
+    for (const c of caps) if (DANGEROUS_CAPS.has(String(c).toUpperCase().replace(/^CAP_/, ''))) errors.push(`${at}: cap_add berbahaya (${c})`);
+    if (svc.network_mode === 'host' && !allowHostNetwork) errors.push(`${at}: network_mode: host tidak diizinkan`);
+    if (svc.pid === 'host') errors.push(`${at}: pid: host tidak diizinkan`);
+    if (svc.ipc === 'host') errors.push(`${at}: ipc: host tidak diizinkan`);
+    for (const v of svc.volumes || []) {
+      const hostPath = String(v).split(':')[0];
+      if (isCriticalHostPath(hostPath) && hostPath.startsWith('/')) errors.push(`${at}: mount host path kritis dilarang (${hostPath})`);
+    }
+    if (svc.image !== undefined && !IMAGE_RE.test(String(svc.image).trim())) errors.push(`${at}: format image tidak valid`);
+  }
+  return errors;
+}
+
 function imagePinned(image, warnings) {
   const s = String(image || '').trim();
   if (/@sha256:[a-f0-9]{64}$/i.test(s)) return s;
@@ -140,9 +174,11 @@ function imagePinned(image, warnings) {
 }
 
 // composeText -> { ok, manifest?, warnings } | { ok:false, error }
-function composeToManifest(composeText, { id, name, category = 'Imported' } = {}) {
+function composeToManifest(composeText, { id, name, category = 'Imported', allowHostNetwork = false } = {}) {
   const warnings = [];
   const doc = parseYamlSubset(composeText);
+  const unsafe = validateComposeSafety(doc, { allowHostNetwork });
+  if (unsafe.length) return { ok: false, error: 'compose tidak aman: ' + unsafe.join('; ') };
   const services = doc && doc.services;
   if (!services || typeof services !== 'object' || Array.isArray(services)) {
     return { ok: false, error: 'compose harus punya blok services:' };
@@ -186,4 +222,4 @@ function composeToManifest(composeText, { id, name, category = 'Imported' } = {}
   return { ok: true, manifest, warnings };
 }
 
-module.exports = { parseYamlSubset, composeToManifest, imagePinned };
+module.exports = { parseYamlSubset, composeToManifest, imagePinned, validateComposeSafety, isCriticalHostPath };

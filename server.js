@@ -1446,9 +1446,8 @@ app.get('/api/apps/port-check', async (req, res) => {
 // 3. FILE MANAGER (PATH JAIL — SYMLINK SAFE)
 // ==========================================
 
-function safeRealpath(p) {
-  try { return fs.realpathSync(p); } catch { return path.resolve(p); }
-}
+// Symlink-safe realpath (CWE-22/CWE-61) — lihat services/realpath.js.
+const { safeRealpath } = require('./services/realpath');
 
 // Boundary-safe path check (+ simlink-aware):
 //   resolve -> realpath(target) -> bandingkan ke realpath setiap root.

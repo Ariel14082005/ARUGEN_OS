@@ -15,6 +15,14 @@ describe('executor allowlist & argument validation (7.5.1)', async () => {
     assert.match(r.error, /tidak diizinkan/i);
   });
 
+  test('shell (sh/bash) TIDAK di allowlist (v5.7.2, CWE-78)', async () => {
+    for (const shell of ['sh', 'bash']) {
+      const r = await ex.run(shell, ['-c', 'echo hi'], { timeoutMs: 1000 });
+      assert.strictEqual(r.ok, false, shell + ' harus ditolak');
+      assert.match(r.error, /tidak diizinkan/i);
+    }
+  });
+
   test('binary allowed berjalan (node --version)', async () => {
     const r = await ex.run('node', ['--version'], { timeoutMs: 4000 });
     assert.strictEqual(r.ok, true);
