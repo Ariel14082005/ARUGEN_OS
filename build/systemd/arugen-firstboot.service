@@ -1,0 +1,13 @@
+[Unit]
+Description=ARUGEN OS first boot setup
+ConditionPathExists=!/var/lib/arugen/.firstboot_done
+Before=arugen-os.service arugen-sys.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/arugen-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

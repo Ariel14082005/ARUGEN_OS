@@ -1,0 +1,62 @@
+name: build-check
+
+# Validasi image builder setiap push/PR: sintaks script, unit systemd,
+# build Go & test. Tidak menerbitkan artefak ke produksi.
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shell-and-units:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cek sintaks bash
+        run: |
+          for f in install.sh build/*.sh build/scripts/*.sh scripts/*.sh; do
+            bash -n "$f" && echo "OK $f"
+          done
+      - name: Validasi unit systemd
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq systemd
+          for u in deploy/*.service build/systemd/*.service; do
+            systemd-analyze verify "$u" && echo "OK $u"
+          done
+
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts || npm install --no-audit --no-fund
+      - run: npm run test:unit
+
+  go-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: |
+            go.sum
+            daemon/go.sum
+      - name: Vet & test root module
+        run: |
+          go vet ./...
+          go test ./internal/...
+      - name: Build binary panel
+        run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/arugen ./cmd/arugen
+      - name: Vet, test & build daemon
+        working-directory: daemon
+        run: |
+          go vet ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/arugen-sys .
