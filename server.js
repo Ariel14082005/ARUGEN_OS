@@ -727,6 +727,49 @@ app.get('/api/services', async (req, res) => {
 // Note: FORMAT disk TIDAK disediakan sebagai fitur default (destructive).
 // ==========================================
 const SMART_OK_RE = /test\s+result.*\b(passed|ok)\b|^\s*(passed|ok)\s*$/im;
+// ---------- Storage Mount / Unmount (v5.8.0, Phase 18) ----------
+app.post('/api/storage/mount', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const mm = require('./services/mounts');
+  const { device, target, fstype } = req.body || {};
+  let dev, tgt, fst;
+  try {
+    dev = mm.validateDevice(device);
+    tgt = mm.validateMountTarget(target);
+    fst = mm.validateFsType(fstype);
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+  // Buat direktori target jika belum ada (aman, tervalidasi di bawah /mnt atau /media)
+  try { fs.mkdirSync(tgt, { recursive: true, mode: 0o755 }); } catch (e) {
+    return res.status(500).json({ error: 'Gagal membuat direktori mount: ' + e.message });
+  }
+  const args = ['mount'];
+  if (fst && fst !== 'auto') args.push('-t', fst);
+  args.push(dev, tgt);
+  const r = await run('mount', args, { timeoutMs: 15000, audit: 'STORAGE_MOUNT', auditLogger: secLog, auditIp: req.ip, label: `mount ${dev} -> ${tgt}` });
+  if (!r.ok) return res.status(500).json({ error: hostExec.formatFailure('mount', args, r) });
+  auditLog('MOUNT_SUCCESS', `${dev}:${tgt}`, req);
+  res.json({ success: true, device: dev, target: tgt });
+});
+
+app.post('/api/storage/umount', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const mm = require('./services/mounts');
+  const { target } = req.body || {};
+  let tgt;
+  try {
+    tgt = mm.validateMountTarget(target);
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+  const args = ['umount', tgt];
+  const r = await run('umount', args, { timeoutMs: 15000, audit: 'STORAGE_UMOUNT', auditLogger: secLog, auditIp: req.ip, label: `umount ${tgt}` });
+  if (!r.ok) return res.status(500).json({ error: hostExec.formatFailure('umount', args, r) });
+  auditLog('UMOUNT_SUCCESS', tgt, req);
+  res.json({ success: true, target: tgt });
+});
+
 app.get('/api/storage', async (req, res) => {
   if (!requireAdmin(req, res)) return; // disk layout/block devices = admin-only (Storage page)
   try {

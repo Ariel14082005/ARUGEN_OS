@@ -1,0 +1,16 @@
+{
+  "id": "uptimekuma",
+  "name": "Uptime Kuma",
+  "version": "1.23.16",
+  "description": "Monitor uptime self-hosted (HTTP, TCP, ping, DNS, push) dengan notifikasi dan status page.",
+  "icon": "activity",
+  "category": "Monitoring",
+  "architectures": ["arm64", "amd64"],
+  "image": "louislam/uptime-kuma:1.23.16",
+  "ports": [{ "host": "3001", "container": "3001/tcp" }],
+  "volumes": [{ "host_suffix": "data", "container": "/app/data" }],
+  "environment": [],
+  "healthcheck": { "type": "http", "port": 3001, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "256m" }
+}

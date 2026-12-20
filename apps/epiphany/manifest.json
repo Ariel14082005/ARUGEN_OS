@@ -1,0 +1,21 @@
+{
+  "id": "epiphany",
+  "name": "GNOME Web (Epiphany)",
+  "version": "46.3",
+  "description": "Browser ringan GNOME Web. Opsional: butuh X11/Wayland (mode desktop/appliance). Di mode headless, browser TIDAK dijalankan otomatis agar RAM tetap irit.",
+  "icon": "globe",
+  "category": "Browser",
+  "architectures": ["arm64", "amd64"],
+  "image": "lscr.io/linuxserver/epiphany:46.3",
+  "ports": [{ "host": "3010", "container": "3000/tcp" }],
+  "volumes": [{ "host_suffix": "config", "container": "/config" }],
+  "environment": [
+    { "key": "PUID", "value": "1000" },
+    { "key": "PGID", "value": "1000" },
+    { "key": "TZ", "value": "Asia/Jakarta" }
+  ],
+  "healthcheck": { "type": "http", "port": 3000, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "512m" },
+  "note": "Opsional, butuh display X11/Wayland. Resmi: https://apps.gnome.org/Epiphany/ — mode headless: jangan install."
+}

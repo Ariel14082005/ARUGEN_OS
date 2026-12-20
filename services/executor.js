@@ -21,7 +21,8 @@ const execFileAsync = promisify(execFile);
 // Operasi internal yang sebelumnya memakai sh -c kini dialihkan ke native FileReader/WriteReader Node.js.
 const ALLOWED = new Set([
   'ip', 'iptables', 'node', 'npm', 'git', 'tar', 'tailscale', 'reboot',
-  'ss', 'awk', 'systemctl', 'docker', 'which', 'lsmod', 'nmcli', 'lsblk'
+  'ss', 'awk', 'systemctl', 'docker', 'which', 'lsmod', 'nmcli', 'lsblk',
+  'mount', 'umount'
 ]);
 
 function validate(cmd, args) {
