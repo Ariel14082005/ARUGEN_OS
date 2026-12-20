@@ -19,11 +19,10 @@ Status per 2026-12-19 (branch `develop`, v5.7.0-beta). Format:
 
 ## Berikutnya
 
-- [DONE] P7/P8 docs final (2026-12-20): README bahasa Inggris penuh + lint bersih
-      (`.markdownlint.json`), TOC anchor diverifikasi, secret scan tree+history 0 temuan asli.
-- [DOING] P9 — Release readiness: `docs/RELEASE.md` diperbarui (2026-12-20, npm test exit 0).
+- [DONE] P9 rilis v5.7.0 (2026-12-20): merge `develop`→`main` (`65f4afe`), tag `v5.7.0` ter-push.
 - [BLOCKED] Restart service produksi `arugen-os` untuk mengaktifkan route baru
       (`sudo systemctl restart arugen-os`) — perlu jendela maintenance/approval.
+- [TODO] v5.8.0 — Tahap 1 parity CasaOS (dipindah dari v5.7.0 sesuai keputusan 2026-12-20).
 - [BLOCKED] Uji ulang `install.sh` pada instance bersih (VM/container) — butuh host target.
 - [TODO] CI GitHub Actions pada commit kandidat (`unit`/`integration`/`audit`) —
       perlu cek hasil di GitHub setelah push (UNOBSERVED dari sini).
