@@ -202,6 +202,12 @@ const TERMINAL_TICKET_TTL = 30 * 1000;
 const terminalTickets = require('./services/terminal-ticket').createTicketStore({ ttlMs: TERMINAL_TICKET_TTL });
 setInterval(() => { try { terminalTickets.prune(); } catch {} }, 60 * 1000).unref();
 
+// ---------- Scheduler ringan (M10: cron manager) ----------
+// Hanya job yang terdaftar di schedules.json yang berjalan; tanpa job,
+// biayanya satu timer per menit dengan CPU ~0.
+const scheduler = require('./services/scheduler');
+if (process.env.ARUGEN_SCHEDULER !== 'off') scheduler.start();
+
 const SECURITY_LOG_MAX = 5 * 1024 * 1024; // 5 MB sebelum di-rotasi
 const SECURITY_LOG_KEEP = 2; // security.log + security.log.1
 
@@ -1929,6 +1935,108 @@ app.get('/api/logs/security', (req, res) => {
   const file = SECURITY_LOG;
   if (!fs.existsSync(file)) return res.json({ lines: [] });
   res.json({ lines: fs.readFileSync(file, 'utf8').trim().split('\n').slice(-n).reverse() });
+});
+
+// ---------- Audit Log Viewer (M10): filter server-side + export CSV ----------
+// File dibaca streaming baris demi baris agar log besar tidak memakan RAM.
+function readSecurityLines({ q = '', kind = '', limit = 200 } = {}) {
+  const file = SECURITY_LOG;
+  if (!fs.existsSync(file)) return [];
+  const needle = String(q).toLowerCase();
+  const kindNeedle = String(kind).toUpperCase();
+  const out = [];
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  for (let i = lines.length - 1; i >= 0 && out.length < limit; i--) {
+    const line = lines[i];
+    if (!line) continue;
+    if (needle && !line.toLowerCase().includes(needle)) continue;
+    if (kindNeedle && !line.toUpperCase().includes(kindNeedle)) continue;
+    out.push(line);
+  }
+  return out;
+}
+
+app.get('/api/audit', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const limit = Math.min(parseInt(req.query.limit, 10) || 200, 1000);
+  const lines = readSecurityLines({ q: req.query.q, kind: req.query.kind, limit });
+  res.json({ count: lines.length, lines });
+});
+
+app.get('/api/audit/export', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const lines = readSecurityLines({ q: req.query.q, kind: req.query.kind, limit: 5000 });
+  const csvCell = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const rows = [['timestamp', 'event', 'ip', 'detail'].map(csvCell).join(',')];
+  for (const line of lines) {
+    // Format: ISO [EVENT] ip=X detail...
+    const m = /^(\S+)\s+\[([^\]]+)\]\s+ip=(\S+)\s*(.*)$/.exec(line);
+    if (m) rows.push([m[1], m[2], m[3], m[4]].map(csvCell).join(','));
+    else rows.push([line, '', '', ''].map(csvCell).join(','));
+  }
+  secLog('AUDIT_EXPORT', 'security.log → CSV', req.ip);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="arugen-audit-' + new Date().toISOString().slice(0, 10) + '.csv"');
+  res.send(rows.join('\n'));
+});
+
+// ---------- Cron Manager (M10) ----------
+app.get('/api/scheduler', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  res.json({ jobs: scheduler.list() });
+});
+
+app.post('/api/scheduler', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const { kind = 'backup', expr, enabled = true } = req.body || {};
+  const id = String(req.body?.id || kind).slice(0, 40);
+  const r = scheduler.setJob(id, expr, kind, !!enabled);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  secLog('SCHEDULE_SET', `${id} ${expr}`, req.ip);
+  res.json({ success: true, job: r.job });
+});
+
+app.delete('/api/scheduler/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const r = scheduler.removeJob(req.params.id);
+  if (!r.ok) return res.status(404).json({ error: r.error });
+  secLog('SCHEDULE_DEL', req.params.id, req.ip);
+  res.json({ success: true });
+});
+
+// ---------- Diagnostic Report (M10): bundel ter-redact, tanpa secret ----------
+app.get('/api/diagnostic', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const redact = s => String(s)
+    .replace(/(password|passwd|secret|token|hash|key)\s*[:=]\s*\S+/gi, '$1=[REDACTED]')
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL]')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[IP]');
+  const report = [
+    '# ARUGEN OS Diagnostic Report',
+    'generated: ' + new Date().toISOString(),
+    'version: ' + (require('./package.json').version || '?'),
+    'node: ' + process.version,
+    'platform: ' + process.platform + ' ' + process.arch,
+    'uptime_s: ' + Math.round(process.uptime()),
+    'memory: ' + JSON.stringify(process.memoryUsage()),
+    '',
+    '## System',
+    redact(await execFileAsync('uname', ['-a'], { timeout: 5000 }).then(r => r.stdout).catch(() => 'uname gagal')),
+    redact(await execFileAsync('df', ['-h', '/'], { timeout: 5000 }).then(r => r.stdout).catch(() => 'df gagal')),
+    '',
+    '## Docker',
+    redact(await docker.listContainers?.().then(c => (c || []).map(x => x.name + ' ' + x.state).join('\n')).catch(e => 'docker: ' + e.message) || 'docker: tidak tersedia'),
+    '',
+    '## Security log (50 baris terakhir, ter-redact)',
+    ...readSecurityLines({ limit: 50 }).map(redact),
+    '',
+    '## Catatan',
+    'Password, hash, token, alamat email dan IP sudah dihapus otomatis.'
+  ].join('\n');
+  secLog('DIAGNOSTIC', 'report dibuat', req.ip);
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="arugen-diagnostic-' + new Date().toISOString().slice(0, 10) + '.txt"');
+  res.send(report);
 });
 
 

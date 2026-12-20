@@ -177,3 +177,44 @@ $('faEnableBtn').addEventListener('click', () => {
 });
 $('faCode').addEventListener('input', () => { if (!$('faSecret').value && $('faCode').value.length === 6) faStartSetup(); });
 faLoad();
+
+/* ---------- Audit Log Viewer ---------- */
+async function auLoad() {
+  const q = encodeURIComponent($('auFilter').value || '');
+  const kind = encodeURIComponent($('auKind').value || '');
+  $('auLog').innerText = 'Memuat…';
+  try {
+    const d = await api(`/api/audit?q=${q}&kind=${kind}&limit=200`).then(r => r.json());
+    $('auLog').innerText = d.lines?.length ? d.lines.join('\n') : 'Tidak ada entri yang cocok.';
+  } catch { $('auLog').innerText = 'Gagal memuat audit log.'; }
+}
+
+function auExport() {
+  const q = encodeURIComponent($('auFilter').value || '');
+  const kind = encodeURIComponent($('auKind').value || '');
+  window.location.href = `/api/audit/export?q=${q}&kind=${kind}`;
+}
+
+/* ---------- Cron Manager ---------- */
+async function crLoad() {
+  try {
+    const d = await api('/api/scheduler').then(r => r.json());
+    const jobs = Object.values(d.jobs || {});
+    $('crList').innerText = jobs.length
+      ? jobs.map(j => `${j.id}  ${j.expr}  ${j.enabled ? 'AKTIF' : 'OFF'}  last=${j.lastRun || '-'}  ${j.lastResult || ''}`).join('\n')
+      : 'Belum ada jadwal.';
+    const bk = jobs.find(j => j.kind === 'backup');
+    if (bk) $('crExpr').value = bk.expr;
+  } catch { $('crList').innerText = 'Gagal memuat jadwal.'; }
+}
+
+async function crSave() {
+  const expr = ($('crExpr').value || '').trim();
+  const r = await api('/api/scheduler', { method: 'POST', body: JSON.stringify({ kind: $('crKind').value, expr }) });
+  const d = await r.json();
+  if (!r.ok) { toast('❌ ' + (d.error || 'Jadwal tidak valid')); return; }
+  toast('✅ Jadwal backup disimpan');
+  crLoad();
+}
+
+crLoad();

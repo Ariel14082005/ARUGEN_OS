@@ -634,6 +634,35 @@
             <h3><img src="icons/warning.svg" alt="" class="h3-icon"> Zona Berbahaya</h3>
             <button class="btn btn-red" data-onclick="rebootServer()"><img src="icons/reboot.svg" alt="" class="btn-icon"> Reboot Server</button>
           </div>
+          <div class="card c12">
+            <h3><img src="icons/querylog.svg" alt="" class="h3-icon"> Audit Log <span class="muted" style="font-size:11px;font-weight:400">(security.log)</span></h3>
+            <div class="frm" style="grid-template-columns:1fr 1fr auto auto">
+              <input class="input" id="auFilter" placeholder="Filter kata (aksi, IP, user…)">
+              <select class="input" id="auKind">
+                <option value="">Semua jenis</option>
+                <option value="LOGIN">Login</option>
+                <option value="FAIL">Gagal / ditolak</option>
+                <option value="UPDATE">Update</option>
+                <option value="BACKUP">Backup</option>
+                <option value="CONFIG">Konfigurasi</option>
+              </select>
+              <button class="btn btn-cyan" data-onclick="auLoad()">Muat</button>
+              <button class="btn btn-ghost" data-onclick="auExport()">Export CSV</button>
+            </div>
+            <div class="logbox mono" id="auLog" style="margin-top:10px;max-height:260px;overflow:auto">Belum dimuat.</div>
+          </div>
+          <div class="card c12">
+            <h3><img src="icons/warning.svg" alt="" class="h3-icon"> Tugas Terjadwal (Cron) <span class="muted" style="font-size:11px;font-weight:400">(backup otomatis)</span></h3>
+            <div class="frm" style="grid-template-columns:1fr 1fr auto">
+              <select class="input" id="crKind">
+                <option value="backup">Backup otomatis</option>
+              </select>
+              <input class="input mono" id="crExpr" placeholder="Jadwal (mis. 0 3 * * *)" value="0 3 * * *">
+              <button class="btn btn-cyan" data-onclick="crSave()">Simpan Jadwal</button>
+            </div>
+            <div class="muted" style="margin-top:8px;font-size:12px">Format crontab standar: menit jam hari-bulan bulan hari-minggu. Jadwal ditampilkan di bawah dan dipatuhi oleh layanan backup.</div>
+            <div class="logbox mono" id="crList" style="margin-top:10px;max-height:140px;overflow:auto">Memuat…</div>
+          </div>
         </div>
       </div>
 
