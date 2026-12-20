@@ -29,7 +29,7 @@ if (typeof newPassword !== 'string' || (newPassword !== DEFAULT_PASS && newPassw
   process.exit(1);
 }
 
-const dataDir = process.env.ARUGEN_DATA_DIR || '/var/lib/arugen';
+const dataDir = process.env.ARUGEN_DATA_DIR || '/DATA';
 const usersDir = process.env.ARUGEN_USERS_DIR || path.join(dataDir, 'app_data', 'auth');
 const usersFile = path.join(usersDir, 'users.json');
 

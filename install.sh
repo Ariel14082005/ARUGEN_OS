@@ -256,6 +256,13 @@ fi
 set_step "mkdir-data"
 mkdir -p "$DATA_DIR" "$APP_DATA_DIR" "$BACKUP_DIR" "$FIREWALL_DIR"
 chmod 700 "$BACKUP_DIR" "$FIREWALL_DIR" 2>/dev/null || true
+# Layout ala CasaOS (M11): config di /etc/arugen, state di /var/lib/arugen,
+# socket daemon di /run. Tidak menimpa data lama (mkdir -p idempoten).
+ETC_DIR="${ARUGEN_ETC_DIR:-/etc/arugen}"
+STATE_DIR="${ARUGEN_STATE_DIR:-/var/lib/arugen}"
+mkdir -p "$ETC_DIR" "$STATE_DIR"
+chmod 750 "$ETC_DIR" 2>/dev/null || true
+chmod 755 "$STATE_DIR" 2>/dev/null || true
 say "Direktori data siap."
 
 # ---------- 5. Instal dependensi Node ----------
