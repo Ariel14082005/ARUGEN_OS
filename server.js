@@ -133,7 +133,7 @@ async function run(cmd, args, timeoutMs = 5000) {
 // ==========================================
 // 0. KEAMANAN
 // ==========================================
-const ADMIN_USER = 'admin';
+const ADMIN_USER = process.env.ADMIN_USER || 'root';
 const ADMIN_HASH_RAW = process.env.ADMIN_HASH || '';
 if (!ADMIN_HASH_RAW || !ADMIN_HASH_RAW.startsWith('$2')) {
   console.error('[FATAL] ADMIN_HASH tidak ditemukan atau format invalid di .env');

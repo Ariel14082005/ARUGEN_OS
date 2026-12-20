@@ -84,7 +84,9 @@ function seedFromEnv(adminHash) {
   if (!list.some(u => u.role === 'admin')) {
     // Buat/pastikan user admin ada; gunakan ADMIN_HASH bila tersedia, else fail-closed
     if (!adminHash || !/^\$2[aby]\$/.test(adminHash)) adminHash = createHash();
-    list.push({ username: 'admin', role: 'admin', hash: adminHash, createdAt: Date.now(), updatedAt: Date.now() });
+    // Username default konsisten dengan install.sh (root); env ADMIN_USER menimpa.
+    const adminUser = process.env.ADMIN_USER || 'root';
+    list.push({ username: adminUser, role: 'admin', hash: adminHash, createdAt: Date.now(), updatedAt: Date.now() });
     saveRaw({ users: list });
   }
   return list;
