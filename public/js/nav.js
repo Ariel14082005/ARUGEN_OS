@@ -1,5 +1,6 @@
 /* ================== NAV & ROUTING ================== */
-let timers = {};
+const timers = {};
+const pollBusy = {};
 
 const META = {
   dashboard:  ['DASHBOARD',    'Ringkasan sistem (CPU, RAM, Storage, Network)'],
@@ -273,7 +274,12 @@ function schedulePage(page) {
   if (!AT) return;
   Object.keys(timers).forEach(k => { clearInterval(timers[k]); delete timers[k]; });
   if (!shouldPoll()) return;
-  if (page === 'dashboard')   timers.dash = setInterval(() => loadDashboard(), 5000);
+  if (page === 'dashboard')   timers.dash = setInterval(() => {
+    // Hemat CPU/RAM: jangan polling saat tab tersembunyi atau masih ada request berjalan.
+    if (document.hidden || pollBusy.dash || currentPage() !== 'dashboard') return;
+    pollBusy.dash = true;
+    loadDashboard().finally(() => { pollBusy.dash = false; });
+  }, 5000);
   if (page === 'docker')      timers.dk = setInterval(() => loadContainers(), 15000);
   if (page === 'network')     timers.net = setInterval(() => loadNetwork(), 30000);
   if (page === 'storage')     timers.st = setInterval(() => loadStorage(), 30000);

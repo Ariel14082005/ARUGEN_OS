@@ -431,3 +431,8 @@ html.theme-saving, html.theme-saving *{transition:none!important}
   .side.collapsed .nav{justify-content:center;padding:12px 0;font-size:0}
   .side.collapsed .nav-icon{margin-right:0}
 }
+
+/* ---------- PROACTIVE HEALTH ALERTS ---------- */
+.alert{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;font-size:12.5px;background:var(--bg-hover);border:1px solid var(--line)}
+.alert-warn{border-left:4px solid var(--status-warning);color:var(--status-warning)}
+.alert-error{border-left:4px solid var(--status-offline);color:var(--status-offline)}
