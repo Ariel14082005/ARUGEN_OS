@@ -25,7 +25,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test:unit": "node --test test/manifest.test.js test/pihole-health.test.js test/xss-escape.test.js test/users-store.test.js test/must-change-password.test.js test/pihole-failclosed.test.js test/executor.test.js test/core-ops.test.js test/files-nav.test.js test/restore-hardening.test.js test/sw-cache.test.js test/jobs-mutex.test.js test/realpath-symlink.test.js test/update-validate.test.js test/process-safety.test.js test/harness-orphan.test.js test/compose-import.test.js test/update-apply.test.js test/firewall-apply.test.js test/app-install.test.js test/pihole-lifecycle.test.js test/tailscale.test.js test/mount-guard.test.js test/reset-password.test.js",
+    "test:unit": "node --test test/manifest.test.js test/pihole-health.test.js test/xss-escape.test.js test/users-store.test.js test/must-change-password.test.js test/pihole-failclosed.test.js test/executor.test.js test/core-ops.test.js test/files-nav.test.js test/restore-hardening.test.js test/sw-cache.test.js test/jobs-mutex.test.js test/realpath-symlink.test.js test/update-validate.test.js test/process-safety.test.js test/harness-orphan.test.js test/compose-import.test.js test/update-apply.test.js test/firewall-apply.test.js test/app-install.test.js test/pihole-lifecycle.test.js test/tailscale.test.js test/mount-guard.test.js test/reset-password.test.js test/totp.test.js test/scheduler.test.js test/sysclient.test.js test/go-embed-mirror.test.js",
     "test:integration": "node test/helpers/run-integration.js",
     "test": "npm run test:unit && npm run test:integration",
     "preflight": "node --check server.js && npm run test:unit",
