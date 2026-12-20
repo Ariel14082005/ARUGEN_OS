@@ -42,6 +42,10 @@ func (s *server) routes() http.Handler {
 	// Health milik Go (tidak diteruskan) agar load balancer cepat tahu status.
 	mux.HandleFunc("/api/health", s.handleHealth)
 
+	// Fase 2 Strangler Fig: endpoint yang sudah diporting penuh di Go.
+	mux.HandleFunc("/api/metrics", s.handleMetrics)
+	mux.HandleFunc("/api/docker/list", s.handleDockerList)
+
 	// Static frontend dari //go:embed public/* (diporting penuh di Go).
 	pub, err := fs.Sub(web.Files, "public")
 	if err != nil {

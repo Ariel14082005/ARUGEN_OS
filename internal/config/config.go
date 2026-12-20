@@ -10,12 +10,12 @@ import (
 )
 
 type Config struct {
-	Addr        string // alamat listen, default :3000
-	DataDir     string // default /DATA
-	StateDir    string // default /var/lib/arugen
-	EtcDir      string // default /etc/arugen
-	BackendURL  string // server.js lama yang diproksikan, default http://127.0.0.1:3001
-	EnvFile     string
+	Addr       string // alamat listen, default :3000
+	DataDir    string // default /DATA
+	StateDir   string // default /var/lib/arugen
+	EtcDir     string // default /etc/arugen
+	BackendURL string // server.js lama yang diproksikan, default http://127.0.0.1:3001
+	EnvFile    string
 }
 
 // parseEnv membaca KEY=VALUE sederhana (komentar #, kutip opsional).
