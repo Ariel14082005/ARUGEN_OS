@@ -139,7 +139,7 @@
           <div class="card c12">
             <h3><img src="icons/files.svg" alt="" class="h3-icon"> File Manager</h3>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-              <span id="fmPath" class="muted" style="flex:1;min-width:200px">/mnt/harddisk</span>
+              <span id="fmPath" class="muted" style="flex:1;min-width:min(200px,100%)">/mnt/harddisk</span>
               <button class="btn btn-ghost" onclick="fmUp()" aria-label="Naik ke direktori induk"><img src="icons/folder.svg" alt="" class="btn-icon"> Up</button>
               <button class="btn btn-cyan" id="fmUploadBtn" onclick="fmUpload()" aria-label="Upload file"><img src="icons/upload.svg" alt="" class="btn-icon"> Upload</button>
               <button class="btn btn-cyan" onclick="fmNewFolder()"><img src="icons/folder.svg" alt="" class="btn-icon"> Folder Baru</button>
@@ -192,6 +192,13 @@
 
        <!-- ============ NETWORK & VLAN ============ -->
       <div class="page hidden" id="page-network">
+        <div class="net-hero">
+          <img src="assets/branding/arugen-network-symbol.webp" alt="ARUGEN Network" class="net-hero-logo" width="56" height="56">
+          <div>
+            <h2 class="net-hero-title">Network Command Center</h2>
+            <span class="muted" style="font-size:12px">Interface, VLAN, Tailscale, DNS & Firewall dalam satu panel.</span>
+          </div>
+        </div>
         <div class="grid">
           <div class="card c6">
             <h3><img src="icons/network.svg" alt="" class="h3-icon"> Network Interfaces</h3>
@@ -422,7 +429,7 @@
               <tbody id="adlistBody"></tbody></table>
             </div>
             <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-              <input class="input" id="adlistUrl" placeholder="URL adlist (https://...)" style="flex:1;min-width:300px" aria-label="URL adlist">
+              <input class="input" id="adlistUrl" placeholder="URL adlist (https://...)" style="flex:1;min-width:min(300px,100%)" aria-label="URL adlist">
               <input class="input" id="adlistComment" placeholder="Komentar (opsional)" style="width:200px" aria-label="Komentar adlist">
               <button class="btn btn-cyan" onclick="addAdlist()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah Adlist</button>
             </div>
@@ -445,8 +452,8 @@
               <tbody id="groupsBody"></tbody></table>
             </div>
             <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-              <input class="input" id="groupName" placeholder="Nama group baru" style="flex:1;min-width:250px" aria-label="Nama group">
-              <input class="input" id="groupComment" placeholder="Komentar (opsional)" style="flex:1;min-width:250px">
+              <input class="input" id="groupName" placeholder="Nama group baru" style="flex:1;min-width:min(250px,100%)" aria-label="Nama group">
+              <input class="input" id="groupComment" placeholder="Komentar (opsional)" style="flex:1;min-width:min(250px,100%)">
               <button class="btn btn-cyan" onclick="addGroup()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah Group</button>
             </div>
           </div>
