@@ -43,6 +43,26 @@ func New(baseURL, user, pass string) *Client {
 
 var ErrNotAllowed = errors.New("menu RouterOS tidak diizinkan")
 
+// ErrInvalidHost menolak alamat ping yang bukan hostname/IP wajar
+// (mencegah injeksi argumen ke perintah ping di RouterOS).
+var ErrInvalidHost = errors.New("alamat host tidak valid")
+
+// validHost hanya menerima huruf, angka, titik, strip, dan titik dua (IPv6).
+func validHost(h string) bool {
+	if h == "" || len(h) > 253 {
+		return false
+	}
+	for _, r := range h {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '.' || r == '-' || r == ':' || r == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // allowedPaths membatasi menu yang boleh dibaca per kategori (1-12).
 var allowedPaths = []string{
 	"/system/resource", "/system/health", "/system/routerboard", "/system/identity",
@@ -52,7 +72,7 @@ var allowedPaths = []string{
 	"/ip/firewall/address-list", "/ip/service", "/ip/hotspot/user", "/ip/hotspot/active",
 	"/ppp/secret", "/ppp/active", "/queue/simple", "/queue/tree", "/queue/type",
 	"/routing/bgp", "/routing/ospf", "/routing/rip", "/system/scheduler", "/system/backup",
-	"/user", "/certificate", "/tool/netwatch",
+	"/user", "/certificate", "/tool/netwatch", "/tool/ping",
 }
 
 // Allowed melaporkan apakah path menu termasuk allowlist.
