@@ -7,8 +7,8 @@
 # Penggunaan: sudo bash install.sh
 #
 # Variabel env yang bisa disetel:
-#   ARUGEN_INSTALL_DIR   direktori instalasi (default: /mnt/harddisk/ARUGEN_OS)
-#   ARUGEN_DATA_DIR      lokasi data root (default: /mnt/harddisk)
+#   ARUGEN_INSTALL_DIR   direktori instalasi (default: /opt/arugen/ARUGEN_OS)
+#   ARUGEN_DATA_DIR      lokasi data root (default: /var/lib/arugen)
 #   ARUGEN_APP_DATA      data aplikasi (default: $ARUGEN_DATA_DIR/app_data)
 #   ARUGEN_BACKUP_DIR    backup (default: $ARUGEN_DATA_DIR/backups)
 #   ARUGEN_FIREWALL_DIR  rules firewall (default: $ARUGEN_DATA_DIR/firewall)
@@ -25,8 +25,8 @@ err(){ printf '%b\n' "${RED}[x]${NC} $*"; exit 1; }
 
 REPO_URL="${ARUGEN_REPO:-https://github.com/Ariel14082005/ARUGEN_OS.git}"
 BRANCH="${ARUGEN_BRANCH:-main}"
-INSTALL_DIR="${ARUGEN_INSTALL_DIR:-/mnt/harddisk/ARUGEN_OS}"
-DATA_DIR="${ARUGEN_DATA_DIR:-/mnt/harddisk}"
+INSTALL_DIR="${ARUGEN_INSTALL_DIR:-/opt/arugen/ARUGEN_OS}"
+DATA_DIR="${ARUGEN_DATA_DIR:-/var/lib/arugen}"
 APP_DATA_DIR="${ARUGEN_APP_DATA:-$DATA_DIR/app_data}"
 BACKUP_DIR="${ARUGEN_BACKUP_DIR:-$DATA_DIR/backups}"
 FIREWALL_DIR="${ARUGEN_FIREWALL_DIR:-$DATA_DIR/firewall}"
@@ -211,13 +211,16 @@ say "Backup state lama ke $_rollback_dir (utk rollback saat gagal)."
 if [ -f "$INSTALL_DIR/.env" ]; then
   say ".env sudah ada"
 else
-  say "Membuat .env (password admin dihasilkan acak)…"
-  ADMIN_PASS="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)"
-  HASH="$("$NODE_BIN" -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" "$ADMIN_PASS")"
+  # Default login awal: root / root123 (WAJIB diganti di dashboard saat login
+  # pertama). Hash bcrypt dihitung di sini — plaintext tidak pernah disimpan.
+  ADMIN_USER_SET="${ADMIN_USER:-root}"
+  ADMIN_PASS_SET="${ADMIN_PASSWORD:-root123}"
+  HASH="$("$NODE_BIN" -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" "$ADMIN_PASS_SET")"
   cat > "$INSTALL_DIR/.env" <<EOF
 PORT=1808
-ADMIN_USER=admin
+ADMIN_USER=$ADMIN_USER_SET
 ADMIN_HASH=$HASH
+MUST_CHANGE_PASSWORD=true
 LOGIN_LIMIT_MAX=5
 BACKUP_RETENTION=7
 ARUGEN_DATA_DIR=$DATA_DIR
@@ -228,9 +231,10 @@ TERMINAL_ENABLED=false
 EOF
   chmod 600 "$INSTALL_DIR/.env"
   echo ""
-  warn "*** ADMIN DEFAULT (SIMPAN) ***"
-  warn "  username : admin"
-  warn "  password : $ADMIN_PASS"
+  warn "*** LOGIN AWAL (WAJIB GANTI SETELAH MASUK) ***"
+  warn "  username : $ADMIN_USER_SET"
+  warn "  password : $ADMIN_PASS_SET"
+  warn "  Dashboard akan meminta ganti password sebelum menu lain bisa dibuka."
   echo ""
 fi
 

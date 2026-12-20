@@ -132,13 +132,14 @@ The `ARUGEN_OS` repo is **public** on GitHub (`https://github.com/Ariel14082005/
 sudo bash install.sh
 ```
 
-The installer runs a **preflight**: OS, architecture, Node, npm, Docker CLI, Docker daemon, systemd, writable storage, free space, and port checks for `53 / 1808 / 8088`. Data paths can be configured:
+The installer runs a **preflight**: OS, architecture, Node, npm, Docker CLI, Docker daemon, systemd, writable storage, free space, and port checks for `53 / 1808 / 8088`. By default everything lives on the system disk (`/opt/arugen/ARUGEN_OS`, data under `/var/lib/arugen`). To put data on another disk, override the paths:
 
 ```bash
-ARUGEN_DATA_DIR=/mnt/harddisk \
-ARUGEN_APP_DATA=/mnt/harddisk/app_data \
-ARUGEN_BACKUP_DIR=/mnt/harddisk/backups \
-ARUGEN_FIREWALL_DIR=/mnt/harddisk/firewall \
+# optional: use a dedicated disk, e.g. mounted at /mnt/<your-disk>
+ARUGEN_DATA_DIR=/mnt/<your-disk>/arugen \
+ARUGEN_APP_DATA=/mnt/<your-disk>/arugen/app_data \
+ARUGEN_BACKUP_DIR=/mnt/<your-disk>/arugen/backups \
+ARUGEN_FIREWALL_DIR=/mnt/<your-disk>/arugen/firewall \
 sudo bash install.sh
 ```
 
@@ -187,7 +188,11 @@ journalctl -u arugen-os -f
 
 ## Dashboard
 
-Open `http://<server-IP>:1808`. Log in with the credentials the installer printed (or what you set in `.env`). Every mutation requires the `admin` role **and** a CSRF header (`X-CSRF-Token`), handled automatically by the frontend.
+Open `http://<server-IP>:1808`.
+
+**Default login (fresh install):** username `root`, password `root123`. The dashboard **forces you to change this password** before any other menu opens (minimum 8 characters, `root123` itself is rejected). After that, the password you set is what you log in with; every mutation also requires the `admin` role and a CSRF header (`X-CSRF-Token`), handled automatically by the frontend.
+
+You can preset different credentials before installing: `ADMIN_USER=... ADMIN_PASSWORD=... sudo bash install.sh` (the installer stores only a bcrypt hash).
 
 ## Ports
 

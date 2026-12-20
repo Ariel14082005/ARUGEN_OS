@@ -134,7 +134,37 @@ $('loginForm').onsubmit = async e => {
     localStorage.setItem('username', d.username || ''); localStorage.setItem('role', d.role || 'user');
     window.__currentUser = d.username || 'admin';
     window.__currentRole = d.role || 'user';
+    if (d.mustChangePassword) { showPwChange(d.username); return; }
     enter();
+  } finally {
+    setLoading(btn, false);
+  }
+};
+
+/* v5.7.1: password awal wajib diganti sebelum masuk dashboard. */
+function showPwChange(username) {
+  $('loginForm').classList.add('hidden');
+  $('pwChangeForm')?.classList.remove('hidden');
+  $('pwOld').value = ''; $('pwNew').value = ''; $('pwNew2').value = '';
+  $('pwChangeErr').innerText = '';
+  $('pwOld').focus();
+  window.__pwUser = username;
+}
+
+$('pwChangeForm').onsubmit = async e => {
+  e.preventDefault();
+  const btn = $('pwChangeBtn');
+  $('pwChangeErr').innerText = '';
+  if ($('pwNew').value !== $('pwNew2').value) { $('pwChangeErr').innerText = 'Konfirmasi password tidak cocok.'; return; }
+  setLoading(btn, true);
+  try {
+    const r = await api('/api/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ oldPassword: $('pwOld').value, newPassword: $('pwNew').value })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $('pwChangeErr').innerText = d.error || 'Gagal mengganti password.'; return; }
+    doLogout('Password diganti. Silakan login dengan password baru.');
   } finally {
     setLoading(btn, false);
   }
@@ -146,3 +176,14 @@ function enter() {
   go(pageFromUrl());
   startGlobal();
 }
+
+// v5.7.1: halaman dimuat ulang saat masih wajib-ganti-password → tampilkan form
+// ganti, bukan dashboard (semua endpoint lain akan ditolak 403).
+(async function mustChangeGate() {
+  if (!AT) return;
+  try {
+    const r = await fetchWithTimeout('/api/health', { method: 'GET', headers: { Authorization: 'Bearer ' + AT } });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 403 && d.mustChangePassword) showPwChange(localStorage.getItem('username'));
+  } catch (_) { /* offline: biarkan alur normal */ }
+})();

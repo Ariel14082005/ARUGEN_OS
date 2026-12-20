@@ -147,6 +147,13 @@ let ADMIN_HASH = ADMIN_HASH_RAW;
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 const usersMgr = require('./services/users');
 const USERS_INIT = usersMgr.seedFromEnv(ADMIN_HASH); // seed admin default (fail-closed)
+// v5.7.1: MUST_CHANGE_PASSWORD dari installer → tandai admin agar wajib ganti
+// password di dashboard sebelum endpoint lain bisa dipakai.
+const MUST_CHANGE_AT_BOOT = String(process.env.MUST_CHANGE_PASSWORD || '').toLowerCase() === 'true';
+if (MUST_CHANGE_AT_BOOT) {
+  const adminUser = USERS_INIT.find(u => u.role === 'admin');
+  if (adminUser) usersMgr.setMustChange(adminUser.username, true);
+}
 
 const ACCESS_TOKEN_EXPIRY = 15 * 60 * 1000;
 const REFRESH_TOKEN_EXPIRY = 7 * 24 * 60 * 60 * 1000;
@@ -324,7 +331,7 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   validAccessTokens.set(accessToken, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: v.user.role, username: v.user.username, csrf });
   validRefreshTokens.set(refreshToken, { exp: Date.now() + REFRESH_TOKEN_EXPIRY, role: v.user.role, username: v.user.username });
   secLog('LOGIN_OK', `"${uname}" role=${v.user.role}`, req.ip);
-  res.json({ accessToken, refreshToken, csrf, username: v.user.username, role: v.user.role, expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
+  res.json({ accessToken, refreshToken, csrf, username: v.user.username, role: v.user.role, mustChangePassword: usersMgr.mustChange(v.user.username), expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
 });
 
 app.post('/api/refresh', (req, res) => {
@@ -341,7 +348,7 @@ app.post('/api/refresh', (req, res) => {
   const csrf = generateToken('CF');
   validAccessTokens.set(newAccess, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: rec.role, username: rec.username, csrf });
   validRefreshTokens.set(newRefresh, { exp: Date.now() + REFRESH_TOKEN_EXPIRY, role: rec.role, username: rec.username });
-  res.json({ accessToken: newAccess, refreshToken: newRefresh, csrf, username: rec.username, role: rec.role });
+  res.json({ accessToken: newAccess, refreshToken: newRefresh, csrf, username: rec.username, role: rec.role, mustChangePassword: usersMgr.mustChange(rec.username) });
 });
 
 app.use('/api', (req, res, next) => {
@@ -366,6 +373,11 @@ app.use('/api', (req, res, next) => {
     return res.status(401).json({ error: 'Token kedaluwarsa. Gunakan /api/refresh.' });
   }
   req.tokenRec = rec;
+  // v5.7.1: selama password awal belum diganti, hanya endpoint ganti-password
+  // (dan logout) yang boleh dipakai. Frontend menampilkan form ganti password.
+  if (usersMgr.mustChange(rec.username) && !['/change-password', '/logout'].includes(req.path)) {
+    return res.status(403).json({ error: 'Ganti password awal terlebih dahulu.', mustChangePassword: true });
+  }
   // CSRF double-submit: semua mutasi wajib membawa header X-CSRF-Token yang
   // cocok dengan token CSRF yang dikeluarkan saat login/refresh. Ini memberi
   // pertahanan bila token access bocor (form cross-origin tidak bisa set header).
@@ -1615,7 +1627,7 @@ app.post('/api/change-password', changePwLimiter, async (req, res) => {
   const { oldPassword, newPassword } = req.body || {};
   if (!who || !who.username) return res.status(401).json({ error: 'Sesi tidak valid.' });
   if (!oldPassword || !newPassword) return res.status(400).json({ error: 'Field tidak lengkap.' });
-  if (newPassword.length < 10) return res.status(400).json({ error: 'Password baru minimal 10 karakter.' });
+  if (newPassword.length < 8) return res.status(400).json({ error: 'Password baru minimal 8 karakter.' });
   // Verifikasi + update di users.json (canonical auth) utk user yg login.
   const mv = usersMgr.changePassword(who.username, oldPassword, newPassword);
   if (!mv.ok) {
@@ -1631,6 +1643,17 @@ app.post('/api/change-password', changePwLimiter, async (req, res) => {
     env = env.includes('ADMIN_HASH=') ? env.replace(/^ADMIN_HASH=.*$/m, 'ADMIN_HASH=' + newHash) : env + '\nADMIN_HASH=' + newHash;
     fs.writeFileSync(envPath, env, { mode: 0o600 });
     ADMIN_HASH = newHash; // sinkron untuk kompat
+  }
+  // Flag wajib-ganti sudah false di users.json (changePassword). Sinkronkan .env
+  // agar seed-on-restart tidak menyalakannya lagi. Isi password TIDAK ditulis.
+  if (process.env.MUST_CHANGE_PASSWORD) {
+    const envPath2 = ENV_FILE;
+    if (fs.existsSync(envPath2)) {
+      const e2 = fs.readFileSync(envPath2, 'utf8')
+        .replace(/^MUST_CHANGE_PASSWORD=.*$/m, 'MUST_CHANGE_PASSWORD=false');
+      fs.writeFileSync(envPath2, e2, { mode: 0o600 });
+      process.env.MUST_CHANGE_PASSWORD = 'false';
+    }
   }
   validAccessTokens.clear(); validRefreshTokens.clear();
   secLog('CHANGE_PW_OK', `password ${who.username} diganti & aktif`, req.ip);

@@ -27,10 +27,20 @@
   <form class="login-box" id="loginForm">
     <div class="logo"><img src="icons/dashboard.svg" alt="" class="logo-icon"> ARUGEN OS</div>
     <p class="muted" style="text-align:center">Network Command Center</p>
-    <input class="input" id="loginUser" value="admin" autocomplete="username" aria-label="Nama pengguna">
+    <input class="input" id="loginUser" value="root" autocomplete="username" aria-label="Nama pengguna">
     <input class="input" id="loginPass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Kata sandi">
     <div class="muted" id="loginErr" style="color:var(--red);min-height:16px"></div>
     <button class="btn btn-cyan" type="submit" id="loginBtn">MASUK</button>
+  </form>
+  <!-- v5.7.1: ganti password wajib saat login pertama (MUST_CHANGE_PASSWORD) -->
+  <form class="login-box hidden" id="pwChangeForm">
+    <div class="logo">GANTI PASSWORD AWAL</div>
+    <p class="muted" style="text-align:center">Password awal wajib diganti sebelum dashboard bisa dipakai.</p>
+    <input class="input" id="pwOld" type="password" placeholder="Password lama" autocomplete="current-password" aria-label="Password lama">
+    <input class="input" id="pwNew" type="password" placeholder="Password baru (min. 8 karakter)" autocomplete="new-password" aria-label="Password baru">
+    <input class="input" id="pwNew2" type="password" placeholder="Ulangi password baru" autocomplete="new-password" aria-label="Ulangi password baru">
+    <div class="muted" id="pwChangeErr" style="color:var(--red);min-height:16px"></div>
+    <button class="btn btn-cyan" type="submit" id="pwChangeBtn">SIMPAN &amp; LOGIN ULANG</button>
   </form>
 </div>
 

@@ -90,6 +90,25 @@ function seedFromEnv(adminHash) {
   return list;
 }
 
+// MUST_CHANGE_PASSWORD (v5.7.1): login awal root/root123 wajib diganti.
+// Disimpan per-user di users.json (persist lintas restart); server men-seed-nya
+// dari env MUST_CHANGE_PASSWORD saat boot dan menulis `false` setelah sukses ganti.
+function setMustChange(username, value) {
+  const raw = loadRaw();
+  const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user) return { ok: false, error: 'User tidak ditemukan.' };
+  user.mustChangePassword = !!value;
+  user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+function mustChange(username) {
+  const user = findByUsername(username);
+  return !!(user && user.mustChangePassword);
+}
+
 function createHash() {
   return bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 }
@@ -154,10 +173,14 @@ function deleteUser(username, currentUser) {
   return { ok: true };
 }
 
+// DEFAULT_PASSWORD: password awal dari installer (root123) tidak boleh dipakai
+// sebagai password baru. Konstanta di sini, bukan di .env, agar tidak bisa dilewati.
+const DEFAULT_PASSWORD = 'root123';
+
 // Ganti password utk satu user (dipanggil oleh /api/change-password).
 // Meng-update hash di users.json (canonical auth store) — BUKAN cuma env.
-// Verifikasi old password dulu; reject new yang lemah/short (<10).
-// Anti username enumeration: user tak dikenal tetap jalanbcrypt dummy (constant-time).
+// Verifikasi old password dulu; reject new yang lemah/short (<8).
+// Anti username enumeration: user tak dikenal tetap jalankan bcrypt dummy (constant-time).
 function changePassword(username, oldPassword, newPassword) {
   const raw = loadRaw(); // satu snapshot utk baca+mutasi+sarapan (hindari mismatch)
   const list = (raw && raw.users) || [];
@@ -169,13 +192,17 @@ function changePassword(username, oldPassword, newPassword) {
   if (!bcrypt.compareSync(String(oldPassword || ''), user.hash)) {
     return { ok: false, reason: 'invalid', error: 'Password lama salah.' };
   }
-  if (typeof newPassword !== 'string' || newPassword.length < 10) {
-    return { ok: false, error: 'Password baru minimal 10 karakter.' };
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
+    return { ok: false, error: 'Password baru minimal 8 karakter.' };
+  }
+  if (newPassword === DEFAULT_PASSWORD || newPassword === oldPassword) {
+    return { ok: false, error: 'Password baru tidak boleh sama dengan password awal/lama.' };
   }
   user.hash = bcrypt.hashSync(newPassword, 12);
+  user.mustChangePassword = false;
   user.updatedAt = Date.now();
   saveRaw({ users: list });
   return { ok: true, user: { username: user.username, role: user.role } };
 }
 
-module.exports = { MAX_USERS, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };
+module.exports = { MAX_USERS, DEFAULT_PASSWORD, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, setMustChange, mustChange, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };

@@ -6,6 +6,18 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 
 > Kandidat stabil berikutnya (promosi ke `main` setelah regression testing final).
 
+### Fixed (v5.7.1 hotfix)
+- **Login awal default + wajib ganti password**: installer kini men-set
+  `ADMIN_USER=root`, hash bcrypt dari `root123`, dan `MUST_CHANGE_PASSWORD=true`
+  bila kredensial tidak diatur user. Dashboard memaksa form ganti password sebelum
+  menu lain (endpoint selain `change-password`/`logout` → 403 selama flag aktif);
+  password baru minimal 8 karakter dan tidak boleh `root123`/password lama. Flag
+  disimpan per-user di `users.json` dan `.env` → `false` setelah sukses. Tidak ada
+  plaintext password yang disimpan atau di-log.
+- **Path penyimpanan netral**: default `install.sh` pindah dari `/mnt/harddisk`
+  ke `/opt/arugen/ARUGEN_OS` + `/var/lib/arugen` (selalu ada & writable);
+  `/mnt/<your-disk>` hanya contoh override opsional di README.
+
 ### Added
 - **P5 — NEUTRON (layanan mandiri, rule-based)**: sampler ringan `/proc` (RAM, load,
   suhu, disk, RSS panel) dengan ring buffer ~1 jam; `evaluate()` murni menghasilkan
