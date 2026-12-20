@@ -207,4 +207,50 @@ function changePassword(username, oldPassword, newPassword) {
   return { ok: true, user: { username: user.username, role: user.role } };
 }
 
-module.exports = { MAX_USERS, DEFAULT_PASSWORD, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, setMustChange, mustChange, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };
+// ---------- 2FA / TOTP (opsional per user) ----------
+// Secret disimpan di users.json (file 0600, bukan di .env). Aktif hanya setelah
+// user memasukkan kode valid dari aplikasi authenticator (mencegah lockout).
+function totpState(username) {
+  const u = findByUsername(username);
+  if (!u) return { enabled: false };
+  return { enabled: !!u.totpEnabled, pending: !!u.totpSecret && !u.totpEnabled };
+}
+
+function setTotpPending(username, secret) {
+  const raw = loadRaw(); const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user) return { ok: false, error: 'User tidak ditemukan.' };
+  user.totpSecret = secret; user.totpEnabled = false; user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+function enableTotp(username) {
+  const raw = loadRaw(); const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user || !user.totpSecret) return { ok: false, error: 'Belum ada secret 2FA.' };
+  user.totpEnabled = true; user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+function disableTotp(username) {
+  const raw = loadRaw(); const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user) return { ok: false, error: 'User tidak ditemukan.' };
+  delete user.totpSecret; user.totpEnabled = false; user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+function getTotpSecret(username) {
+  const u = findByUsername(username);
+  return u && u.totpEnabled ? u.totpSecret : (u && u.totpSecret) || null;
+}
+
+function isTotpEnabled(username) {
+  const u = findByUsername(username);
+  return !!(u && u.totpEnabled);
+}
+
+module.exports = { MAX_USERS, DEFAULT_PASSWORD, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, setMustChange, mustChange, totpState, setTotpPending, enableTotp, disableTotp, getTotpSecret, isTotpEnabled, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };

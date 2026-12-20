@@ -69,23 +69,25 @@ function fs_appendEnv(key, value) {
 // Helmet: CSP & CORP MATI agar CSS/JS/CDN terload normal
 app.set('trust proxy', 1);
 app.use(helmet({
-  // M8: CSP Report-Only — mengamati compatibility frontend TANPA memblokir UI.
-  // Baseline default-src 'self'. Tidak ada CDN, tidak ada default-src *, tidak
-  // ada wildcard ws:*. WebSocket same-origin diamati lewat report-only (bila
-  // ada pelanggaran, terekam tanpa memutus koneksi terminal).
+  // M10: CSP ENFORCE (keluar dari report-only). Frontend sudah dimigrasi:
+  // tidak ada inline <script>, tidak ada inline on<event>= (sekarang data-on<event>),
+  // dan tidak ada eval/new Function. style-src tetap 'unsafe-inline' karena
+  // atribut style="" (lebar bar, warna chart) masih dipakai luas.
   contentSecurityPolicy: {
     useDefaults: true,
     directives: {
       'default-src': ["'self'"],
       'script-src': ["'self'"],
-      'style-src': ["'self'", "'unsafe-inline'"], // inline style umum; hanya dilaporkan
+      'style-src': ["'self'", "'unsafe-inline'"],
       'img-src': ["'self'", 'data:'],
       'font-src': ["'self'"],
       'connect-src': ["'self'"],
       'object-src': ["'none'"],
-      'base-uri': ["'self'"]
+      'base-uri': ["'self'"],
+      'frame-ancestors': ["'none'"],
+      'form-action': ["'self'"]
     },
-    reportOnly: true
+    reportOnly: false
   },
   crossOriginResourcePolicy: false,
   crossOriginEmbedderPolicy: false
@@ -146,6 +148,7 @@ if (!ADMIN_HASH_RAW || !ADMIN_HASH_RAW.startsWith('$2')) {
 let ADMIN_HASH = ADMIN_HASH_RAW;
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 const usersMgr = require('./services/users');
+const totp = require('./services/totp');
 const USERS_INIT = usersMgr.seedFromEnv(ADMIN_HASH); // seed admin default (fail-closed)
 // v5.7.1: MUST_CHANGE_PASSWORD dari installer → tandai admin agar wajib ganti
 // password di dashboard sebelum endpoint lain bisa dipakai.
@@ -326,6 +329,16 @@ app.post('/api/login', loginLimiter, async (req, res) => {
     registerFail(failBucket);
     secLog('LOGIN_FAIL', `"${uname}"`, req.ip);
     return res.status(401).json({ error: 'Username atau password salah.' });
+  }
+  // 2FA opsional: bila aktif, kode TOTP wajib valid sebelum token dikeluarkan.
+  // Percobaan kode salah ikut dihitung ke bucket lockout yang sama.
+  if (usersMgr.isTotpEnabled(v.user.username)) {
+    const code = typeof req.body?.totp === 'string' ? req.body.totp.trim() : '';
+    if (!totp.verify(usersMgr.getTotpSecret(v.user.username), code)) {
+      registerFail(failBucket);
+      secLog('LOGIN_2FA_FAIL', `"${uname}"`, req.ip);
+      return res.status(401).json({ error: 'Kode 2FA salah atau kedaluwarsa.', need2fa: true });
+    }
   }
   failedAttempts.delete(failBucket);
   const accessToken = generateToken('AT');
@@ -1714,6 +1727,48 @@ app.put('/api/files', (req, res) => {
 // 4. GANTI PASSWORD
 // ==========================================
 const changePwLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: LOGIN_LIMIT_MAX, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak percobaan.' } });
+// ---------- 2FA / TOTP (opsional, per akun) ----------
+// Enroll: minta secret + otpauth URL; belum aktif sampai kode valid dimasukkan.
+app.post('/api/2fa/setup', (req, res) => {
+  const who = req.tokenRec;
+  if (!who?.username) return res.status(401).json({ error: 'Sesi tidak valid.' });
+  const secret = totp.generateSecret();
+  const r = usersMgr.setTotpPending(who.username, secret);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  secLog('2FA_SETUP', who.username, req.ip);
+  res.json({ secret, otpauth: totp.otpauthUrl(secret, who.username) });
+});
+
+app.post('/api/2fa/enable', (req, res) => {
+  const who = req.tokenRec;
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const secret = usersMgr.getTotpSecret(who.username);
+  if (!secret) return res.status(400).json({ error: 'Jalankan setup 2FA terlebih dahulu.' });
+  // Kode wajib valid SEBELUM diaktifkan (mencegah terkunci di luar akun sendiri).
+  if (!totp.verify(secret, code)) return res.status(400).json({ error: 'Kode salah. Periksa jam perangkat dan coba lagi.' });
+  const r = usersMgr.enableTotp(who.username);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  secLog('2FA_ENABLED', who.username, req.ip);
+  res.json({ success: true, enabled: true });
+});
+
+app.post('/api/2fa/disable', (req, res) => {
+  const who = req.tokenRec;
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const secret = usersMgr.getTotpSecret(who.username);
+  if (!secret || !usersMgr.isTotpEnabled(who.username)) return res.status(400).json({ error: '2FA tidak aktif.' });
+  // Nonaktif butuh kode valid: password saja tidak cukup.
+  if (!totp.verify(secret, code)) return res.status(400).json({ error: 'Kode 2FA salah.' });
+  usersMgr.disableTotp(who.username);
+  secLog('2FA_DISABLED', who.username, req.ip);
+  res.json({ success: true, enabled: false });
+});
+
+app.get('/api/2fa/status', (req, res) => {
+  const who = req.tokenRec;
+  res.json(usersMgr.totpState(who.username));
+});
+
 app.post('/api/change-password', changePwLimiter, async (req, res) => {
   const who = req.tokenRec; // middleware /api sudah pastikan admin + CSRF
   const { oldPassword, newPassword } = req.body || {};

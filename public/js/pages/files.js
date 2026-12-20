@@ -27,10 +27,10 @@ async function loadFiles(path) {
         <td data-label="Tipe"><span class="badge ${item.isDirectory ? 'on' : 'off'}">${item.isDirectory ? 'Folder' : 'File'}</span></td>
         <td class="mono muted" data-label="Ukuran">${item.isDirectory ? '—' : fmt(item.size)}</td>
         <td data-label="Aksi">
-          ${item.isDirectory ? `<button class="btn btn-ghost" onclick="loadFiles(${escJs(item.path)})" style="padding:4px 8px;font-size:11px"><img src="icons/folder.svg" alt="" class="btn-icon"> Buka</button>` : ''}
-          <button class="btn btn-ghost" onclick="fmRename(${escJs(item.path)},${escJs(item.name)})" style="padding:4px 8px;font-size:11px"><img src="icons/edit.svg" alt="" class="btn-icon"></button>
-          ${!item.isDirectory ? `<button class="btn btn-cyan" onclick="window.open('/api/download?path=${encodeURIComponent(item.path)}')" style="padding:4px 8px;font-size:11px"><img src="icons/download.svg" alt="" class="btn-icon"></button>` : ''}
-          <button class="btn btn-red" onclick="fmDelete(${escJs(item.path)},${item.isDirectory})" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button>
+          ${item.isDirectory ? `<button class="btn btn-ghost" data-onclick="loadFiles(${escJs(item.path)})" style="padding:4px 8px;font-size:11px"><img src="icons/folder.svg" alt="" class="btn-icon"> Buka</button>` : ''}
+          <button class="btn btn-ghost" data-onclick="fmRename(${escJs(item.path)},${escJs(item.name)})" style="padding:4px 8px;font-size:11px"><img src="icons/edit.svg" alt="" class="btn-icon"></button>
+          ${!item.isDirectory ? `<button class="btn btn-cyan" data-onclick="window.open('/api/download?path=${encodeURIComponent(item.path)}')" style="padding:4px 8px;font-size:11px"><img src="icons/download.svg" alt="" class="btn-icon"></button>` : ''}
+          <button class="btn btn-red" data-onclick="fmDelete(${escJs(item.path)},${item.isDirectory})" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button>
         </td>
       </tr>
     `).join('') || '<tr><td colspan="4" class="muted">Kosong</td></tr>';
@@ -46,9 +46,9 @@ function renderBreadcrumb(path) {
   const parts = segs.map((s, i) => {
     acc += '/' + s;
     const p = acc; // capture per iterasi
-    return `<a href="#" class="crumb" onclick="event.preventDefault();loadFiles(${escJs(p)})">${esc(s)}</a>`;
+    return `<a href="#" class="crumb" data-onclick="event.preventDefault();loadFiles(${escJs(p)})">${esc(s)}</a>`;
   });
-  el.innerHTML = `<a href="#" class="crumb" onclick="event.preventDefault();loadFiles('/')">/</a>` + parts.join('<span class="muted">/</span>');
+  el.innerHTML = `<a href="#" class="crumb" data-onclick="event.preventDefault();loadFiles('/')">/</a>` + parts.join('<span class="muted">/</span>');
 }
 
 async function fmNewFolder() {

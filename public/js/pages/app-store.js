@@ -34,10 +34,10 @@ async function loadAppStore() {
         </div>
         ${app.note ? `<div class="muted" style="font-size:11px;background:var(--line);padding:6px 8px;border-radius:6px">${esc(app.note)}</div>` : ''}
         <div style="display:flex;gap:8px">
-          <button class="btn btn-cyan" onclick="installApp(${escJs(app.id)})" style="flex:1">
+          <button class="btn btn-cyan" data-onclick="installApp(${escJs(app.id)})" style="flex:1">
             <img src="icons/plus.svg" alt="" class="btn-icon"> Install
           </button>
-          <button class="btn" onclick="showAppLogs(${escJs(app.id)})" title="Log aplikasi">
+          <button class="btn" data-onclick="showAppLogs(${escJs(app.id)})" title="Log aplikasi">
             <img src="icons/diagnostic.svg" alt="" class="btn-icon"> Log
           </button>
         </div>

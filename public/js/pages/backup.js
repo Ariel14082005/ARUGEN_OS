@@ -17,7 +17,7 @@ async function loadBackup() {
         '<td class="mono">' + esc(b.name) + '</td>' +
         '<td>' + esc(d) + '</td>' +
         '<td class="mono">' + size + '</td>' +
-        '<td><button class="btn btn-sm btn-ghost" onclick="restoreBackup(this)" data-name="' + escAttr(b.name) + '">Restore</button></td>' +
+        '<td><button class="btn btn-sm btn-ghost" data-onclick="restoreBackup(this)" data-name="' + escAttr(b.name) + '">Restore</button></td>' +
         '</tr>';
     }).join('') || '<tr><td colspan="4" class="muted">Belum ada backup. Klik "Backup Sekarang".</td></tr>';
   } catch (e) { console.warn(e); tb.innerHTML = '<tr><td colspan="4" class="muted">Error.</td></tr>'; }

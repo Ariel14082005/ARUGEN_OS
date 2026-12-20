@@ -11,9 +11,9 @@ async function loadContainers() {
         <td class="mono muted">${esc(c.image)}</td>
         <td><span class="badge ${c.state === 'running' ? 'on' : 'off'}">${esc(c.status)}</span></td>
         <td>
-          ${c.state !== 'running' ? `<button class="btn btn-cyan" onclick="dkAction(${escJs(c.id)},'start')" style="padding:4px 8px;font-size:11px"><img src="icons/play.svg" alt="" class="btn-icon"></button>` : ''}
-          ${c.state === 'running' ? `<button class="btn btn-ghost" onclick="dkAction(${escJs(c.id)},'stop')" style="padding:4px 8px;font-size:11px"><img src="icons/stop.svg" alt="" class="btn-icon"></button>` : ''}
-          <button class="btn btn-ghost" onclick="dkAction(${escJs(c.id)},'restart')" style="padding:4px 8px;font-size:11px"><img src="icons/restart.svg" alt="" class="btn-icon"></button>
+          ${c.state !== 'running' ? `<button class="btn btn-cyan" data-onclick="dkAction(${escJs(c.id)},'start')" style="padding:4px 8px;font-size:11px"><img src="icons/play.svg" alt="" class="btn-icon"></button>` : ''}
+          ${c.state === 'running' ? `<button class="btn btn-ghost" data-onclick="dkAction(${escJs(c.id)},'stop')" style="padding:4px 8px;font-size:11px"><img src="icons/stop.svg" alt="" class="btn-icon"></button>` : ''}
+          <button class="btn btn-ghost" data-onclick="dkAction(${escJs(c.id)},'restart')" style="padding:4px 8px;font-size:11px"><img src="icons/restart.svg" alt="" class="btn-icon"></button>
         </td>
       </tr>
     `).join('') || '<tr><td colspan="4" class="muted">Tidak ada container</td></tr>';

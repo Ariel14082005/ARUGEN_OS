@@ -92,7 +92,7 @@ async function loadVlans() {
     if (tbody) tbody.dataset.loaded = '1';
     tbody.innerHTML = (r.vlans || []).map(v => `
       <tr><td class="mono">${esc(v.name)}</td><td class="mono">${esc(v.id)}</td><td class="mono">${esc(v.parent)}</td>
-        <td><button class="btn btn-red" onclick="vlDelete(${escJs(v.name)})" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button></td></tr>
+        <td><button class="btn btn-red" data-onclick="vlDelete(${escJs(v.name)})" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button></td></tr>
     `).join('') || '<tr><td colspan="4" class="muted">Belum ada VLAN</td></tr>';
   } catch (e) { console.warn(e); }
 }
@@ -147,7 +147,7 @@ async function loadFirewall() {
       '<td><span class="badge ' + (rule.action === 'allow' ? 'on' : 'off') + '">' + esc(rule.action.toUpperCase()) + '</span></td>' +
       '<td class="mono">' + esc(rule.protocol) + (rule.port ? '/' + esc(rule.port) : '') + '</td>' +
       '<td class="mono">' + (rule.source || 'any') + ' → ' + (rule.dest || 'any') + '</td>' +
-      '<td><button class="btn btn-red" onclick="fwDelete(this)" data-idx="' + i + '" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button></td>' +
+      '<td><button class="btn btn-red" data-onclick="fwDelete(this)" data-idx="' + i + '" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button></td>' +
       '</tr>'
     ).join('') || '<tr><td colspan="5" class="muted">Belum ada aturan IP/port.</td></tr>';
   } catch (e) { console.warn(e); if (tb) tb.innerHTML = '<tr><td colspan="5" class="muted">Error.</td></tr>'; }

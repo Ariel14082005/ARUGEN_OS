@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ARUGEN OS — Network Command Center</title>
 <link rel="stylesheet" href="style.css">
-<script>/* anti-flash: set tema sebelum paint pertama */document.documentElement.classList.add('theme-saving');(function(){try{var s=localStorage.getItem('arugen-theme');var m=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches;document.documentElement.dataset.theme=(s==='light'||s==='dark')?s:(m?'light':'dark')}catch(e){}})();</script>
+<script src="js/theme-boot.js"></script>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#00E5FF">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,6 +30,7 @@
     <p class="muted" style="text-align:center">Network Command Center</p>
     <input class="input" id="loginUser" value="root" autocomplete="username" aria-label="Nama pengguna">
     <input class="input" id="loginPass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Kata sandi">
+    <input class="input hidden mono" id="loginTotp" inputmode="numeric" maxlength="6" placeholder="Kode 2FA (6 digit)" autocomplete="one-time-code" aria-label="Kode 2FA">
     <div class="muted" id="loginErr" style="color:var(--red);min-height:16px"></div>
     <button class="btn btn-cyan" type="submit" id="loginBtn">MASUK</button>
   </form>
@@ -124,10 +125,10 @@
               <span id="appPhQ" class="muted"></span>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
-              <button class="btn btn-cyan" onclick="phAppAction('install')" id="btnPhInstall"><img src="icons/settings.svg" alt="" class="btn-icon"> Instal/Perbaiki</button>
-              <button class="btn btn-ghost" onclick="phAppAction('restart')"><img src="icons/restart.svg" alt="" class="btn-icon"> Restart</button>
-              <button class="btn btn-ghost" onclick="phAppAction('start')"><img src="icons/play.svg" alt="" class="btn-icon"> Start</button>
-              <button class="btn btn-ghost" onclick="phAppAction('stop')"><img src="icons/stop.svg" alt="" class="btn-icon"> Stop</button>
+              <button class="btn btn-cyan" data-onclick="phAppAction('install')" id="btnPhInstall"><img src="icons/settings.svg" alt="" class="btn-icon"> Instal/Perbaiki</button>
+              <button class="btn btn-ghost" data-onclick="phAppAction('restart')"><img src="icons/restart.svg" alt="" class="btn-icon"> Restart</button>
+              <button class="btn btn-ghost" data-onclick="phAppAction('start')"><img src="icons/play.svg" alt="" class="btn-icon"> Start</button>
+              <button class="btn btn-ghost" data-onclick="phAppAction('stop')"><img src="icons/stop.svg" alt="" class="btn-icon"> Stop</button>
             </div>
           </div>
         </div>
@@ -140,10 +141,10 @@
             <h3><img src="icons/files.svg" alt="" class="h3-icon"> File Manager</h3>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
               <span id="fmPath" class="muted" style="flex:1;min-width:min(200px,100%)">/mnt/harddisk</span>
-              <button class="btn btn-ghost" onclick="fmUp()" aria-label="Naik ke direktori induk"><img src="icons/folder.svg" alt="" class="btn-icon"> Up</button>
-              <button class="btn btn-cyan" id="fmUploadBtn" onclick="fmUpload()" aria-label="Upload file"><img src="icons/upload.svg" alt="" class="btn-icon"> Upload</button>
-              <button class="btn btn-cyan" onclick="fmNewFolder()"><img src="icons/folder.svg" alt="" class="btn-icon"> Folder Baru</button>
-              <button class="btn btn-ghost" onclick="fmRefresh()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+              <button class="btn btn-ghost" data-onclick="fmUp()" aria-label="Naik ke direktori induk"><img src="icons/folder.svg" alt="" class="btn-icon"> Up</button>
+              <button class="btn btn-cyan" id="fmUploadBtn" data-onclick="fmUpload()" aria-label="Upload file"><img src="icons/upload.svg" alt="" class="btn-icon"> Upload</button>
+              <button class="btn btn-cyan" data-onclick="fmNewFolder()"><img src="icons/folder.svg" alt="" class="btn-icon"> Folder Baru</button>
+              <button class="btn btn-ghost" data-onclick="fmRefresh()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
             </div>
           </div>
           <div class="card c12">
@@ -172,7 +173,7 @@
               <input class="input" id="dkName" placeholder="Nama container" aria-label="Nama container">
               <input class="input" id="dkPort" placeholder="Host Port (opsional)" type="number" min="1" max="65535" aria-label="Host Port">
               <input class="input" id="dkVol" placeholder="Volume Path (opsional, cth: /app/data)" aria-label="Volume Path">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="dkInstall()"><img src="icons/plus.svg" alt="" class="btn-icon"> Install</button>
+              <button class="btn btn-cyan" style="grid-column:auto" data-onclick="dkInstall()"><img src="icons/plus.svg" alt="" class="btn-icon"> Install</button>
             </div>
 <span class="muted">Volume akan dibuat di /mnt/harddisk/app_data/<nama></span>
            </div>
@@ -212,7 +213,7 @@
             <div class="frm" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:12px">
               <select class="input" id="vlParent"></select>
               <input class="input" id="vlId" placeholder="VLAN ID (1-4094)" type="number" min="1" max="4094" aria-label="VLAN ID">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="vlCreate()"><img src="icons/plus.svg" alt="" class="btn-icon"> Buat</button>
+              <button class="btn btn-cyan" style="grid-column:auto" data-onclick="vlCreate()"><img src="icons/plus.svg" alt="" class="btn-icon"> Buat</button>
             </div>
             <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:10px" title="Simpan via NetworkManager agar ada saat boot (tanpa mengedit netplan)">
               <input type="checkbox" id="vlPersist"> Persistent (via NetworkManager)
@@ -226,16 +227,16 @@
           <div class="card c12">
             <h3><img src="icons/network.svg" alt="" class="h3-icon"> Tailscale VPN
               <span class="badge off" id="tsBadge">OFF</span>
-              <button class="btn btn-ghost" onclick="loadTailscale()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+              <button class="btn btn-ghost" data-onclick="loadTailscale()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
             </h3>
             <div class="muted" id="tsInfo" style="font-size:12px;margin-bottom:10px">Memuat status…</div>
             <div class="frm" style="grid-template-columns:1fr 1fr auto;margin-bottom:10px">
               <input class="input" id="tsKey" type="password" placeholder="Auth key (opsional, tskey-...)" aria-label="Auth key Tailscale" autocomplete="off">
               <input class="input" id="tsHost" placeholder="Hostname (opsional)" aria-label="Hostname Tailscale">
-              <button class="btn btn-cyan" onclick="tsUp()"><img src="icons/plus.svg" alt="" class="btn-icon"> Connect</button>
+              <button class="btn btn-cyan" data-onclick="tsUp()"><img src="icons/plus.svg" alt="" class="btn-icon"> Connect</button>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
-              <button class="btn btn-red" onclick="tsDown()">Disconnect</button>
+              <button class="btn btn-red" data-onclick="tsDown()">Disconnect</button>
               <a id="tsLoginLink" class="hidden" href="#" target="_blank" rel="noopener">Buka halaman login Tailscale →</a>
             </div>
           </div>
@@ -243,8 +244,8 @@
           <div class="card c12">
             <h3><img src="icons/shield.svg" alt="" class="h3-icon"> Firewall
               <span class="badge off" id="fwStatus">NON-AKTIF</span>
-              <button class="btn btn-ghost" onclick="fwToggle()"><img src="icons/shield.svg" alt="" class="btn-icon"> Aktif/Non</button>
-              <button class="btn btn-ghost" onclick="fwApply()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Terapkan</button>
+              <button class="btn btn-ghost" data-onclick="fwToggle()"><img src="icons/shield.svg" alt="" class="btn-icon"> Aktif/Non</button>
+              <button class="btn btn-ghost" data-onclick="fwApply()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Terapkan</button>
             </h3>
             <div class="muted" style="font-size:11px;margin-bottom:8px">Status live:</div>
             <div class="frm" style="grid-template-columns:1fr 1fr 1fr 1fr auto;margin-bottom:12px">
@@ -252,7 +253,7 @@
               <select class="input" id="fwAction"><option value="deny">DENY (Blokir)</option><option value="allow">ALLOW (Izinkan)</option></select>
               <select class="input" id="fwProto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option><option value="all">ALL</option></select>
               <input class="input" id="fwPort" placeholder="Port (1-65535)" type="number" min="1" max="65535" aria-label="Port firewall">
-              <button class="btn btn-cyan" onclick="fwAdd()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah</button>
+              <button class="btn btn-cyan" data-onclick="fwAdd()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah</button>
             </div>
             <input class="input" id="fwSource" placeholder="Source IP (optional, kosong = any) — e.g. 192.168.1.0/24" style="width:100%;margin-bottom:12px" aria-label="Source IP aturan firewall">
             <div style="max-height:300px;overflow:auto">
@@ -268,7 +269,7 @@
         <div class="grid">
           <div class="card c12">
             <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Storage Manager
-              <button class="btn btn-ghost" onclick="loadStorage('force')"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+              <button class="btn btn-ghost" data-onclick="loadStorage('force')"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
             </h3>
             <div class="muted" style="font-size:12px;margin-bottom:12px">Detail disk fisik, partisi, dan mount. Kapasitas aktual. Sulihat SMART & suhu bila kernel mendukung.</div>
           </div>
@@ -299,8 +300,8 @@
                 <option>ext4</option><option>ext3</option><option>xfs</option><option>btrfs</option>
                 <option>vfat</option><option>exfat</option><option>ntfs</option><option>ntfs3</option>
               </select>
-              <button class="btn" onclick="storageMount()">Mount</button>
-              <button class="btn btn-ghost" onclick="storageUmount()">Unmount</button>
+              <button class="btn" data-onclick="storageMount()">Mount</button>
+              <button class="btn btn-ghost" data-onclick="storageUmount()">Unmount</button>
             </div>
             <div id="stMountMsg" class="muted" style="font-size:12px;margin-top:8px"></div>
           </div>
@@ -312,8 +313,8 @@
         <div class="grid">
           <div class="card c12">
             <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Backup & Restore
-              <button class="btn btn-cyan" onclick="createBackup()"><img src="icons/plus.svg" alt="" class="btn-icon"> Backup Sekarang</button>
-              <button class="btn btn-ghost" onclick="loadBackup()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+              <button class="btn btn-cyan" data-onclick="createBackup()"><img src="icons/plus.svg" alt="" class="btn-icon"> Backup Sekarang</button>
+              <button class="btn btn-ghost" data-onclick="loadBackup()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
             </h3>
             <div class="muted" style="font-size:12px">Arsip data penting: config Arugen (.env), manifest aplikasi, data Pi-hole, catatan jaringan. Disimpan di <b class="mono" id="bkDir">/mnt/harddisk/backups</b>.</div>
           </div>
@@ -334,7 +335,7 @@
             <div class="infoline" id="pxDetail">
               <span class="badge off" id="pxStatus">—</span>
               <span id="pxInfo" class="muted">Memuat…</span>
-              <div style="margin-top:10px"><a class="btn btn-cyan" href="#app-store" onclick="go('app-store')">Instal dari App Store</a></div>
+              <div style="margin-top:10px"><a class="btn btn-cyan" href="#app-store" data-onclick="go('app-store')">Instal dari App Store</a></div>
             </div>
           </div>
 
@@ -347,9 +348,9 @@
               <div><span class="muted">Commit:</span> <span class="mono" id="upAhead">—</span> / <span class="mono" id="upBehind">—</span></div>
               <div class="muted" id="upMsg" style="margin-top:8px"></div>
               <div style="margin-top:12px">
-                <button class="btn btn-cyan" id="upBtn" onclick="applyUpdate()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Terapkan Update</button>
-                <button class="btn btn-ghost btn-red" id="upRollback" onclick="rollbackUpdate()" style="display:none"><img src="icons/reboot.svg" alt="" class="btn-icon"> Rollback</button>
-                <button class="btn btn-ghost" onclick="loadUpdates()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Rifreser</button>
+                <button class="btn btn-cyan" id="upBtn" data-onclick="applyUpdate()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Terapkan Update</button>
+                <button class="btn btn-ghost btn-red" id="upRollback" data-onclick="rollbackUpdate()" style="display:none"><img src="icons/reboot.svg" alt="" class="btn-icon"> Rollback</button>
+                <button class="btn btn-ghost" data-onclick="loadUpdates()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Rifreser</button>
               </div>
             </div>
           </div>
@@ -388,20 +389,20 @@
                   <option value="1800">30 menit</option>
                   <option value="3600">1 jam</option>
                 </select>
-                <button class="btn btn-ghost" onclick="phApplyTimer()"><img src="icons/timer.svg" alt="" class="btn-icon"> Terapkan</button>
+                <button class="btn btn-ghost" data-onclick="phApplyTimer()"><img src="icons/timer.svg" alt="" class="btn-icon"> Terapkan</button>
               </div>
             </div>
           </div>
 
           <!-- Gravity & Upstream DNS -->
           <div class="card c6">
-            <h3><img src="icons/gravity.svg" alt="" class="h3-icon"> Gravity <button class="btn btn-cyan" onclick="gravityUpdate()" id="gvBtn"><img src="icons/refresh.svg" alt="" class="btn-icon"> Update Gravity</button></h3>
+            <h3><img src="icons/gravity.svg" alt="" class="h3-icon"> Gravity <button class="btn btn-cyan" data-onclick="gravityUpdate()" id="gvBtn"><img src="icons/refresh.svg" alt="" class="btn-icon"> Update Gravity</button></h3>
             <div class="stat green" id="gvCount">—</div>
             <div class="muted" id="gvLastUpdate" style="font-size:11px">Last update: —</div>
             <span class="muted">domain terblokir aktif • update setelah menambah list/domain</span>
           </div>
           <div class="card c6">
-            <h3><img src="icons/dns.svg" alt="" class="h3-icon"> Upstream DNS <button class="btn btn-cyan" onclick="saveUpstreams()"><img src="icons/save.svg" alt="" class="btn-icon"> Simpan</button></h3>
+            <h3><img src="icons/dns.svg" alt="" class="h3-icon"> Upstream DNS <button class="btn btn-cyan" data-onclick="saveUpstreams()"><img src="icons/save.svg" alt="" class="btn-icon"> Simpan</button></h3>
             <input class="input" id="upInput" placeholder="8.8.8.8, 1.1.1.1 (pisahkan koma)" aria-label="DNS server">
             <span class="muted">Menulis ke konfigurasi FTL (PUT /config/dns/upstreams)</span>
           </div>
@@ -423,7 +424,7 @@
 
           <!-- Adlists Management -->
           <div class="card c12">
-            <h3><img src="icons/gravity.svg" alt="" class="h3-icon"> Adlists <button class="btn btn-cyan" onclick="loadAdlists()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
+            <h3><img src="icons/gravity.svg" alt="" class="h3-icon"> Adlists <button class="btn btn-cyan" data-onclick="loadAdlists()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
             <div style="max-height:300px;overflow:auto">
               <table><thead><tr><th>ID</th><th>Status</th><th>Address</th><th>Domains</th><th>Comment</th><th>Aksi</th></tr></thead>
               <tbody id="adlistBody"></tbody></table>
@@ -431,13 +432,13 @@
             <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
               <input class="input" id="adlistUrl" placeholder="URL adlist (https://...)" style="flex:1;min-width:min(300px,100%)" aria-label="URL adlist">
               <input class="input" id="adlistComment" placeholder="Komentar (opsional)" style="width:200px" aria-label="Komentar adlist">
-              <button class="btn btn-cyan" onclick="addAdlist()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah Adlist</button>
+              <button class="btn btn-cyan" data-onclick="addAdlist()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah Adlist</button>
             </div>
           </div>
 
           <!-- Clients Table -->
           <div class="card c12">
-            <h3><img src="icons/clients.svg" alt="" class="h3-icon"> Clients <button class="btn btn-ghost" onclick="loadClientsTable()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
+            <h3><img src="icons/clients.svg" alt="" class="h3-icon"> Clients <button class="btn btn-ghost" data-onclick="loadClientsTable()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
             <div style="max-height:400px;overflow:auto">
               <table><thead><tr><th>IP</th><th>Hostname</th><th>Queries</th><th>Blocked</th><th>% Blocked</th><th>Status</th></tr></thead>
               <tbody id="clientsBody"></tbody></table>
@@ -446,7 +447,7 @@
 
           <!-- Groups Management -->
           <div class="card c12">
-            <h3><img src="icons/clients.svg" alt="" class="h3-icon"> Groups <button class="btn btn-ghost" onclick="loadGroups()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
+            <h3><img src="icons/clients.svg" alt="" class="h3-icon"> Groups <button class="btn btn-ghost" data-onclick="loadGroups()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button></h3>
             <div style="max-height:300px;overflow:auto">
               <table><thead><tr><th>Nama</th><th>Komentar</th><th>Status</th><th>ID</th></tr></thead>
               <tbody id="groupsBody"></tbody></table>
@@ -454,7 +455,7 @@
             <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
               <input class="input" id="groupName" placeholder="Nama group baru" style="flex:1;min-width:min(250px,100%)" aria-label="Nama group">
               <input class="input" id="groupComment" placeholder="Komentar (opsional)" style="flex:1;min-width:min(250px,100%)">
-              <button class="btn btn-cyan" onclick="addGroup()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah Group</button>
+              <button class="btn btn-cyan" data-onclick="addGroup()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah Group</button>
             </div>
           </div>
 
@@ -484,7 +485,7 @@
                 <select class="input" id="dnsEdns0"><option value="true">Enabled</option><option value="false">Disabled</option></select>
               </div>
             </div>
-            <button class="btn btn-cyan" onclick="saveDnsSettings()" style="margin-top:12px"><img src="icons/save.svg" alt="" class="btn-icon"> Simpan DNS Settings</button>
+            <button class="btn btn-cyan" data-onclick="saveDnsSettings()" style="margin-top:12px"><img src="icons/save.svg" alt="" class="btn-icon"> Simpan DNS Settings</button>
           </div>
 
           <!-- Long-term Data Chart -->
@@ -504,7 +505,7 @@
               <input class="input" id="fwDomain" placeholder="domain (cth: iklan.example.com)">
               <select class="input" id="fwType"><option value="block">BLOCK (blacklist)</option><option value="allow">ALLOW (whitelist)</option></select>
               <input class="input" id="fwNote" placeholder="catatan (opsional)">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="addDomainRule()"><img src="icons/plus.svg" alt="" class="btn-icon"> Terapkan</button>
+              <button class="btn btn-cyan" style="grid-column:auto" data-onclick="addDomainRule()"><img src="icons/plus.svg" alt="" class="btn-icon"> Terapkan</button>
             </div>
             <span class="muted">Aturan dikirim ke FTL (/api/domains) lalu gravity di-reload otomatis agar langsung aktif.</span>
           </div>
@@ -521,7 +522,7 @@
               <option value="3600">1 jam</option><option value="21600">6 jam</option><option value="86400">24 jam</option>
             </select>
             <input class="input" id="qFilter" placeholder="filter domain…" style="width:200px">
-            <button class="btn btn-ghost" onclick="loadQueries()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+            <button class="btn btn-ghost" data-onclick="loadQueries()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
             <label style="display:flex;gap:8px;align-items:center;font-size:12px" class="muted">
               Auto <label class="switch" style="width:38px;height:20px"><input type="checkbox" id="qAuto" checked><span class="slider"></span></label>
             </label>
@@ -531,7 +532,7 @@
             <tbody id="qBody"></tbody></table>
           </div>
           <div style="display:flex;justify-content:center;gap:8px;padding-top:12px">
-            <button class="btn btn-ghost" id="qLoadMore" onclick="qmLoadMore()" style="display:none"><img src="icons/chevron-down.svg" alt="" class="btn-icon"> Muat lebih banyak</button>
+            <button class="btn btn-ghost" id="qLoadMore" data-onclick="qmLoadMore()" style="display:none"><img src="icons/chevron-down.svg" alt="" class="btn-icon"> Muat lebih banyak</button>
           </div>
         </div>
       </div>
@@ -540,12 +541,12 @@
       <div class="page hidden" id="page-diag">
         <div class="grid">
           <div class="card c12">
-            <h3><img src="icons/diagnostic.svg" alt="" class="h3-icon"> NEUTRON <span id="neutronLevel" class="badge muted">…</span> <button class="btn btn-cyan" onclick="loadNeutron()" id="neutronBtn"><img src="icons/play.svg" alt="" class="btn-icon"> Muat Ulang</button></h3>
+            <h3><img src="icons/diagnostic.svg" alt="" class="h3-icon"> NEUTRON <span id="neutronLevel" class="badge muted">…</span> <button class="btn btn-cyan" data-onclick="loadNeutron()" id="neutronBtn"><img src="icons/play.svg" alt="" class="btn-icon"> Muat Ulang</button></h3>
             <ul id="neutronAdvice" class="muted" style="margin:8px 0 8px 18px"><li>Memuat…</li></ul>
             <div class="muted" id="neutronMeta" style="font-size:12px"></div>
           </div>
           <div class="card c12">
-            <h3><img src="icons/diagnostic.svg" alt="" class="h3-icon"> Uji Coba Sistem <button class="btn btn-cyan" onclick="runDiag()" id="diagBtn"><img src="icons/play.svg" alt="" class="btn-icon"> Jalankan Diagnostik</button></h3>
+            <h3><img src="icons/diagnostic.svg" alt="" class="h3-icon"> Uji Coba Sistem <button class="btn btn-cyan" data-onclick="runDiag()" id="diagBtn"><img src="icons/play.svg" alt="" class="btn-icon"> Jalankan Diagnostik</button></h3>
             <div style="max-height:500px;overflow:auto">
               <table><thead><tr><th>Tes</th><th>Status</th><th>Waktu</th><th>Detail</th></tr></thead>
               <tbody id="dgBody"></tbody></table>
@@ -560,8 +561,8 @@
           <div class="card c12">
             <h3><img src="icons/terminal.svg" alt="" class="h3-icon"> Terminal
               <span class="badge" id="termState">TERPUTUS</span>
-              <button class="btn btn-cyan" onclick="termConnect()" id="termConnBtn"><img src="icons/connect.svg" alt="" class="btn-icon"> Sambungkan</button>
-              <button class="btn btn-ghost" onclick="termDisconnect()" id="termDiscBtn" disabled><img src="icons/disconnect.svg" alt="" class="btn-icon"> Putuskan</button>
+              <button class="btn btn-cyan" data-onclick="termConnect()" id="termConnBtn"><img src="icons/connect.svg" alt="" class="btn-icon"> Sambungkan</button>
+              <button class="btn btn-ghost" data-onclick="termDisconnect()" id="termDiscBtn" disabled><img src="icons/disconnect.svg" alt="" class="btn-icon"> Putuskan</button>
             </h3>
             <div id="termArea" style="height:400px;background:#02050a;border:1px solid var(--line);border-radius:12px;padding:12px;overflow:auto;font-family:'JetBrains Mono',Consolas,monospace;font-size:12px;line-height:1.5;color:#dbe7f3"></div>
           </div>
@@ -580,6 +581,21 @@
             </form>
             <div class="muted" id="pwMsg" style="margin-top:8px"></div>
           </div>
+          <div class="card c12">
+            <h3><img src="icons/lock.svg" alt="" class="h3-icon"> Autentikasi Dua Faktor (2FA) <span class="badge" id="faBadge">Memuat…</span></h3>
+            <div class="muted" style="margin-bottom:10px;font-size:12px">Opsional. Gunakan Google Authenticator / Authy. Simpan kode cadangan aplikasi Anda: tanpa kode Anda tidak bisa login.</div>
+            <div id="faSetupBox" class="hidden">
+              <div class="muted" style="font-size:12px">1. Tambahkan akun di aplikasi authenticator dengan secret berikut:</div>
+              <input class="input mono" id="faSecret" readonly style="margin:8px 0">
+              <div class="muted" style="font-size:12px">2. Masukkan 6 digit kode dari aplikasi untuk mengaktifkan:</div>
+            </div>
+            <div class="frm" style="grid-template-columns:1fr auto auto" id="faForm">
+              <input class="input mono" id="faCode" inputmode="numeric" maxlength="6" placeholder="Kode 6 digit">
+              <button class="btn btn-cyan" id="faEnableBtn" disabled>Aktifkan</button>
+              <button class="btn btn-ghost hidden" data-onclick="faDisable()" id="faDisableBtn">Nonaktifkan</button>
+            </div>
+            <div class="muted" id="faMsg" style="margin-top:8px"></div>
+          </div>
           <div class="card c6">
             <h3><img src="icons/info.svg" alt="" class="h3-icon"> Info Sistem</h3>
             <div class="grid" id="sysInfo">
@@ -596,7 +612,7 @@
             <div class="frm" style="grid-template-columns:2fr 1fr auto">
               <input class="input" id="phUrl" placeholder="Base URL (cth: http://127.0.0.1:8088)">
               <input class="input" id="phPass" type="password" placeholder="App Password (apppw_…)">
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="savePhConfig()"><img src="icons/connect.svg" alt="" class="btn-icon"> Tes & Simpan</button>
+              <button class="btn btn-cyan" style="grid-column:auto" data-onclick="savePhConfig()"><img src="icons/connect.svg" alt="" class="btn-icon"> Tes & Simpan</button>
             </div>
             <span class="muted">App Password: Pi-hole Web UI → Settings → API / Web Interface → <i>Generate new app password</i>. Disimpan di .env server, sesi FTL dikelola otomatis oleh proxy.</span>
           </div>
@@ -607,7 +623,7 @@
               <input class="input" id="usName" placeholder="Username">
               <input class="input" id="usPass" type="password" placeholder="Password (min 8)">
               <select class="input" id="usRole"><option value="user">User</option><option value="admin">Admin</option></select>
-              <button class="btn btn-cyan" style="grid-column:auto" onclick="addUser()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah</button>
+              <button class="btn btn-cyan" style="grid-column:auto" data-onclick="addUser()"><img src="icons/plus.svg" alt="" class="btn-icon"> Tambah</button>
             </div>
             <div style="max-height:220px;overflow:auto">
               <table><thead><tr><th>Username</th><th>Role</th><th>Aksi</th></tr></thead>
@@ -616,7 +632,7 @@
           </div>
           <div class="card c6">
             <h3><img src="icons/warning.svg" alt="" class="h3-icon"> Zona Berbahaya</h3>
-            <button class="btn btn-red" onclick="rebootServer()"><img src="icons/reboot.svg" alt="" class="btn-icon"> Reboot Server</button>
+            <button class="btn btn-red" data-onclick="rebootServer()"><img src="icons/reboot.svg" alt="" class="btn-icon"> Reboot Server</button>
           </div>
         </div>
       </div>
@@ -643,7 +659,7 @@
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
 <!-- File upload hidden input -->
-<input type="file" id="fmFileInput"  onchange="fmDoUpload()">
+<input type="file" id="fmFileInput"  data-onchange="fmDoUpload()">
 
 <script src="js/charts.js"></script>
 <script src="js/utils.js"></script>
@@ -665,12 +681,6 @@
 <script src="js/pages/settings.js"></script>
 <script src="js/pages/app-store.js"></script>
 <script src="js/init.js"></script>
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  });
-}
-</script>
+<script src="js/sw-register.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 /* ================== SETTINGS ================== */
 async function loadSettings() {
+  faLoad();
   const cards = ['siHost', 'siNode', 'siUp', 'siMem', 'siDocker', 'siPihole'].map(id => $(id)).filter(Boolean);
   cards.forEach(el => showSkeleton(el.parentElement, 1, 'text'));
   try {
@@ -31,7 +32,7 @@ async function loadUsers() {
     '<tr>' +
     '<td class="mono">' + esc(u.username) + '</td>' +
     '<td><span class="badge ' + (u.role === 'admin' ? 'on' : '') + '">' + esc(u.role.toUpperCase()) + '</span></td>' +
-    '<td>' + (u.username !== (window.__currentUser || 'admin') ? '<button class="btn btn-red" onclick="delUser(this)" data-name="' + escAttr(u.username) + '" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button>' : '<span class="muted">AKTIF</span>') + '</td>' +
+    '<td>' + (u.username !== (window.__currentUser || 'admin') ? '<button class="btn btn-red" data-onclick="delUser(this)" data-name="' + escAttr(u.username) + '" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button>' : '<span class="muted">AKTIF</span>') + '</td>' +
     '</tr>'
   ).join('') || '<tr><td colspan="3" class="muted">Belum ada user.</td></tr>';
 }
@@ -117,3 +118,62 @@ async function rebootServer() {
   if (d.error) { toast(d.error); return; }
   toast('Perintah reboot dikirim…');
 }
+/* ---------- 2FA / TOTP ---------- */
+async function faLoad() {
+  try {
+    const s = await api('/api/2fa/status').then(r => r.json());
+    const badge = $('faBadge');
+    if (s.enabled) {
+      badge.innerText = 'AKTIF'; badge.className = 'badge on';
+      $('faEnableBtn').classList.add('hidden');
+      $('faDisableBtn').classList.remove('hidden');
+      $('faSetupBox').classList.add('hidden');
+    } else {
+      badge.innerText = 'NONAKTIF'; badge.className = 'badge off';
+      $('faEnableBtn').classList.remove('hidden');
+      $('faDisableBtn').classList.add('hidden');
+      $('faEnableBtn').disabled = !s.pending;
+      if (s.pending) $('faSetupBox').classList.remove('hidden'); else $('faSetupBox').classList.add('hidden');
+    }
+  } catch { /* diabaikan: badge tetap "Memuat…" bila API gagal */ }
+}
+
+async function faStartSetup() {
+  const r = await api('/api/2fa/setup', { method: 'POST' });
+  const d = await r.json();
+  if (!r.ok) { $('faMsg').innerText = d.error || 'Gagal memulai setup 2FA.'; return; }
+  $('faSecret').value = d.secret;
+  $('faSetupBox').classList.remove('hidden');
+  $('faEnableBtn').disabled = false;
+  $('faMsg').innerText = 'Secret dibuat. Masukkan kode dari aplikasi authenticator.';
+}
+
+async function faEnable() {
+  const code = ($('faCode').value || '').trim();
+  if (!/^\d{6}$/.test(code)) { $('faMsg').innerText = 'Kode harus 6 digit.'; return; }
+  const r = await api('/api/2fa/enable', { method: 'POST', body: JSON.stringify({ code }) });
+  const d = await r.json();
+  $('faMsg').innerText = r.ok ? '✅ 2FA aktif.' : (d.error || 'Gagal mengaktifkan 2FA.');
+  $('faCode').value = '';
+  faLoad();
+}
+
+async function faDisable() {
+  const code = ($('faCode').value || '').trim();
+  if (!/^\d{6}$/.test(code)) { $('faMsg').innerText = 'Masukkan kode 6 digit untuk menonaktifkan.'; return; }
+  const ok = await openDialog({ title: 'Nonaktifkan 2FA', message: 'Akun Anda akan kehilangan lapisan keamanan tambahan. Lanjutkan?', destructive: true, okText: 'Nonaktifkan' });
+  if (!ok) return;
+  const r = await api('/api/2fa/disable', { method: 'POST', body: JSON.stringify({ code }) });
+  const d = await r.json();
+  $('faMsg').innerText = r.ok ? '2FA dinonaktifkan.' : (d.error || 'Gagal menonaktifkan.');
+  $('faCode').value = '';
+  faLoad();
+}
+
+// Tombol "Aktifkan" kedua fungsi: tanpa secret → mulai setup; sudah ada → verifikasi.
+$('faEnableBtn').addEventListener('click', () => {
+  if (!$('faSecret').value) faStartSetup();
+  else faEnable();
+});
+$('faCode').addEventListener('input', () => { if (!$('faSecret').value && $('faCode').value.length === 6) faStartSetup(); });
+faLoad();
