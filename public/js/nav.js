@@ -78,7 +78,15 @@ function go(page) {
   if (page === 'settings')    { loadSettings(); phHealth(); }
 }
 
-document.querySelectorAll('.nav').forEach(n => n.onclick = () => go(n.dataset.p));
+document.querySelectorAll('.nav').forEach(n => {
+  n.onclick = () => go(n.dataset.p);
+  // Aksesibilitas: item nav dapat difokus & diaktifkan dari keyboard.
+  n.tabIndex = 0;
+  n.setAttribute('role', 'link');
+  n.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(n.dataset.p); }
+  };
+});
 
 function currentPage() {
   return $('page-dashboard').classList.contains('hidden') ?
@@ -193,6 +201,24 @@ function initDrawer() {
   if (overlay) overlay.onclick = closeDrawer;
 }
 
+/* ================== SIDEBAR COLLAPSE ================== */
+function initSidebarCollapse() {
+  const side = document.querySelector('.side');
+  const btn = $('collapseBtn');
+  if (!side || !btn) return;
+  const apply = (c) => {
+    side.classList.toggle('collapsed', c);
+    btn.setAttribute('aria-expanded', String(!c));
+  };
+  apply(localStorage.getItem('arugen-side-collapsed') === '1');
+  btn.onclick = () => {
+    const c = !side.classList.contains('collapsed');
+    localStorage.setItem('arugen-side-collapsed', c ? '1' : '0');
+    apply(c);
+    ChartUtils.resizeCanvases();
+  };
+}
+
 /* ================== THEME TOGGLE ================== */
 // Mode: 'light' | 'dark' | 'adaptive'. Adaptive mengikuti prefers-color-scheme.
 function resolveTheme(saved) {
@@ -260,6 +286,7 @@ function schedulePage(page) {
 /* ================== GLOBAL START ================== */
 function startGlobal() {
   initDrawer();
+  initSidebarCollapse();
   initTheme();
   backendHealthy = true;
   healthFailCount = 0;
