@@ -73,7 +73,7 @@ function go(page) {
   if (page === 'pihole')      { loadPihole(); loadPhApp(); }
   if (page === 'fw')          loadDomains();
   if (page === 'qlog')        { loadQueries(); }
-  if (page === 'diag')        runDiag();
+  if (page === 'diag')        { runDiag(); loadNeutron(); }
   if (page === 'terminal')    termConnect();
   if (page === 'settings')    { loadSettings(); phHealth(); }
 }

@@ -42,8 +42,19 @@ describe('No default admin Pi-hole credential (M6)', () => {
   });
 
   test('resolvePassword menghasilkan nilai bukan (atau bukan hanya) \'admin\'', () => {
+    // resolvePassword menulis ke ENV_FILE: arahkan ke file temp agar test
+    // tidak pernah merotasi PIHOLE_PASSWORD di .env produksi.
+    const os = require('os');
+    const tmpEnv = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-pwtest-')), '.env');
+    const prevEnvFile = process.env.ARUGEN_ENV_FILE, prevPw = process.env.PIHOLE_PASSWORD;
+    process.env.ARUGEN_ENV_FILE = tmpEnv;
+    delete process.env.PIHOLE_PASSWORD;
+    delete require.cache[require.resolve('../services/paths')];
+    delete require.cache[require.resolve('../services/pihole/config')];
     const cfg = require('../services/pihole/config');
     const pw = cfg.resolvePassword();
+    if (prevEnvFile === undefined) delete process.env.ARUGEN_ENV_FILE; else process.env.ARUGEN_ENV_FILE = prevEnvFile;
+    if (prevPw !== undefined) process.env.PIHOLE_PASSWORD = prevPw;
     assert.ok(typeof pw === 'string' && pw.length >= 4);
     assert.notStrictEqual(pw, 'admin');
   });

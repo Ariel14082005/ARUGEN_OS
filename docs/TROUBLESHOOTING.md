@@ -5,7 +5,7 @@
 | Gejala | Kemungkinan | Aksi |
 |---|---|---|
 | Dashboard tidak terbuka | Service mati / port bentrok | `pm2 status` / `systemctl status arugen-os` |
-| Halaman Pi-hole `502` | Sesi FTL / `API seats exceeded` | lihat [Pi-hole 502](#pihole-502) |
+| Halaman Pi-hole `502` | Sesi FTL / `API seats exceeded` | lihat [Pi-hole 502](#pi-hole-502--api-seats-exceeded) |
 | Pi-hole `PORT_CONFLICT` | Port 53 dipakai service lain | lihat [Port 53](#port-53) |
 | Terminal tidak muncul | `TERMINAL_ENABLED=false` | set `true` di `.env` lalu restart |
 | Mutasi ditolak `403 CSRF` | CSRF token tidak terkirim | refresh halaman / login ulang |

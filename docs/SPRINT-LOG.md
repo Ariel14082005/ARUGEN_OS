@@ -224,6 +224,7 @@ Run locally at the end of each phase:
   full plus once isolated; audit 0; production `/api/health` 200.
 
 ## App install: a pull that fails mid-stream now answers
+
 - `POST /api/apps/install` passed an empty error callback to
   `docker.modem.followProgress`, so a pull failing after the stream opened left
   the request unanswered: the spinner ran until the browser gave up, with no
@@ -243,6 +244,7 @@ Run locally at the end of each phase:
   `/api/health` 200.
 
 ## The privileged-command audit trail, and the log it was polluting
+
 - `services/executor.js` offered an audit hook no caller used, and it fired only
   on success, so failed privileged commands left no trace. Failures now log as
   `HOST_EXEC_FAIL`.

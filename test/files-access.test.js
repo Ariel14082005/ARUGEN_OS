@@ -155,3 +155,19 @@ test('[M2] Symlink keluar root diblokir; symlink di dalam root diizinkan', async
   const rIn = await fetch(BASE + '/api/files?path=' + encodeURIComponent(inLink), { headers: { 'Authorization': 'Bearer ' + admin.accessToken } });
   assert.strictEqual(rIn.status, 200, 'symlink dalam root HRN 200: ' + rIn.status);
 });
+
+// P0 audit: upload wajib realpath. Symlink di dalam root yang menunjuk KELUAR
+// root harus ditolak (TOCTOU: isPathAllowed pada path literal bisa lolos).
+test('upload via symlink keluar dari root ditolak', async () => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-outside-'));
+  const link = path.join(tmpDir, 'escape-link');
+  try { fs.symlinkSync(outside, link, 'dir'); } catch { return; }
+  const form = new FormData();
+  form.append('file', new Blob(['x']), 'evil.txt');
+  const r = await fetch(BASE + '/api/upload?path=' + encodeURIComponent(link), {
+    method: 'POST', headers: { 'Authorization': 'Bearer ' + admin.accessToken, 'X-CSRF-Token': admin.csrf }, body: form
+  });
+  assert.ok(r.status >= 400, 'upload lewat symlink keluar root harus ditolak: ' + r.status);
+  assert.strictEqual(fs.existsSync(path.join(outside, 'evil.txt')), false, 'file tidak boleh tertulis di luar root');
+  fs.rmSync(outside, { recursive: true, force: true });
+});

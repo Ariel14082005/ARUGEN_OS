@@ -124,12 +124,13 @@ Setiap ops sensitif punya: **auth, authorization, validasi, safe execution, audi
 safe errors, test.** Mutex `services/jobs` serialisasi operasi privileged. Browser
 **tidak pernah** mendapat akses shell/Docker/filesystem arbitrer.
 
-## 9. Boundary NEUTRON (UNCHANGED — protected boundary didokumentasikan)
+## 9. Boundary NEUTRON (DIPERBARUI — NEUTRON sebagai layanan mandiri)
 
-**Tidak ada integrasi Neutron pada fase ini.** Source/runtime Neutron TIDAK dipindah ke
-`public/static`. Arsitektur integrasi masa depan (jika dirilis) via boundary:
+**Keputusan (disetujui operator): NEUTRON kini layanan mandiri** di dalam proses panel,
+direktori `services/neutron/`, terpisah dari core OS. Sumber/runtime NEUTRON tetap TIDAK
+boleh dipindah ke `public/static`. Integrasi hanya melalui boundary:
 
-```
+```text
 AI/automation
    ↓
 policy
@@ -142,9 +143,17 @@ controlled host-agent interface
 ```
 
 Jangan expose: recollection, neural logs, runtime internal, perintah arbitrer, shell
-bebas. Bila integrasi terjadi: gunakan adapter/interface eksplisit, auth + authz,
-validasi input, audit aksi privileged, safe-error handling. Runtime data Neutron
-tetap terlindungi (e.g. `ARUGEN_DATA_DIR/neutron/` atau setara).
+bebas. Runtime data NEUTRON tetap terlindungi (`ARUGEN_DATA_DIR/neutron/`).
+
+**Fase ini: rule-based heuristics ringan (WAJIB), neural inference OPSIONAL.**
+- NEUTRON membaca metrik host yang SUDAH ada (`/proc/meminfo`, `/proc/loadavg`,
+  `/sys/class/thermal`, disk) tiap interval, menyimpan ring-buffer di memori.
+- Aturan ambang sederhana → rekomendasi adaptif (mis. "RSS panel tinggi", "suhu > X").
+- Rekomendasi bersifat SARAN: tidak mengeksekusi aksi sendiri. Aksi tetap lewat
+  authorization + approval rute privileged yang sudah ada.
+- Neural inference hanya untuk profil 2 GB, OPSIONAL, dimuat lazy; tidak boleh
+  memblokir start atau menaikkan RSS profil 500 MB. Dimatikan bila model absen.
+- Tidak ada akses shell/Docker/filesystem arbitrer dari NEUTRON.
 
 ## 10. Keputusan — FRONTEND (vanilla JS, RETAINED)
 
@@ -171,6 +180,34 @@ tetap terlindungi (e.g. `ARUGEN_DATA_DIR/neutron/` atau setara).
 
 Tidak ada bottleneck nyata pada runtime, auth, Docker, filesystem, atau storage.
 Pi-hole health 0.63 s adalah overhead round-trip ke FTL API, bukan bug kode.
+
+## 11b. Evaluasi session store: in-memory Map vs SQLite/Redis terenkripsi
+
+**Status kini (5.7.0-beta):** access/refresh token disimpan di `Map` in-process
+(`validAccessTokens`, `validRefreshTokens`, server.js) dengan TTL 15 menit / 7 hari,
+rotasi single-use, revoke on refresh. Konsekuensi: restart panel = semua sesi hangus
+(wajar untuk panel single-admin; login ulang ±10 detik).
+
+| Kriteria | Map (kini) | SQLite terenkripsi | Redis terenkripsi |
+|---|---|---|---|
+| RAM tambahan | ~0 (token di heap) | +~10–20 MB (page cache) | +30–50 MB (daemon) |
+| Sesi bertahan restart | tidak | ya | ya |
+| Proses baru | tidak | tidak (better-sqlite3) | ya (daemon + socket) |
+| Permukaan serangan baru | tidak | file DB di disk (perlu enkripsi-at-rest) | port TCP/socket + auth |
+| Cocok profil 500 MB | ya | borderline | tidak |
+
+**Rekomendasi:** TIDAK bermigrasi pada 5.7.x. Alasan: (1) single-node, 1–3 pengguna —
+Map O(1) dan bebas dependensi; (2) kehilangan sesi saat restart tidak merugikan
+(±10 s login ulang); (3) SQLite menambah native dependency (melanggar "tanpa binary
+native kecuali node-pty opsional") dan enkripsi-at-rest butuh key management baru
+(kunci di .env = risiko sama seperti token itu sendiri); (4) Redis melanggar batas
+resource profil 500 MB dan menambah daemon yang harus dijaga.
+
+**Trigger revisi** (kapan evaluasi dibuka lagi): kebutuhan multi-instance (load
+balancing ≥2 panel di belakang proxy), sesi bertahan restart jadi kebutuhan SLA,
+atau jumlah pengguna aktif >50. Maka pilih **SQLite + SQLCipher atau PRAGMA key**
+(bukan Redis) — daemonless, single-file, cocok filosofi lightweight. Redis tetap di
+daftar alternatif yang ditolak (§12).
 
 ## 12. Alternatif yang ditolak
 
