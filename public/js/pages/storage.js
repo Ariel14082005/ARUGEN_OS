@@ -59,3 +59,30 @@ async function loadStorage(force) {
 }
 
 window.loadStorage = loadStorage;
+
+async function storageMount() {
+  const msg = $('stMountMsg');
+  if (msg) msg.textContent = 'Memproses…';
+  const r = await api('/api/storage/mount', {
+    method: 'POST',
+    body: JSON.stringify({ device: $('stMountDev').value.trim(), target: $('stMountTarget').value.trim(), fstype: $('stMountFs').value })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (msg) msg.textContent = r.ok ? ('Berhasil: ' + (j.device || '') + ' → ' + (j.target || '')) : ('Gagal: ' + (j.error || r.status));
+  if (r.ok) loadStorage('force');
+}
+
+async function storageUmount() {
+  const msg = $('stMountMsg');
+  if (msg) msg.textContent = 'Memproses…';
+  const r = await api('/api/storage/umount', {
+    method: 'POST',
+    body: JSON.stringify({ target: $('stMountTarget').value.trim() })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (msg) msg.textContent = r.ok ? ('Ter-unmount: ' + (j.target || '')) : ('Gagal: ' + (j.error || r.status));
+  if (r.ok) loadStorage('force');
+}
+
+window.storageMount = storageMount;
+window.storageUmount = storageUmount;

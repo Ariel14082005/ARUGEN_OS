@@ -27,10 +27,20 @@
   <form class="login-box" id="loginForm">
     <div class="logo"><img src="icons/dashboard.svg" alt="" class="logo-icon"> ARUGEN OS</div>
     <p class="muted" style="text-align:center">Network Command Center</p>
-    <input class="input" id="loginUser" value="admin" autocomplete="username" aria-label="Nama pengguna">
+    <input class="input" id="loginUser" value="root" autocomplete="username" aria-label="Nama pengguna">
     <input class="input" id="loginPass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Kata sandi">
     <div class="muted" id="loginErr" style="color:var(--red);min-height:16px"></div>
     <button class="btn btn-cyan" type="submit" id="loginBtn">MASUK</button>
+  </form>
+  <!-- v5.7.1: ganti password wajib saat login pertama (MUST_CHANGE_PASSWORD) -->
+  <form class="login-box hidden" id="pwChangeForm">
+    <div class="logo">GANTI PASSWORD AWAL</div>
+    <p class="muted" style="text-align:center">Password awal wajib diganti sebelum dashboard bisa dipakai.</p>
+    <input class="input" id="pwOld" type="password" placeholder="Password lama" autocomplete="current-password" aria-label="Password lama">
+    <input class="input" id="pwNew" type="password" placeholder="Password baru (min. 8 karakter)" autocomplete="new-password" aria-label="Password baru">
+    <input class="input" id="pwNew2" type="password" placeholder="Ulangi password baru" autocomplete="new-password" aria-label="Ulangi password baru">
+    <div class="muted" id="pwChangeErr" style="color:var(--red);min-height:16px"></div>
+    <button class="btn btn-cyan" type="submit" id="pwChangeBtn">SIMPAN &amp; LOGIN ULANG</button>
   </form>
 </div>
 
@@ -203,6 +213,23 @@
           </div>
 
           <div class="card c12">
+            <h3><img src="icons/network.svg" alt="" class="h3-icon"> Tailscale VPN
+              <span class="badge off" id="tsBadge">OFF</span>
+              <button class="btn btn-ghost" onclick="loadTailscale()"><img src="icons/refresh.svg" alt="" class="btn-icon"> Refresh</button>
+            </h3>
+            <div class="muted" id="tsInfo" style="font-size:12px;margin-bottom:10px">Memuat status…</div>
+            <div class="frm" style="grid-template-columns:1fr 1fr auto;margin-bottom:10px">
+              <input class="input" id="tsKey" type="password" placeholder="Auth key (opsional, tskey-...)" aria-label="Auth key Tailscale" autocomplete="off">
+              <input class="input" id="tsHost" placeholder="Hostname (opsional)" aria-label="Hostname Tailscale">
+              <button class="btn btn-cyan" onclick="tsUp()"><img src="icons/plus.svg" alt="" class="btn-icon"> Connect</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn btn-red" onclick="tsDown()">Disconnect</button>
+              <a id="tsLoginLink" class="hidden" href="#" target="_blank" rel="noopener">Buka halaman login Tailscale →</a>
+            </div>
+          </div>
+
+          <div class="card c12">
             <h3><img src="icons/shield.svg" alt="" class="h3-icon"> Firewall
               <span class="badge off" id="fwStatus">NON-AKTIF</span>
               <button class="btn btn-ghost" onclick="fwToggle()"><img src="icons/shield.svg" alt="" class="btn-icon"> Aktif/Non</button>
@@ -248,6 +275,23 @@
           <div class="card c6">
             <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Mounts</h3>
             <div style="max-height:360px;overflow:auto"><table><thead><tr><th>Mount</th><th>FS</th><th>Used</th><th>Available</th><th>%</th></tr></thead><tbody id="stMounts"></tbody></table></div>
+          </div>
+
+          <div class="card c12">
+            <h3><img src="icons/storage.svg" alt="" class="h3-icon"> Mount / Unmount</h3>
+            <div class="muted" style="font-size:12px;margin-bottom:12px">Hanya untuk device eksternal (USB/HDD) di <span class="mono">/mnt</span> atau <span class="mono">/media</span>. Path sistem ditolak server.</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <input id="stMountDev" class="input mono" placeholder="/dev/sda1" style="max-width:160px">
+              <input id="stMountTarget" class="input mono" placeholder="/mnt/usb1" style="max-width:200px">
+              <select id="stMountFs" class="input" style="max-width:120px">
+                <option value="auto">auto</option>
+                <option>ext4</option><option>ext3</option><option>xfs</option><option>btrfs</option>
+                <option>vfat</option><option>exfat</option><option>ntfs</option><option>ntfs3</option>
+              </select>
+              <button class="btn" onclick="storageMount()">Mount</button>
+              <button class="btn btn-ghost" onclick="storageUmount()">Unmount</button>
+            </div>
+            <div id="stMountMsg" class="muted" style="font-size:12px;margin-top:8px"></div>
           </div>
         </div>
       </div>

@@ -6,6 +6,61 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 
 > Kandidat stabil berikutnya (promosi ke `main` setelah regression testing final).
 
+### v5.8.0 — Parity CasaOS & integrasi opsional (Tahap 1-2)
+- **Tailscale dari dashboard (Phase 15)**: `services/tailscale.js` (parse status JSON,
+  validasi auth key `tskey-...` & hostname DNS-label, ekstraksi URL login OAuth);
+  `GET /api/tailscale/status` (auth), `POST /api/tailscale/up|down` (admin-only,
+  argumen array, auth key lewat file 0600 sementara — tidak pernah di argv/log).
+  Kartu Tailscale di halaman Network; `install.sh` mendeteksi `tailscale`/`tailscaled`
+  tanpa meminta auth key.
+- **Katalog app (Phase 16-17)**: manifest baru `epiphany` (opsional, butuh X11/Wayland),
+  `uptimekuma`, `speedtest-tracker`, `vaultwarden` — semua valid arm64/amd64.
+- **Storage mount guard (Phase 18)**: `services/mounts.js` menolak target di luar
+  `/mnt`|`/media`, path sistem (`/`, `/etc`, `/root`, …), traversal `..`, dan symlink
+  keluar area; device wajib block device; filesystem allowlist. Endpoint
+  `POST /api/storage/mount|umount` admin-only dengan audit log.
+
+
+### Security (v5.7.2) — 20-Phase hardening
+- **Executor tanpa shell (CWE-78)**: `sh` dihapus permanen dari allowlist
+  `services/executor.js`; gateway default dibaca native dari `/proc/net/route`
+  (bukan `sh -c awk`). Unit test menegaskan `run('sh', …)`/`run('bash', …)` ditolak.
+- **Impor compose (CWE-20/CWE-22)**: `validateComposeSafety()` di
+  `services/appstore/compose.js` menolak `privileged: true`, `cap_add` berbahaya
+  (ALL, SYS_ADMIN, NET_ADMIN, …), `network_mode/pid/ipc: host`, mount host path
+  kritis (`/`, `/etc`, `/root`, `/var/run/docker.sock`, `/proc`, `/sys`, `/boot`,
+  `/dev`, `/usr`), traversal `..`, dan format image invalid. 400 dengan pesan spesifik.
+- **File-based mutex (CWE-667)**: lock `data/locks/<name>.lock` (0600, folder 0700)
+  berisi PID; lock dengan PID mati dibersihkan otomatis lalu diambil ulang.
+- **Symlink traversal upload (CWE-22/CWE-61)**: `isPathAllowed` memakai
+  `safeRealpath()` (modul `services/realpath.js`) yang menyelesaikan parent terdekat
+  yang ada; symlink keluar `ARUGEN_DATA_DIR` ditolak.
+- **Backup/restore anti-persistensi (CWE-506)**: restore menolak entri `.service`,
+  `.sh`, `cron.d/*`, `rc.local`, `authorized_keys`, `ld.so.preload`; SHA-256 arsip
+  disimpan sebagai sidecar `<arsip>.sha256` dan diverifikasi saat restore.
+- **Supply chain**: `install.sh` memakai `npm ci --omit=dev` bila lockfile ada
+  (deterministik, anti *dependency confusion*); `npm audit --omit=dev` → 0 vuln.
+- **Cleanup logging**: kegagalan hapus kontainer install tidak lagi senyap
+  (404 → warn, lainnya → error) di `services/appstore/install.js`.
+- **Docker packaging (v5.7.2)**: `Dockerfile` (node:20-alpine, non-root user `node`,
+  data `/var/lib/arugen`, `TERMINAL_ENABLED=false`) + `.dockerignore` (tanpa
+  `.env`/`.git`/`node_modules`/data), dan workflow GitHub Actions
+  `docker-publish.yml` multi-arch (amd64/arm64) ke `ghcr.io/ariel14082005/arugen_os`
+  saat push ke `main`/tag `v*`.
+- **Dokumentasi**: `docs/SECURITY.md` (risiko docker socket + opsi userns-remap).
+
+### Fixed (v5.7.1 hotfix)
+- **Login awal default + wajib ganti password**: installer kini men-set
+  `ADMIN_USER=root`, hash bcrypt dari `root123`, dan `MUST_CHANGE_PASSWORD=true`
+  bila kredensial tidak diatur user. Dashboard memaksa form ganti password sebelum
+  menu lain (endpoint selain `change-password`/`logout` → 403 selama flag aktif);
+  password baru minimal 8 karakter dan tidak boleh `root123`/password lama. Flag
+  disimpan per-user di `users.json` dan `.env` → `false` setelah sukses. Tidak ada
+  plaintext password yang disimpan atau di-log.
+- **Path penyimpanan netral**: default `install.sh` pindah dari `/mnt/harddisk`
+  ke `/opt/arugen/ARUGEN_OS` + `/var/lib/arugen` (selalu ada & writable);
+  `/mnt/<your-disk>` hanya contoh override opsional di README.
+
 ### Added
 - **P5 — NEUTRON (layanan mandiri, rule-based)**: sampler ringan `/proc` (RAM, load,
   suhu, disk, RSS panel) dengan ring buffer ~1 jam; `evaluate()` murni menghasilkan

@@ -64,3 +64,49 @@ test('environment map (bukan list) juga dinormalisasi', () => {
   assert.strictEqual(r.ok, true, r.error);
   assert.deepStrictEqual(r.manifest.environment, [{ key: 'TZ', value: 'Asia/Jakarta' }]);
 });
+
+// ---------- v5.7.2: validasi keamanan compose ----------
+const { validateComposeSafety, isCriticalHostPath } = require('../services/appstore/compose');
+
+test('privileged, cap_add berbahaya, host namespace ditolak', () => {
+  const bad = [
+    'services:\n  a:\n    image: x/y:1\n    privileged: true\n',
+    'services:\n  a:\n    image: x/y:1\n    cap_add:\n      - SYS_ADMIN\n',
+    'services:\n  a:\n    image: x/y:1\n    cap_add:\n      - ALL\n',
+    'services:\n  a:\n    image: x/y:1\n    network_mode: host\n',
+    'services:\n  a:\n    image: x/y:1\n    pid: host\n',
+    'services:\n  a:\n    image: x/y:1\n    ipc: host\n',
+  ];
+  for (const c of bad) {
+    const r = composeToManifest(c);
+    assert.strictEqual(r.ok, false, 'harus ditolak: ' + c);
+    assert.match(r.error, /tidak aman/);
+  }
+});
+
+test('network_mode host hanya boleh untuk template resmi (allowHostNetwork)', () => {
+  const r = composeToManifest('services:\n  a:\n    image: x/y:1\n    network_mode: host\n', { allowHostNetwork: true });
+  assert.strictEqual(r.ok, true, r.error);
+});
+
+test('mount host path kritis ditolak (/, docker.sock, /etc, /proc, /sys)', () => {
+  for (const v of ['/:/host', '/var/run/docker.sock:/var/run/docker.sock', '/etc:/etc', '/proc:/p', '/sys:/s', '/boot:/b', '/dev:/d', '/usr:/u']) {
+    const r = composeToManifest(`services:\n  a:\n    image: x/y:1\n    volumes:\n      - "${v}"\n`);
+    assert.strictEqual(r.ok, false, 'harus ditolak: ' + v);
+  }
+  assert.strictEqual(isCriticalHostPath('/etc/../etc/passwd'), true);
+  assert.strictEqual(isCriticalHostPath('/data/apps/uptime-kuma'), false);
+});
+
+test('volume tanpa host path absolut (named volume) tetap diterima', () => {
+  const r = composeToManifest('services:\n  a:\n    image: x/y:1\n    volumes:\n      - uptime-data:/app/data\n');
+  assert.strictEqual(r.ok, true, r.error);
+});
+
+test('image format injeksi/invalid ditolak, ter-pin diterima', () => {
+  const v = validateComposeSafety({ services: { a: { image: 'x/y; rm -rf /' } } });
+  assert.strictEqual(v.length > 0, true);
+  const d = 'b'.repeat(64);
+  assert.deepStrictEqual(validateComposeSafety({ services: { a: { image: `repo/x:1.2.3@sha256:${d}` } } }), []);
+  assert.deepStrictEqual(validateComposeSafety({ services: { a: { image: 'repo/x:1.2.3' } } }), []);
+});

@@ -35,10 +35,13 @@ async function sh(cmd, args, timeoutMs = 5000) {
 }
 
 // ---------- gateway default (dari /proc/net/route) ----------
+// Dibaca native dari Node (tanpa shell/awk) agar `sh` tidak perlu di allowlist.
 async function detectGateway() {
-  const r = await sh('sh', ['-c', 'awk \'$2=="00000000"{print $3}\' /proc/net/route'], 3000);
-  if (!r.ok || !/^[0-9a-fA-F]{8}$/.test(r.stdout.trim())) return null;
-  const hex = r.stdout.trim();
+  let text = '';
+  try { text = fs.readFileSync('/proc/net/route', 'utf8'); } catch { return null; }
+  const line = text.split('\n').slice(1).find(l => l.trim() && l.trim().split(/\s+/)[1] === '00000000');
+  const hex = line ? line.trim().split(/\s+/)[2] : '';
+  if (!/^[0-9a-fA-F]{8}$/.test(hex)) return null;
   return [parseInt(hex.slice(6, 8), 16), parseInt(hex.slice(4, 6), 16),
           parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(0, 2), 16)].join('.');
 }
@@ -115,6 +118,9 @@ async function port53Conflict(docker) {
 }
 
 // ---------- aktifkan kembali resolv.conf container ke DNS terjangkau ----------
+// Catatan: `sh -c` di sini berjalan DI DALAM container (docker exec), bukan di
+// host, dan `nameserver` hanya berasal dari detectGateway()/konstanta (format IP
+// tervalidasi) — bukan input user. Executor host tetap tanpa `sh`.
 async function ensureContainerDns(docker) {
   const gateway = await detectGateway();
   const nameserver = gateway || '192.168.1.1';

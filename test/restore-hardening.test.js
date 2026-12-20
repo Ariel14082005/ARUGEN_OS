@@ -69,6 +69,17 @@ test('unsafeTarEntry: menolak path absolut & traversal', () => {
   assert.ok(unsafeTarEntry('-', '//etc'));
 });
 
+// v5.7.2 Phase 8: anti-persistensi malware saat restore.
+test('unsafeTarEntry: menolak file persistensi (.service, .sh, cron, authorized_keys)', () => {
+  for (const n of ['evil.service', 'x/evil.service', 'run.sh', 'a/b.sh', 'cron.d/evil',
+                   'etc/crontab', 'rc.local', 'root/.ssh/authorized_keys', 'ld.so.preload']) {
+    assert.ok(unsafeTarEntry('-', n), 'harus tolak: ' + n);
+  }
+  for (const n of ['.env', 'users.json', 'apps/uptime/manifest.json', 'app_data/pihole/etc-pihole/custom.list']) {
+    assert.strictEqual(unsafeTarEntry('-', n), null, 'harus terima: ' + n);
+  }
+});
+
 test('validateTarListing: listing aman lolos, listing jahat ditolak', () => {
   const safe = '-rw-r--r-- r/r 3 2026-09-21 17:44 .env\n' +
     'drwxr-xr-x r/r 0 2026-09-21 17:44 apps\n' +

@@ -113,6 +113,18 @@ Prioritas (paling penting dulu):
       `/api/apps/:id/logs`, `/logs/summary`; tombol Log di UI. Integration
       `test/apps-templates-logs.test.js` (7, termasuk RBAC NEUTRON admin/anonim).
 
+## Batch 6 — v5.8.0 (parity CasaOS)
+
+- [x] Tailscale dari dashboard: status + connect/disconnect (auth key via file
+      0600, admin-only), UI kartu Network, auto-detect di `install.sh`.
+      Unit `test/tailscale.test.js` (7).
+- [x] Katalog app: `uptimekuma`, `speedtest-tracker`, `vaultwarden`, epiphany
+      (opsional, butuh display) — manifest tervalidasi arm64/amd64.
+- [x] Storage safety: `services/mounts.js` (target /mnt|/media, tolak path sistem,
+      traversal, symlink keluar; device block; fs allowlist) + endpoint mount/umount
+      admin-only. Unit `test/mount-guard.test.js` (6).
+
+
 Catatan: perubahan di `server.js` (cache) TIDAK otomatis berlaku pada daemon yang
 berjalan — butuh restart/apply (per safety, restart tidak dilakukan otomatis).
 

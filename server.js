@@ -147,6 +147,13 @@ let ADMIN_HASH = ADMIN_HASH_RAW;
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 const usersMgr = require('./services/users');
 const USERS_INIT = usersMgr.seedFromEnv(ADMIN_HASH); // seed admin default (fail-closed)
+// v5.7.1: MUST_CHANGE_PASSWORD dari installer → tandai admin agar wajib ganti
+// password di dashboard sebelum endpoint lain bisa dipakai.
+const MUST_CHANGE_AT_BOOT = String(process.env.MUST_CHANGE_PASSWORD || '').toLowerCase() === 'true';
+if (MUST_CHANGE_AT_BOOT) {
+  const adminUser = USERS_INIT.find(u => u.role === 'admin');
+  if (adminUser) usersMgr.setMustChange(adminUser.username, true);
+}
 
 const ACCESS_TOKEN_EXPIRY = 15 * 60 * 1000;
 const REFRESH_TOKEN_EXPIRY = 7 * 24 * 60 * 60 * 1000;
@@ -324,7 +331,7 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   validAccessTokens.set(accessToken, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: v.user.role, username: v.user.username, csrf });
   validRefreshTokens.set(refreshToken, { exp: Date.now() + REFRESH_TOKEN_EXPIRY, role: v.user.role, username: v.user.username });
   secLog('LOGIN_OK', `"${uname}" role=${v.user.role}`, req.ip);
-  res.json({ accessToken, refreshToken, csrf, username: v.user.username, role: v.user.role, expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
+  res.json({ accessToken, refreshToken, csrf, username: v.user.username, role: v.user.role, mustChangePassword: usersMgr.mustChange(v.user.username), expiresIn: ACCESS_TOKEN_EXPIRY / 1000 });
 });
 
 app.post('/api/refresh', (req, res) => {
@@ -341,7 +348,7 @@ app.post('/api/refresh', (req, res) => {
   const csrf = generateToken('CF');
   validAccessTokens.set(newAccess, { exp: Date.now() + ACCESS_TOKEN_EXPIRY, role: rec.role, username: rec.username, csrf });
   validRefreshTokens.set(newRefresh, { exp: Date.now() + REFRESH_TOKEN_EXPIRY, role: rec.role, username: rec.username });
-  res.json({ accessToken: newAccess, refreshToken: newRefresh, csrf, username: rec.username, role: rec.role });
+  res.json({ accessToken: newAccess, refreshToken: newRefresh, csrf, username: rec.username, role: rec.role, mustChangePassword: usersMgr.mustChange(rec.username) });
 });
 
 app.use('/api', (req, res, next) => {
@@ -366,6 +373,11 @@ app.use('/api', (req, res, next) => {
     return res.status(401).json({ error: 'Token kedaluwarsa. Gunakan /api/refresh.' });
   }
   req.tokenRec = rec;
+  // v5.7.1: selama password awal belum diganti, hanya endpoint ganti-password
+  // (dan logout) yang boleh dipakai. Frontend menampilkan form ganti password.
+  if (usersMgr.mustChange(rec.username) && !['/change-password', '/logout'].includes(req.path)) {
+    return res.status(403).json({ error: 'Ganti password awal terlebih dahulu.', mustChangePassword: true });
+  }
   // CSRF double-submit: semua mutasi wajib membawa header X-CSRF-Token yang
   // cocok dengan token CSRF yang dikeluarkan saat login/refresh. Ini memberi
   // pertahanan bila token access bocor (form cross-origin tidak bisa set header).
@@ -715,6 +727,49 @@ app.get('/api/services', async (req, res) => {
 // Note: FORMAT disk TIDAK disediakan sebagai fitur default (destructive).
 // ==========================================
 const SMART_OK_RE = /test\s+result.*\b(passed|ok)\b|^\s*(passed|ok)\s*$/im;
+// ---------- Storage Mount / Unmount (v5.8.0, Phase 18) ----------
+app.post('/api/storage/mount', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const mm = require('./services/mounts');
+  const { device, target, fstype } = req.body || {};
+  let dev, tgt, fst;
+  try {
+    dev = mm.validateDevice(device);
+    tgt = mm.validateMountTarget(target);
+    fst = mm.validateFsType(fstype);
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+  // Buat direktori target jika belum ada (aman, tervalidasi di bawah /mnt atau /media)
+  try { fs.mkdirSync(tgt, { recursive: true, mode: 0o755 }); } catch (e) {
+    return res.status(500).json({ error: 'Gagal membuat direktori mount: ' + e.message });
+  }
+  const args = ['mount'];
+  if (fst && fst !== 'auto') args.push('-t', fst);
+  args.push(dev, tgt);
+  const r = await run('mount', args, { timeoutMs: 15000, audit: 'STORAGE_MOUNT', auditLogger: secLog, auditIp: req.ip, label: `mount ${dev} -> ${tgt}` });
+  if (!r.ok) return res.status(500).json({ error: hostExec.formatFailure('mount', args, r) });
+  auditLog('MOUNT_SUCCESS', `${dev}:${tgt}`, req);
+  res.json({ success: true, device: dev, target: tgt });
+});
+
+app.post('/api/storage/umount', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const mm = require('./services/mounts');
+  const { target } = req.body || {};
+  let tgt;
+  try {
+    tgt = mm.validateMountTarget(target);
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+  const args = ['umount', tgt];
+  const r = await run('umount', args, { timeoutMs: 15000, audit: 'STORAGE_UMOUNT', auditLogger: secLog, auditIp: req.ip, label: `umount ${tgt}` });
+  if (!r.ok) return res.status(500).json({ error: hostExec.formatFailure('umount', args, r) });
+  auditLog('UMOUNT_SUCCESS', tgt, req);
+  res.json({ success: true, target: tgt });
+});
+
 app.get('/api/storage', async (req, res) => {
   if (!requireAdmin(req, res)) return; // disk layout/block devices = admin-only (Storage page)
   try {
@@ -1063,6 +1118,53 @@ app.get('/api/network/interfaces', (req, res) => {
     }
     res.json({ success: true, interfaces: out });
   } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ---------- Tailscale (v5.8.0, Phase 15) ----------
+// Status: baca `tailscale status --json` via executor (array argumen).
+app.get('/api/tailscale/status', async (req, res) => {
+  if (!requireAuth(req, res)) return;
+  const ts = require('./services/tailscale');
+  const r = await run('tailscale', ['status', '--json'], { timeoutMs: 5000 });
+  if (!r.ok) {
+    const installed = await run('which', ['tailscale']);
+    return res.json({ success: true, installed: installed.ok, online: false, state: installed.ok ? 'Stopped' : 'NotInstalled' });
+  }
+  const st = ts.parseStatus(r.stdout);
+  res.json({ success: true, installed: true, ...st });
+});
+
+// Up: mode login-browser (URL OAuth) atau auth key (opsional, type=password di UI).
+// Auth key TIDAK pernah di-log atau disimpan plaintext: file 0600 sementara.
+app.post('/api/tailscale/up', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const ts = require('./services/tailscale');
+  const { authKey, hostname } = req.body || {};
+  if (hostname !== undefined) {
+    try { ts.validateHostname(hostname); } catch (e) { return res.status(400).json({ error: e.message }); }
+  }
+  let keyFile = null;
+  const args = ['up', '--accept-dns=false'];
+  if (hostname) args.push('--hostname=' + ts.validateHostname(hostname));
+  if (authKey) {
+    try { keyFile = ts.writeAuthKeyFile(authKey); } catch (e) { return res.status(400).json({ error: e.message }); }
+    args.push('--auth-key=file:' + keyFile);
+  }
+  try {
+    const r = await run('tailscale', args, { timeoutMs: 60000, audit: 'TAILSCALE_UP', auditLogger: secLog, auditIp: req.ip, label: 'tailscale up' + (keyFile ? ' (authkey)' : '') });
+    if (!r.ok) return res.status(500).json({ error: hostExec.formatFailure('tailscale', args, r) });
+    const url = ts.extractLoginUrl(r.stdout) || ts.extractLoginUrl(r.stderr);
+    res.json({ success: true, loginUrl: url });
+  } finally {
+    if (keyFile) ts.removeAuthKeyFile(keyFile);
+  }
+});
+
+app.post('/api/tailscale/down', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const r = await run('tailscale', ['down'], { timeoutMs: 15000, audit: 'TAILSCALE_DOWN', auditLogger: secLog, auditIp: req.ip });
+  if (!r.ok) return res.status(500).json({ error: hostExec.formatFailure('tailscale', ['down'], r) });
+  res.json({ success: true });
 });
 
 app.post('/api/network/vlan', async (req, res) => {
@@ -1434,9 +1536,8 @@ app.get('/api/apps/port-check', async (req, res) => {
 // 3. FILE MANAGER (PATH JAIL — SYMLINK SAFE)
 // ==========================================
 
-function safeRealpath(p) {
-  try { return fs.realpathSync(p); } catch { return path.resolve(p); }
-}
+// Symlink-safe realpath (CWE-22/CWE-61) — lihat services/realpath.js.
+const { safeRealpath } = require('./services/realpath');
 
 // Boundary-safe path check (+ simlink-aware):
 //   resolve -> realpath(target) -> bandingkan ke realpath setiap root.
@@ -1615,7 +1716,7 @@ app.post('/api/change-password', changePwLimiter, async (req, res) => {
   const { oldPassword, newPassword } = req.body || {};
   if (!who || !who.username) return res.status(401).json({ error: 'Sesi tidak valid.' });
   if (!oldPassword || !newPassword) return res.status(400).json({ error: 'Field tidak lengkap.' });
-  if (newPassword.length < 10) return res.status(400).json({ error: 'Password baru minimal 10 karakter.' });
+  if (newPassword.length < 8) return res.status(400).json({ error: 'Password baru minimal 8 karakter.' });
   // Verifikasi + update di users.json (canonical auth) utk user yg login.
   const mv = usersMgr.changePassword(who.username, oldPassword, newPassword);
   if (!mv.ok) {
@@ -1631,6 +1732,17 @@ app.post('/api/change-password', changePwLimiter, async (req, res) => {
     env = env.includes('ADMIN_HASH=') ? env.replace(/^ADMIN_HASH=.*$/m, 'ADMIN_HASH=' + newHash) : env + '\nADMIN_HASH=' + newHash;
     fs.writeFileSync(envPath, env, { mode: 0o600 });
     ADMIN_HASH = newHash; // sinkron untuk kompat
+  }
+  // Flag wajib-ganti sudah false di users.json (changePassword). Sinkronkan .env
+  // agar seed-on-restart tidak menyalakannya lagi. Isi password TIDAK ditulis.
+  if (process.env.MUST_CHANGE_PASSWORD) {
+    const envPath2 = ENV_FILE;
+    if (fs.existsSync(envPath2)) {
+      const e2 = fs.readFileSync(envPath2, 'utf8')
+        .replace(/^MUST_CHANGE_PASSWORD=.*$/m, 'MUST_CHANGE_PASSWORD=false');
+      fs.writeFileSync(envPath2, e2, { mode: 0o600 });
+      process.env.MUST_CHANGE_PASSWORD = 'false';
+    }
   }
   validAccessTokens.clear(); validRefreshTokens.clear();
   secLog('CHANGE_PW_OK', `password ${who.username} diganti & aktif`, req.ip);

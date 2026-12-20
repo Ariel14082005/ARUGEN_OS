@@ -1,0 +1,21 @@
+{
+  "id": "speedtest-tracker",
+  "name": "Speedtest Tracker",
+  "version": "1.6.4",
+  "description": "Catat riwayat kecepatan internet (download/upload/ping) terjadwal dengan grafik.",
+  "icon": "chart",
+  "category": "Monitoring",
+  "architectures": ["arm64", "amd64"],
+  "image": "lscr.io/linuxserver/speedtest-tracker:1.6.4",
+  "ports": [{ "host": "3002", "container": "80/tcp" }],
+  "volumes": [{ "host_suffix": "config", "container": "/config" }],
+  "environment": [
+    { "key": "PUID", "value": "1000" },
+    { "key": "PGID", "value": "1000" },
+    { "key": "APP_URL", "value": "http://localhost:3002" }
+  ],
+  "healthcheck": { "type": "http", "port": 80, "path": "/" },
+  "dependencies": [],
+  "resources": { "memory": "256m" },
+  "note": "APP_KEY dibuat otomatis saat first-run; jangan set manual."
+}

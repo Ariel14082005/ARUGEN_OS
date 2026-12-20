@@ -1,0 +1,20 @@
+{
+  "id": "vaultwarden",
+  "name": "Vaultwarden",
+  "version": "1.32.7",
+  "description": "Server Bitwarden kompatibel, ringan (Rust) untuk password manager tim/keluarga.",
+  "icon": "lock",
+  "category": "Security",
+  "architectures": ["arm64", "amd64"],
+  "image": "vaultwarden/server:1.32.7",
+  "ports": [{ "host": "3003", "container": "80/tcp" }],
+  "volumes": [{ "host_suffix": "data", "container": "/data" }],
+  "environment": [
+    { "key": "SIGNUPS_ALLOWED", "value": "false" },
+    { "key": "WEB_VAULT_ENABLED", "value": "true" }
+  ],
+  "healthcheck": { "type": "http", "port": 80, "path": "/alive" },
+  "dependencies": [],
+  "resources": { "memory": "128m" },
+  "note": "Akses lewat HTTPS (reverse proxy / Tailscale) agar Web Crypto Bitwarden berfungsi."
+}

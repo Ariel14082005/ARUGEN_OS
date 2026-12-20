@@ -34,7 +34,20 @@ function runInstall(docker, opts) {
 
     const cleanup = async () => {
       if (!createdId) return;
-      try { await docker.getContainer(createdId).remove({ force: true }); } catch { /* sudah hilang */ }
+      try {
+        await docker.getContainer(createdId).remove({ force: true });
+      } catch (e) {
+        // 404 = kontainer memang sudah hilang (normal). Alasan lain (EBUSY,
+        // daemon down) berarti artefak tertinggal dan bisa memicu
+        // "name already in use" pada install berikutnya -> jangan diam.
+        const msg = String((e && e.message) || e);
+        const status = (e && e.statusCode) || 0;
+        if (status === 404 || /no such container/i.test(msg)) {
+          console.warn('[appstore] cleanup: kontainer sudah hilang (404):', createdId);
+        } else {
+          console.error('[appstore] cleanup kontainer GAGAL:', createdId, msg);
+        }
+      }
     };
 
     try {

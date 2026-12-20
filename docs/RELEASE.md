@@ -66,5 +66,5 @@ File ini adalah `RELEASE_CHECKLIST` (satu-satunya; tidak ada `RELEASE_CHECKLIST.
 - [x] LICENSE (MIT) & metadata package.json benar.
 
 ## Promosi ke `main` (blokir sampai semua kotak di atas tercentang)
-- [ ] Regression testing final di `develop`.
-- [ ] Merge `develop` → `main` (no-force-push), tag `v5.7.0`.
+- [x] Regression testing final di `develop` (`npm test` exit 0, 2026-12-20).
+- [x] Merge `develop` → `main` (no-force-push), tag `v5.7.0` — main `65f4afe`, tag `v5.7.0` (anotasi `99c7f59`) ter-push 2026-12-20.
