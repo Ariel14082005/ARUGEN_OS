@@ -19,6 +19,11 @@ Status per 2026-12-19 (branch `develop`, v5.7.0-beta). Format:
 
 ## Berikutnya
 
+- [DONE] v5.7.2 security hardening (Phase 1–13): executor tanpa shell, validasi compose,
+      mutex PID, symlink-safe upload, restore anti-persistensi + SHA-256, `npm ci`,
+      Dockerfile/.dockerignore, workflow GHCR multi-arch, `docs/SECURITY.md`.
+- [BLOCKED] Merge `develop` → `main` + tag `v5.7.2` + push (menunggu persetujuan user).
+
 - [DONE] P9 rilis v5.7.0 (2026-12-20): merge `develop`→`main` (`65f4afe`), tag `v5.7.0` ter-push.
 - [BLOCKED] Restart service produksi `arugen-os` untuk mengaktifkan route baru
       (`sudo systemctl restart arugen-os`) — perlu jendela maintenance/approval.
@@ -26,6 +31,6 @@ Status per 2026-12-19 (branch `develop`, v5.7.0-beta). Format:
 - [BLOCKED] Uji ulang `install.sh` pada instance bersih (VM/container) — butuh host target.
 - [TODO] CI GitHub Actions pada commit kandidat (`unit`/`integration`/`audit`) —
       perlu cek hasil di GitHub setelah push (UNOBSERVED dari sini).
-- [TODO] Regression testing final, lalu merge `develop` → `main` + tag `v5.7.0`
+- [ ] Regression testing final, lalu merge `develop` → `main` + tag `v5.7.2`
       (hanya setelah semua item RELEASE.md tercentang; JANGAN promote lebih awal).
 - [PLANNED] Neural inference (profil 2 GB) — lazy/opsional, belum ada model terpaket.

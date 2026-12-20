@@ -145,6 +145,23 @@ sudo bash install.sh
 
 If installation fails, the installer performs an automatic **rollback** (restoring the previous `.env`, `node_modules`, and data).
 
+### Docker (optional)
+
+A prebuilt multi-arch image (amd64/arm64) is published to GHCR on `main`/tags:
+
+```bash
+docker run -d --name arugen-os -p 1808:1808 \
+  -e ADMIN_HASH='<bcrypt hash>' \
+  -v /var/lib/arugen:/var/lib/arugen \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/ariel14082005/arugen_os:latest
+```
+
+Mounting `docker.sock` is what lets the panel manage Pi-hole/app containers — it is
+root-equivalent on the host, so expose the panel only over Tailscale/VPN or an
+HTTPS reverse proxy with extra auth (see `docs/SECURITY.md`). Build locally with
+`docker build -t arugen-os .`.
+
 ## SSH Deploy Key
 
 A public repo needs no key to clone. A read-only deploy key is still useful when

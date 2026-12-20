@@ -6,6 +6,34 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/) dan mengikuti
 
 > Kandidat stabil berikutnya (promosi ke `main` setelah regression testing final).
 
+### Security (v5.7.2) — 20-Phase hardening
+- **Executor tanpa shell (CWE-78)**: `sh` dihapus permanen dari allowlist
+  `services/executor.js`; gateway default dibaca native dari `/proc/net/route`
+  (bukan `sh -c awk`). Unit test menegaskan `run('sh', …)`/`run('bash', …)` ditolak.
+- **Impor compose (CWE-20/CWE-22)**: `validateComposeSafety()` di
+  `services/appstore/compose.js` menolak `privileged: true`, `cap_add` berbahaya
+  (ALL, SYS_ADMIN, NET_ADMIN, …), `network_mode/pid/ipc: host`, mount host path
+  kritis (`/`, `/etc`, `/root`, `/var/run/docker.sock`, `/proc`, `/sys`, `/boot`,
+  `/dev`, `/usr`), traversal `..`, dan format image invalid. 400 dengan pesan spesifik.
+- **File-based mutex (CWE-667)**: lock `data/locks/<name>.lock` (0600, folder 0700)
+  berisi PID; lock dengan PID mati dibersihkan otomatis lalu diambil ulang.
+- **Symlink traversal upload (CWE-22/CWE-61)**: `isPathAllowed` memakai
+  `safeRealpath()` (modul `services/realpath.js`) yang menyelesaikan parent terdekat
+  yang ada; symlink keluar `ARUGEN_DATA_DIR` ditolak.
+- **Backup/restore anti-persistensi (CWE-506)**: restore menolak entri `.service`,
+  `.sh`, `cron.d/*`, `rc.local`, `authorized_keys`, `ld.so.preload`; SHA-256 arsip
+  disimpan sebagai sidecar `<arsip>.sha256` dan diverifikasi saat restore.
+- **Supply chain**: `install.sh` memakai `npm ci --omit=dev` bila lockfile ada
+  (deterministik, anti *dependency confusion*); `npm audit --omit=dev` → 0 vuln.
+- **Cleanup logging**: kegagalan hapus kontainer install tidak lagi senyap
+  (404 → warn, lainnya → error) di `services/appstore/install.js`.
+- **Docker packaging (v5.7.2)**: `Dockerfile` (node:20-alpine, non-root user `node`,
+  data `/var/lib/arugen`, `TERMINAL_ENABLED=false`) + `.dockerignore` (tanpa
+  `.env`/`.git`/`node_modules`/data), dan workflow GitHub Actions
+  `docker-publish.yml` multi-arch (amd64/arm64) ke `ghcr.io/ariel14082005/arugen_os`
+  saat push ke `main`/tag `v*`.
+- **Dokumentasi**: `docs/SECURITY.md` (risiko docker socket + opsi userns-remap).
+
 ### Fixed (v5.7.1 hotfix)
 - **Login awal default + wajib ganti password**: installer kini men-set
   `ADMIN_USER=root`, hash bcrypt dari `root123`, dan `MUST_CHANGE_PASSWORD=true`
