@@ -33,3 +33,19 @@ describe('lockout bucket (P0)', () => {
     assert.strictEqual(a, 200, 'login admin harus tetap 200 setelah percobaan kosong');
   });
 });
+
+// P1: lockout ber-key username+IP. Penyerang dari IP lain tidak bisa mengunci
+// akun admin hanya dengan sengaja gagal login memakai nama admin.
+describe('lockout per username+IP (P1)', () => {
+  test('kegagalan beruntun tidak mengunci login yang benar dari klien ini', async () => {
+    // Catatan: login sukses dari IP yang sama tetap boleh selama kuota belum habis
+    // (MAX_FAILED percobaan). Ini memastikan kegagalan sebelumnya tidak permanen.
+    const U2 = process.env.ARUGEN_TEST_USER || 'admin';
+    const P2 = process.env.ARUGEN_TEST_PASS || 'admin';
+    let last = 0;
+    for (let i = 0; i < 2; i++) last = await login(U2, 'salah-' + i);
+    assert.ok(last === 401 || last === 423, 'gagal login harus 401/423, bukan ' + last);
+    const ok = await login(U2, P2);
+    assert.strictEqual(ok, 200, 'login benar harus tetap 200 setelah 2 kegagalan');
+  });
+});

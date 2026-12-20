@@ -290,20 +290,20 @@ app.get('/api/bootstrap', async (req, res) => {
   res.json({ booting, ready: depsOk, checks, usersSeeded: usersMgr.listUsers().length > 0 });
 });
 
-function checkLock(username) {
+function checkLock(bucketKey) {
   pruneFailedAttempts();
-  const rec = failedAttempts.get(username);
+  const rec = failedAttempts.get(bucketKey);
   if (rec?.lockedUntil && Date.now() < rec.lockedUntil) {
     return `Akun dikunci sementara. Coba lagi dalam ±${Math.ceil((rec.lockedUntil - Date.now()) / 60000)} menit.`;
   }
   return null;
 }
-function registerFail(username) {
+function registerFail(bucketKey) {
   pruneFailedAttempts();
-  const rec = failedAttempts.get(username) || { count: 0 };
+  const rec = failedAttempts.get(bucketKey) || { count: 0 };
   rec.count++;
   if (rec.count >= MAX_FAILED) { rec.lockedUntil = Date.now() + LOCK_DURATION; rec.count = 0; }
-  failedAttempts.set(username, rec);
+  failedAttempts.set(bucketKey, rec);
 }
 
 app.post('/api/login', loginLimiter, async (req, res) => {
@@ -313,18 +313,21 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   // tidak ada kredensial yang bisa valid tanpa username.
   const uname = typeof username === 'string' ? username.trim() : '';
   if (!uname) return res.status(400).json({ error: 'Username dan password wajib diisi.' });
-  const lockMsg = checkLock(uname);
+  // P1: lockout ber-key "username|IP" — penyerang dari IP lain tidak bisa
+  // mengunci akun admin hanya dengan sengaja gagal login memakai nama admin.
+  const failBucket = uname + '|' + req.ip;
+  const lockMsg = checkLock(failBucket);
   if (lockMsg) { secLog('LOGIN_BLOCKED', uname, req.ip); return res.status(423).json({ error: lockMsg }); }
   if (!password || typeof password !== 'string') return res.status(400).json({ error: 'Password wajib diisi.' });
   // RBAC multi-user: verifikasi dari store users (bcrypt; constant-time utk
   // user tak dikenal melalui DUMMY_HASH — anti username enumeration).
   const v = usersMgr.verifyPassword(uname, password, DUMMY_HASH);
   if (!v.ok) {
-    registerFail(uname);
+    registerFail(failBucket);
     secLog('LOGIN_FAIL', `"${uname}"`, req.ip);
     return res.status(401).json({ error: 'Username atau password salah.' });
   }
-  failedAttempts.delete(uname);
+  failedAttempts.delete(failBucket);
   const accessToken = generateToken('AT');
   const refreshToken = generateToken('RT');
   const csrf = generateToken('CF');
@@ -981,7 +984,7 @@ app.post('/api/update/apply', async (req, res) => {
 lease = await jobs.acquire('update', { timeoutMs: 300000, onTimeout: (n, ms) => secLog('JOB_TIMEOUT', `${n} melebihi ${ms}ms`, req.ip) }).catch(() => null);
       if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan (update/pembackup/restore). Coba lagi.' });
       secLog('UPDATE_APPLY', 'mulai update (branch target)', req.ip);
-     const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false });
+     const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false, expectedSha: req.body?.expectedSha });
      validAccessTokens.clear();
      secLog('UPDATE_APPLY_OK', 'update selesai, re-login wajib', req.ip);
      res.json({ success: true, ...r, reLoginRequired: true });

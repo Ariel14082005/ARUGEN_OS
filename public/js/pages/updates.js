@@ -63,10 +63,11 @@ async function applyUpdate() {
   if (upBusy) return;
   const btn = $('upBtn');
   // Ambil SHA target yang akan di-deploy; tanpa SHA jangan tampilkan dialog.
-  let targetSha = null;
+  let targetSha = null, fullSha = null;
   try {
     const st = await api('/api/update/status').then(r => r.json()).catch(() => null);
-    targetSha = st?.upstream ? st.upstream.slice(0, 8) : null;
+    fullSha = st?.upstream || null;
+    targetSha = fullSha ? fullSha.slice(0, 8) : null;
   } catch {}
   if (!targetSha) { toast('❌ SHA target tidak diketahui — update dibatalkan'); return; }
   const ok = await openDialog({
@@ -78,7 +79,7 @@ async function applyUpdate() {
   upBusy = true; if (btn) { btn.disabled = true; btn.textContent = ' Mengupdate…'; }
   toast('⚠ Update berjalan… (server restart)');
   try {
-    const r = await api('/api/update/apply', { method: 'POST', body: JSON.stringify({}) });
+    const r = await api('/api/update/apply', { method: 'POST', body: JSON.stringify({ expectedSha: fullSha }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
     toast('✅ ' + d.message);
