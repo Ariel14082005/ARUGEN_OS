@@ -1,0 +1,56 @@
+services:
+  arugen-sys:
+    # Helper daemon: butuh root untuk SO_PEERCRED & operasi sistem;
+    # dibatasi capability & read-only rootfs kecuali /run.
+    image: arugen/arugen-sys:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+      target: builder   # arugen-sys binary diambil dari stage builder
+    command: ["/usr/local/bin/arugen-sys"]
+    user: "0:0"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SYS_ADMIN
+    read_only: true
+    tmpfs:
+      - /run:noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    restart: unless-stopped
+
+  arugen-os:
+    image: arugen/arugen:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    ports:
+      - "3000:3000"
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /run:noexec,nosuid,size=64m
+      - /DATA:noexec,nosuid,size=1g
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    depends_on:
+      - arugen-sys
+    environment:
+      - ARUGEN_SOCK=/run/arugen-sys.sock
+      - ARUGEN_ALLOW_POWER=0
+      - ARUGEN_DATA_DIR=/DATA
+      - PORT=3000
+      - ARUGEN_BACKEND_URL=http://arugen-sys:3001
+    volumes:
+      - arugen_data:/DATA
+    restart: unless-stopped
+
+volumes:
+  arugen_data:
