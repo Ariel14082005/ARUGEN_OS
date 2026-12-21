@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { APP_DATA_PIHOLE, ENV_FILE } = require('../paths');
+const { setEnvValue } = require('../config');
 
 const HOST_PATH = process.env.PIHOLE_APP_DATA || APP_DATA_PIHOLE;
 const ETC_PIHOLE = path.join(HOST_PATH, 'etc-pihole');
@@ -23,9 +24,9 @@ function resolvePassword() {
   const pw = crypto.randomBytes(18).toString('base64url');
   try {
     let env = fs.existsSync(ENV_PATH) ? fs.readFileSync(ENV_PATH, 'utf8') : '';
-    env = env.includes('PIHOLE_PASSWORD=')
-      ? env.replace(/^PIHOLE_PASSWORD=.*$/m, 'PIHOLE_PASSWORD=' + pw)
-      : env + '\nPIHOLE_PASSWORD=' + pw;
+    // Satu jalur penulisan .env (setEnvValue): key/escape aman dan nilai tidak
+    // ditafsirkan sebagai pola substitusi String.replace ($&, $1).
+    env = setEnvValue(env, 'PIHOLE_PASSWORD', pw);
     fs.writeFileSync(ENV_PATH, env, { mode: 0o600 });
     process.env.PIHOLE_PASSWORD = pw;
   } catch (e) { console.error('[pihole] Tidak bisa tulis password ke .env:', e.message); }

@@ -345,7 +345,8 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   // Percobaan kode salah ikut dihitung ke bucket lockout yang sama.
   if (usersMgr.isTotpEnabled(v.user.username)) {
     const code = typeof req.body?.totp === 'string' ? req.body.totp.trim() : '';
-    if (!totp.verify(usersMgr.getTotpSecret(v.user.username), code)) {
+    const step = totp.verifyStep(usersMgr.getTotpSecret(v.user.username), code);
+    if (step === null || !usersMgr.consumeTotpStep(v.user.username, step).ok) {
       registerFail(failBucket);
       secLog('LOGIN_2FA_FAIL', `"${uname}"`, req.ip);
       return res.status(401).json({ error: 'Kode 2FA salah atau kedaluwarsa.', need2fa: true });
@@ -1763,7 +1764,8 @@ app.post('/api/2fa/enable', (req, res) => {
   const secret = usersMgr.getTotpSecret(who.username);
   if (!secret) return res.status(400).json({ error: 'Jalankan setup 2FA terlebih dahulu.' });
   // Kode wajib valid SEBELUM diaktifkan (mencegah terkunci di luar akun sendiri).
-  if (!totp.verify(secret, code)) return res.status(400).json({ error: 'Kode salah. Periksa jam perangkat dan coba lagi.' });
+  const step = totp.verifyStep(secret, code);
+  if (step === null || !usersMgr.consumeTotpStep(who.username, step).ok) return res.status(400).json({ error: 'Kode salah. Periksa jam perangkat dan coba lagi.' });
   const r = usersMgr.enableTotp(who.username);
   if (!r.ok) return res.status(400).json({ error: r.error });
   secLog('2FA_ENABLED', who.username, req.ip);
@@ -1776,7 +1778,8 @@ app.post('/api/2fa/disable', (req, res) => {
   const secret = usersMgr.getTotpSecret(who.username);
   if (!secret || !usersMgr.isTotpEnabled(who.username)) return res.status(400).json({ error: '2FA tidak aktif.' });
   // Nonaktif butuh kode valid: password saja tidak cukup.
-  if (!totp.verify(secret, code)) return res.status(400).json({ error: 'Kode 2FA salah.' });
+  const step = totp.verifyStep(secret, code);
+  if (step === null || !usersMgr.consumeTotpStep(who.username, step).ok) return res.status(400).json({ error: 'Kode 2FA salah.' });
   usersMgr.disableTotp(who.username);
   secLog('2FA_DISABLED', who.username, req.ip);
   res.json({ success: true, enabled: false });

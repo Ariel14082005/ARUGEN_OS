@@ -253,4 +253,20 @@ function isTotpEnabled(username) {
   return !!(u && u.totpEnabled);
 }
 
-module.exports = { MAX_USERS, DEFAULT_PASSWORD, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, setMustChange, mustChange, totpState, setTotpPending, enableTotp, disableTotp, getTotpSecret, isTotpEnabled, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };
+// Anti-replay (RFC 6238 §5.2): counter terakhir yang sudah dipakai disimpan
+// per user, sehingga kode yang sama tidak bisa dipakai dua kali selama
+// jendela ±1 langkah masih menerimanya (hingga ~90 detik).
+function consumeTotpStep(username, step) {
+  const raw = loadRaw(); const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user) return { ok: false, error: 'User tidak ditemukan.' };
+  if (step === null) return { ok: false, error: 'Kode tidak valid.' };
+  if (typeof user.lastTotpStep === 'number' && step <= user.lastTotpStep) {
+    return { ok: false, error: 'Kode sudah dipakai. Tunggu kode berikutnya.' };
+  }
+  user.lastTotpStep = step; user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+module.exports = { MAX_USERS, DEFAULT_PASSWORD, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, setMustChange, mustChange, totpState, setTotpPending, enableTotp, disableTotp, getTotpSecret, isTotpEnabled, consumeTotpStep, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };
