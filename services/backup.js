@@ -83,7 +83,23 @@ function applyRetention() {
   }
 }
 
+let backupInFlight = null;
 async function createBackup() {
+  // Mutex: tick scheduler + backup manual (atau double-click UI) tidak boleh
+  // berjalan paralel — timestamp detik-sama menimpa arsip & sidecar checksum
+  // jadi yatim. Panggilan kedua menunggu yang pertama lalu membuat arsip baru.
+  while (backupInFlight) { try { await backupInFlight; } catch {} }
+  let release;
+  backupInFlight = new Promise(r => { release = r; });
+  try {
+    return await doCreateBackup();
+  } finally {
+    release();
+    backupInFlight = null;
+  }
+}
+
+async function doCreateBackup() {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const name = 'arugen-backup-' + ts + '.tar.gz';
