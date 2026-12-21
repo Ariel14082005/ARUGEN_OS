@@ -124,6 +124,11 @@ function list() { return load(); }
 function setJob(id, expr, kind = 'backup', enabled = true) {
   if (!isValidExpr(expr)) return { ok: false, error: 'Format crontab tidak valid (5 field).' };
   if (!HANDLERS[kind]) return { ok: false, error: 'Jenis job tidak dikenal.' };
+  // Key '__proto__' pada objek JSON biasa tidak tersimpan sebagai properti
+  // sendiri dan 'constructor'/'prototype' menimpa prototype chain.
+  if (!/^[a-zA-Z0-9_.-]{1,40}$/.test(String(id)) || ['__proto__', 'constructor', 'prototype'].includes(id)) {
+    return { ok: false, error: 'ID job tidak valid.' };
+  }
   const all = load();
   all[id] = { ...(all[id] || {}), id, expr: expr.trim(), kind, enabled, updatedAt: Date.now() };
   save(all);

@@ -2005,6 +2005,11 @@ app.post('/api/scheduler', (req, res) => {
   if (!requireAdmin(req, res)) return;
   const { kind = 'backup', expr, enabled = true } = req.body || {};
   const id = String(req.body?.id || kind).slice(0, 40);
+  // id dipakai sebagai key JSON dan path di log; tanpa batasan, 'id' seperti
+  // '__proto__' atau 'constructor' merusak objek jadwal (prototype pollution).
+  if (!/^[a-zA-Z0-9_.-]{1,40}$/.test(id) || id === '__proto__' || id === 'constructor' || id === 'prototype') {
+    return res.status(400).json({ error: 'ID job tidak valid.' });
+  }
   const r = scheduler.setJob(id, expr, kind, !!enabled);
   if (!r.ok) return res.status(400).json({ error: r.error });
   secLog('SCHEDULE_SET', `${id} ${expr}`, req.ip);

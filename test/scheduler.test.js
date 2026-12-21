@@ -27,6 +27,20 @@ test('scheduler: menolak field di luar rentang / langkah nol / rentang terbalik'
   assert.strictEqual(scheduler.isValidExpr('a * * * *'), false);    // bukan angka
 });
 
+test('scheduler: setJob menolak id berbahaya (prototype pollution)', () => {
+  const tmp = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'arugen-sched-'));
+  process.env.ARUGEN_CRON_FILE = tmp + '/schedules.json';
+  delete require.cache[require.resolve('../services/scheduler')];
+  const sch = require('../services/scheduler');
+  for (const bad of ['__proto__', 'constructor', 'prototype', 'a/b', '', 'x'.repeat(41)]) {
+    const r = sch.setJob(bad, '0 3 * * *', 'backup', true);
+    assert.strictEqual(r.ok, false, 'id harus ditolak: ' + JSON.stringify(bad));
+  }
+  const ok = sch.setJob('backup-harian', '0 3 * * *', 'backup', true);
+  assert.strictEqual(ok.ok, true, ok.error);
+  require('fs').rmSync(tmp, { recursive: true, force: true });
+});
+
 test('scheduler: pencocokan waktu', () => {
   const d = new Date(2026, 0, 5, 3, 0); // 5 Jan 2026 03:00, Senin
   assert.strictEqual(scheduler.matches('0 3 * * *', d), true);
