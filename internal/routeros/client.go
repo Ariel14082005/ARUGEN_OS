@@ -134,6 +134,9 @@ func (c *Client) Post(ctx context.Context, menu string, payload map[string]any) 
 	if !Allowed(menu) {
 		return nil, ErrNotAllowed
 	}
+	if c.HTTP == nil {
+		c.HTTP = http.DefaultClient
+	}
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err

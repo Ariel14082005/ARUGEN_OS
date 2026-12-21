@@ -63,6 +63,28 @@ func List(ctx context.Context) ([]Container, error) {
 	return list, nil
 }
 
+// validName membatasi nama container/ID ke karakter yang sah.
+// Wajib: argv tanpa shell tetap rentan argument injection bila nama
+// berawalan '-' (mis. "docker logs --tail 100 -rf" dibaca sebagai flag).
+func validName(name string) bool {
+	if name == "" || len(name) > 128 {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '_' || c == '.' || c == '-':
+			if i == 0 {
+				return false // tidak boleh berawalan '-', '_', atau '.'
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // Action hanya start/stop/restart (remove tidak diekspos tanpa konfirmasi UI).
 func Action(ctx context.Context, name, action string) error {
 	switch action {
@@ -70,7 +92,7 @@ func Action(ctx context.Context, name, action string) error {
 	default:
 		return errors.New("aksi tidak diizinkan: " + action)
 	}
-	if name == "" || len(name) > 128 {
+	if !validName(name) {
 		return errors.New("nama container tidak valid")
 	}
 	_, err := run(ctx, action, name)
@@ -79,6 +101,9 @@ func Action(ctx context.Context, name, action string) error {
 
 // Logs mengambil N baris terakhir log container.
 func Logs(ctx context.Context, name string, lines int) (string, error) {
+	if !validName(name) {
+		return "", errors.New("nama container tidak valid")
+	}
 	if lines <= 0 || lines > 500 {
 		lines = 100
 	}

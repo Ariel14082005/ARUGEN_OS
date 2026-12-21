@@ -84,6 +84,18 @@ func TestAllowedCategories(t *testing.T) {
 	}
 }
 
+func TestPostWithNilHTTPClient(t *testing.T) {
+	// Client dirakit lewat struct literal (HTTP nil) tidak boleh panic.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"status": "done"})
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL + "/rest", Username: "u", Password: "p"}
+	if _, err := c.Post(context.Background(), "/tool/ping", map[string]any{"address": "1.1.1.1"}); err != nil {
+		t.Fatalf("Post dengan HTTP nil harus memakai default client: %v", err)
+	}
+}
+
 func TestRedactedURL(t *testing.T) {
 	c := New("https://admin:rahasia@10.0.0.1:443/rest", "a", "b")
 	if strings.Contains(c.RedactedURL(), "rahasia") {

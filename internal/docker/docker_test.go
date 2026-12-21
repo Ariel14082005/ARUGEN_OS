@@ -16,6 +16,22 @@ func TestActionValidation(t *testing.T) {
 	}
 }
 
+func TestNameValidation(t *testing.T) {
+	ctx := context.Background()
+	// Nama berawalan '-' bisa dibaca CLI sebagai flag (argument injection).
+	for _, bad := range []string{"-rf", "--help", "", "-", ".hidden", "a b", "x;rm", "ok\n"} {
+		if err := Action(ctx, bad, "start"); err == nil {
+			t.Errorf("Action(%q) harus ditolak", bad)
+		}
+		if _, err := Logs(ctx, bad, 10); err == nil {
+			t.Errorf("Logs(%q) harus ditolak", bad)
+		}
+	}
+	if !validName("arugen-pihole_1.2") {
+		t.Error("nama container normal harus diterima")
+	}
+}
+
 func TestListWithoutDocker(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()) // paksa docker tidak ditemukan
 	_, err := List(context.Background())
