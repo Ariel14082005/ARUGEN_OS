@@ -9,12 +9,26 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var ErrChecksumMismatch = errors.New("checksum binary tidak cocok: update dibatalkan")
 
 // VerifyFile memastikan SHA-256 file sama dengan expected (heksadesimal).
 func VerifyFile(path, expected string) error {
+	// Checksum kosong/aneh tidak boleh dianggap cocok: fail-closed. Tanpa ini,
+	// SHA yang tidak tersedia (string kosong) akan dibandingkan dengan digest
+	// nyata dan selalu gagal, tapi pesannya menyesatkan; lebih buruk lagi
+	// kalau kelak ada jalur yang melewati perbandingan saat expected == "".
+	expected = strings.TrimSpace(expected)
+	if len(expected) != 64 {
+		return ErrChecksumMismatch
+	}
+	for _, c := range expected {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return ErrChecksumMismatch
+		}
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return err
