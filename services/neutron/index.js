@@ -59,7 +59,7 @@ function readTemp() {
 
 function readDisk() {
   try {
-    const s = fs.statfsSync(require('./paths').DATA_DIR);
+    const s = fs.statfsSync(require('../paths').DATA_DIR);
     const used = (s.blocks - s.bfree) * s.bsize, total = s.blocks * s.bsize;
     return total ? Math.round((used / total) * 100) : null;
   } catch { return null; }
