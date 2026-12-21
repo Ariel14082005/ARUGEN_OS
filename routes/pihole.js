@@ -187,7 +187,8 @@ module.exports = function createPiholeRouter(deps) {
   app.post('/api/pihole/config', async (req, res) => {
     const { url, password } = req.body || {};
     if (!url) return res.status(400).json({ error: 'URL Pi-hole wajib diisi' });
-    PH.url = url;
+    try { PH.url = phCfg.validatePiholeUrl(url); }
+    catch (e) { return res.status(400).json({ error: e.message }); }
     if (password) PH.pass = password;
     phSaveEnv(PH.url, PH.pass);
     PH.sid = null;
