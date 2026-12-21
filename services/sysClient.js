@@ -24,6 +24,9 @@ function call(method, params = {}, opts = {}) {
     });
     client.on('data', (d) => {
       buf += d.toString();
+      // Batasi buffer: daemon yang mengirim data tanpa newline tidak boleh
+      // menghabiskan RAM (target < 500 MB di STB 2 GB).
+      if (buf.length > 1 << 20) return finish({ available: true, ok: false, error: 'Respons daemon terlalu besar.' });
       const nl = buf.indexOf('\n');
       if (nl === -1) return;
       try {

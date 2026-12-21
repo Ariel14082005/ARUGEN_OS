@@ -41,3 +41,21 @@ test('sysClient: roundtrip JSON-RPC lewat socket palsu', async () => {
   assert.strictEqual(r2.code, -32601);
   await new Promise(r => srv2.close(r));
 });
+
+test('sysClient: respons tanpa newline dibatasi (tidak menghabiskan RAM)', async () => {
+  const sock = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-sock-')), 'big.sock');
+  const srv = net.createServer((c) => {
+    c.on('error', () => {});
+    c.on('data', () => {
+      // Kirim potongan besar tanpa newline, berulang.
+      const chunk = 'x'.repeat(256 * 1024);
+      const t = setInterval(() => { try { c.write(chunk); } catch {} }, 5);
+      c.on('close', () => clearInterval(t));
+    });
+  });
+  await new Promise(r => srv.listen(sock, r));
+  const r = await sysClient.call('storage.info', {}, { socket: sock, timeout: 5000 });
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /terlalu besar/);
+  await new Promise(r => srv.close(r));
+});
