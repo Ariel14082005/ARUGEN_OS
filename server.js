@@ -1038,8 +1038,8 @@ lease = await jobs.acquire('update', { timeoutMs: 300000, onTimeout: (n, ms) => 
 // ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
 // ==========================================
-const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;
-const VLAN_NAME_RE = /^[a-zA-Z0-9._-]{1,28}\.[0-9]{1,4}$/;
+const IFNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/; // tidak boleh berawalan '.'/'-' (argv injection)
+const VLAN_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,27}\.[0-9]{1,4}$/;
 
 
 app.get('/api/system/uptime', async (req, res) => {
