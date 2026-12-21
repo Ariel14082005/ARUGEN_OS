@@ -183,6 +183,9 @@ function unsafeTarEntry(mode, nameRaw) {
   const hasDotDot = name.split('/').some(seg => seg === '..');
   if (abs) return 'path absolut: ' + name;
   if (hasDotDot) return 'path traversal (..): ' + name;
+  // Kontrol/escape di nama bisa menyamarkan path di log atau mengacaukan
+  // penanganan path berikutnya (NUL memotong string di syscall).
+  if (/[\u0000-\u001f\u007f]/.test(name)) return 'nama entri mengandung karakter kontrol: ' + JSON.stringify(name);
   const m0 = String(mode || '')[0] || '';
   if (m0 !== '-' && m0 !== 'd') return 'entri non-regular (' + m0 + '): ' + name;
   if (m0 === '-') {
