@@ -18,9 +18,14 @@ async function hexec(container, cmd, timeoutMs = 60000) {
   const stream = await exec.start();
   const out = await new Promise((resolve) => {
     let buf = '';
-    const t = setTimeout(() => { try { stream.destroy(); } catch {} }, timeoutMs);
+    // Timeout WAJIB me-resolve promise. Sebelumnya hanya stream.destroy()
+    // yang dipanggil, dan destroy() memancarkan 'close' (bukan 'end') —
+    // sehingga promise menggantung selamanya dan request HTTP ikut menggantung.
+    const t = setTimeout(() => { try { stream.destroy(); } catch {} resolve(buf); }, timeoutMs);
     stream.on('data', d => { buf += d; });
     stream.on('end', () => { clearTimeout(t); resolve(buf); });
+    stream.on('close', () => { clearTimeout(t); resolve(buf); });
+    stream.on('error', () => { clearTimeout(t); resolve(buf); });
   });
   return out;
 }
