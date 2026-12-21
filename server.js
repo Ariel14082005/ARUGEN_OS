@@ -1376,7 +1376,11 @@ app.post('/api/apps/install', async (req, res) => {
       const vol = (m.volumes || []).find(v => !v.system && s.target.startsWith(v.container));
       if (!vol || !fs.existsSync(src)) continue;
       const rel = s.target.slice(vol.container.length).replace(/^\/+/, '');
-      const dest = path.join(baseHost, vol.host_suffix || 'data', rel);
+      // Path traversal: target `/config/../../etc/x` lolos startsWith(vol.container)
+      // dan path.join akan keluar dari baseHost -> tulis file host di luar sandbox.
+      if (rel.split('/').includes('..')) { secLog('APP_SEED_DENY', `${appId}: seed target traversal ${s.target}`, req.ip); continue; }
+      const dest = path.resolve(baseHost, vol.host_suffix || 'data', rel);
+      if (!dest.startsWith(path.resolve(baseHost) + path.sep)) { secLog('APP_SEED_DENY', `${appId}: seed keluar dari app dir ${s.target}`, req.ip); continue; }
       if (fs.existsSync(dest)) continue;
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.copyFileSync(src, dest);
