@@ -22,12 +22,21 @@ func (c CPUStat) Total() uint64 {
 func (c CPUStat) Busy() uint64 { return c.Total() - c.Idle - c.IOWait }
 
 // Percent menghitung pemakaian CPU antara dua sampel.
+// Counter /proc/stat bisa ter-reset (hotplug CPU, container restart) sehingga
+// cur < prev: selisih uint64 membungkus dan hasilnya bisa negatif/raksasa.
 func Percent(prev, cur CPUStat) float64 {
-	dt := cur.Total() - prev.Total()
-	if dt == 0 {
+	if cur.Total() <= prev.Total() || cur.Busy() < prev.Busy() {
 		return 0
 	}
-	return float64(cur.Busy()-prev.Busy()) / float64(dt) * 100
+	dt := cur.Total() - prev.Total()
+	p := float64(cur.Busy()-prev.Busy()) / float64(dt) * 100
+	if p < 0 {
+		return 0
+	}
+	if p > 100 {
+		return 100
+	}
+	return p
 }
 
 func ReadCPU() (CPUStat, error) {
@@ -98,11 +107,20 @@ func ReadMem() (MemInfo, error) {
 }
 
 // Used = Total - Available (sama dengan cara `free` menghitung).
+// Dijepit: Available bisa sesaat lebih besar dari Total (pembacaan parsial),
+// dan uint64 underflow akan menghasilkan nilai raksasa.
 func (m MemInfo) Used() uint64 {
 	if m.Available > 0 {
+		if m.Available >= m.Total {
+			return 0
+		}
 		return m.Total - m.Available
 	}
-	return m.Total - m.Free - m.Buffers - m.Cached
+	sum := m.Free + m.Buffers + m.Cached
+	if sum >= m.Total {
+		return 0
+	}
+	return m.Total - sum
 }
 
 func (m MemInfo) Percent() float64 {
