@@ -118,7 +118,9 @@ async function port53Conflict(docker) {
     return { conflict: foreign.length > 0, owners, probe };
   } catch (err) {
     // Gagal probe? laporkan sebagai mencurigakan, bukan asumsi aman.
-    return { conflict: false, owners: [], error: err.message, probeUncertain: true };
+    // conflict:true (bukan false) + probeUncertain agar state machine
+    // menampilkan PORT_CONFLICT dengan detail error, bukan diam-diam "aman".
+    return { conflict: true, owners: [], error: err.message, probeUncertain: true };
   }
 }
 
