@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const net = require('net');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
@@ -55,7 +56,18 @@ async function active() {
 
 function sanitizeAddr(s, field) {
   const val = String(s || '').trim();
+  // Karakter saja tidak cukup: iptables hanya menerima IP atau CIDR. Nilai
+  // seperti '::::' atau '1.2.3.4/999' dulu lolos lalu gagal saat apply
+  // (aturan deny diam-diam tidak terpasang). Validasi bentuknya sekarang.
   if (!/^[0-9a-fA-F:.\/]+$/.test(val)) return { ok: false, error: `${field} tidak valid` };
+  const [addr, prefix, ...rest] = val.split('/');
+  const family = net.isIP(addr);
+  if (!family || rest.length) return { ok: false, error: `${field} bukan alamat IP valid` };
+  if (prefix !== undefined) {
+    const p = Number(prefix);
+    const max = family === 4 ? 32 : 128;
+    if (!/^\d{1,3}$/.test(prefix) || p > max) return { ok: false, error: `${field} prefix CIDR tidak valid` };
+  }
   return { ok: true, value: val };
 }
 
@@ -145,4 +157,4 @@ async function activeInInput(run = runIptables) {
   } catch { return false; }
 }
 
-module.exports = { load, save, apply, active, validRule, defaults, CHAIN, RULES_FILE };
+module.exports = { load, save, apply, active, validRule, sanitizeAddr, defaults, CHAIN, RULES_FILE };

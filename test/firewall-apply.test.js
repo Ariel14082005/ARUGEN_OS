@@ -123,4 +123,15 @@ describe('firewall apply() — kejujuran laporan', () => {
     assert.strictEqual(fs.readFileSync(path.join(TMP, 'rules.json'), 'utf8'), before,
       'apply() hanya menyentuh iptables, tidak boleh mengubah rules.json');
   });
+
+  test('sanitizeAddr: hanya IP/CIDR valid yang lolos', () => {
+    for (const ok of ['192.168.1.10', '10.0.0.0/8', '::1', 'fe80::/10', '2001:db8::1']) {
+      assert.strictEqual(fw.sanitizeAddr(ok, 'source').ok, true, 'harus terima ' + ok);
+    }
+    // Nilai ini dulu LOLOS (hanya cek karakter) lalu gagal di iptables saat apply.
+    for (const bad of ['::::', '1.2.3.4/999', '999.1.1.1', '1.2.3', '1.2.3.4/8/8', 'deadbeef', '1.2.3.4/']) {
+      assert.strictEqual(fw.sanitizeAddr(bad, 'source').ok, false, 'harus tolak ' + bad);
+    }
+    assert.strictEqual(fw.sanitizeAddr('1.1.1.1; rm -rf /', 'source').ok, false);
+  });
 });
