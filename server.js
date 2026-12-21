@@ -119,8 +119,14 @@ app.get('/', (req, res) => {
 // Delegasi ke Central Command Executor (7.5.1) — allowlist binary + arg array.
 const hostExecMod = require('./services/executor');
 const hostExec = hostExecMod.run;
-async function run(cmd, args, timeoutMs = 5000) {
-  const r = await hostExec(cmd, args, { timeoutMs });
+async function run(cmd, args, opts = 5000) {
+  // Pemanggil lama mengirim angka (timeout), pemanggil mount/umount mengirim
+  // objek opsi { timeoutMs, audit, auditLogger, auditIp, label }. Sebelumnya
+  // objek itu diteruskan sebagai timeoutMs sehingga execFile melempar
+  // "timeout argument must be of type number" dan mount/umount SELALU gagal.
+  const o = typeof opts === 'number' ? { timeoutMs: opts } : { ...(opts || {}) };
+  if (!Number.isFinite(o.timeoutMs)) o.timeoutMs = 5000;
+  const r = await hostExec(cmd, args, { ...o, timeoutMs: o.timeoutMs });
   if (r.ok) return { ok: true, stdout: r.stdout };
   const error = hostExecMod.formatFailure(cmd, args, r);
   // Kegagalan command privileged HARUS ada di security log. Hook audit di
