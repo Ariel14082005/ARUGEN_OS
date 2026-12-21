@@ -117,6 +117,31 @@ func safeJoin(dst, name string) (string, error) {
 	return full, nil
 }
 
+// ensureNoSymlinkParent memastikan tidak ada komponen path (di bawah dst)
+// yang berupa symlink. Tanpa ini, entri tar berurutan bisa dulu membuat
+// symlink ke luar lalu menulis file lewat symlink tersebut (tar-slip).
+func ensureNoSymlinkParent(dst, target string) error {
+	rel, err := filepath.Rel(dst, filepath.Dir(target))
+	if err != nil || rel == "." {
+		return nil
+	}
+	cur := dst
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return ErrUnsafeEntry
+		}
+	}
+	return nil
+}
+
 // Extract memulihkan arsip ke dstDir. expectedSha (opsional) diverifikasi dulu.
 // Entri berbahaya membatalkan seluruh proses SEBELUM penulisan entri itu.
 func Extract(archive, dstDir, expectedSha string) error {
@@ -158,6 +183,9 @@ func Extract(archive, dstDir, expectedSha string) error {
 		}
 		target, err := safeJoin(dst, hdr.Name)
 		if err != nil {
+			return err
+		}
+		if err := ensureNoSymlinkParent(dst, target); err != nil {
 			return err
 		}
 		switch hdr.Typeflag {

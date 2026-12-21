@@ -71,3 +71,29 @@ func TestExtractRejectsTraversal(t *testing.T) {
 		t.Error("file tidak boleh tertulis di luar tujuan")
 	}
 }
+
+func TestExtractRejectsSymlinkThenWrite(t *testing.T) {
+	// Tar-slip: entri 1 membuat symlink "sub" -> "inner" (lolos safeJoin),
+	// entri 2 menulis "sub/evil.txt". Secara leksikal path aman, tetapi
+	// penulisan sesungguhnya melewati symlink. Ekstraksi harus menolak.
+	archive := filepath.Join(t.TempDir(), "evil.tar.gz")
+	f, _ := os.Create(archive)
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	tw.WriteHeader(&tar.Header{Name: "inner/", Typeflag: tar.TypeDir, Mode: 0o755})
+	tw.WriteHeader(&tar.Header{Name: "sub", Typeflag: tar.TypeSymlink, Linkname: "inner"})
+	payload := []byte("pwned")
+	tw.WriteHeader(&tar.Header{Name: "sub/evil.txt", Mode: 0o644, Size: int64(len(payload)), Typeflag: tar.TypeReg})
+	tw.Write(payload)
+	tw.Close()
+	gz.Close()
+	f.Close()
+
+	dst := filepath.Join(t.TempDir(), "r")
+	if err := Extract(archive, dst, ""); err == nil {
+		t.Fatal("penulisan lewat parent symlink harus ditolak")
+	}
+	if _, err := os.Lstat(filepath.Join(dst, "inner", "evil.txt")); err == nil {
+		t.Error("file tertulis lewat symlink (tar-slip)")
+	}
+}
