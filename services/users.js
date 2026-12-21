@@ -245,7 +245,11 @@ function disableTotp(username) {
 
 function getTotpSecret(username) {
   const u = findByUsername(username);
-  return u && u.totpEnabled ? u.totpSecret : (u && u.totpSecret) || null;
+  // Hanya secret milik 2FA yang SUDAH aktif boleh dipakai untuk verifikasi
+  // login. Secret yang masih pending (belum dikonfirmasi lewat kode pertama)
+  // tidak boleh: pemiliknya belum membuktikan kepemilikan, jadi memakainya
+  // untuk login berarti 2FA "menyala" tanpa pernah di-setup.
+  return u && u.totpEnabled ? u.totpSecret : null;
 }
 
 function isTotpEnabled(username) {
