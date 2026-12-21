@@ -37,11 +37,37 @@ function fieldMatch(expr, value, min, max) {
   return false;
 }
 
+// Validasi satu field crontab terhadap batas [min,max]. Menolak nilai di luar
+// rentang (mis. '99' pada menit), langkah 0 ('*/0' -> modulo nol, job tidak
+// pernah jalan diam-diam) dan rentang terbalik ('5-1').
+function validField(expr, min, max) {
+  for (const part of String(expr).split(',')) {
+    const [range, stepStr] = part.split('/');
+    if (stepStr !== undefined) {
+      if (!/^\d+$/.test(stepStr)) return false;
+      const step = parseInt(stepStr, 10);
+      if (step < 1 || step > max - min + 1) return false;
+    }
+    let lo, hi;
+    if (range === '*') { lo = min; hi = max; }
+    else if (range.includes('-')) {
+      const [a, b] = range.split('-');
+      if (!/^\d+$/.test(a) || !/^\d+$/.test(b)) return false;
+      lo = Number(a); hi = Number(b);
+    } else {
+      if (!/^\d+$/.test(range)) return false;
+      lo = hi = Number(range);
+    }
+    if (lo < min || hi > max || lo > hi) return false;
+  }
+  return true;
+}
+
 function isValidExpr(expr) {
   const f = String(expr || '').trim().split(/\s+/);
   if (f.length !== 5) return false;
   const bounds = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 6]];
-  return f.every((x, i) => x === '*' || /^[0-9*/,\-]+$/.test(x) && fieldMatch(x, bounds[i][0], bounds[i][0], bounds[i][1]) !== null);
+  return f.every((x, i) => validField(x, bounds[i][0], bounds[i][1]));
 }
 
 function matches(expr, d) {
