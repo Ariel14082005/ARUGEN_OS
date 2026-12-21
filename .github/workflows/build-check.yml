@@ -36,7 +36,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci --ignore-scripts || npm install --no-audit --no-fund
+      # npm ci saja: fallback `npm install` bisa diam-diam menyelesaikan
+      # dependency berbeda dari lockfile (supply-chain drift) saat npm ci gagal.
+      - run: npm ci --ignore-scripts
       - run: npm run test:unit
 
   go-build:
