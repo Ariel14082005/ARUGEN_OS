@@ -88,7 +88,21 @@ const HANDLERS = {
   }
 };
 
+let ticking = false;
 async function tick(now = new Date()) {
+  // Guard konkurensi: interval 60 detik bisa menumpuk tick ketika handler
+  // (backup) berjalan > 60 detik. Tick berikutnya harus di-skip, bukan
+  // menjalankan job yang sama dua kali paralel (race baca-tulis lastRun).
+  if (ticking) return load();
+  ticking = true;
+  try {
+    return await tickInner(now);
+  } finally {
+    ticking = false;
+  }
+}
+
+async function tickInner(now = new Date()) {
   const all = load();
   const stamp = now.toISOString().slice(0, 16); // resolusi menit
   let changed = false;
