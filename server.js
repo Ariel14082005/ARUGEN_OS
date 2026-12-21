@@ -46,6 +46,7 @@ const { DATA_DIR, APP_DATA, ALLOWED_ROOTS } = require('./services/paths');
 // Phase 8.5: mutex in-process untuk serialisasi operasi privileged (update/
 // backup/restore/reboot). Dilibatkan di route, bukan module-level side effect.
 const jobs = require('./services/jobs');
+const { setEnvValue } = require('./services/config');
 
 // Helper: tulis/update nilai pada file .env (pakai konvensi KEY=value, aman dari injeksi)
 const ENV_FILE = require('./services/paths').ENV_FILE;
@@ -58,9 +59,7 @@ function fs_appendEnv(key, value) {
   const clean = String(value).replace(/[\r\n]/g, '');
   let content = '';
   try { content = fs.readFileSync(ENV_FILE, 'utf8'); } catch {}
-  const re = new RegExp('^' + key + '=.*$', 'm');
-  if (re.test(content)) content = content.replace(re, key + '=' + clean);
-  else content += (content ? '\n' : '') + key + '=' + clean + '\n';
+  content = setEnvValue(content, key, clean);
   fs.writeFileSync(ENV_FILE, content, { mode: 0o600 });
   process.env[key] = clean;
   return true;
