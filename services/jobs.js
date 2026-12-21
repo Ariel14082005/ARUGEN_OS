@@ -22,7 +22,10 @@ const path = require('path');
 const { DATA_DIR } = require('./paths');
 
 const LOCK_DIR = process.env.ARUGEN_LOCK_DIR || path.join(DATA_DIR, 'locks');
-const STALE_MS = 6 * 60 * 60 * 1000; // absolut: lock >6 jam dianggap basi
+// Lock dari HOST lain (data dir bisa dibagi/NFS) tidak bisa diperiksa lewat
+// PID lokal: PID 1234 di host A mungkin mati, tapi di host B itu PID kita
+// sendiri yang hidup. Batas waktu berbasis ts dipakai untuk kasus ini.
+const STALE_MS = Number(process.env.ARUGEN_LOCK_STALE_MS) || 30 * 60 * 1000;
 
 function lockFile(name) {
   if (!/^[a-zA-Z0-9_.-]+$/.test(name)) throw new Error('Nama lock invalid: ' + name);
@@ -36,7 +39,13 @@ function readLock(file) {
   let rec;
   try { rec = JSON.parse(raw); } catch { return { stale: true, reason: 'corrupt' }; }
   if (!rec || typeof rec.pid !== 'number') return { stale: true, reason: 'invalid' };
-  if (Date.now() - (rec.ts || 0) > STALE_MS) return { stale: true, reason: 'expired' };
+  const age = Date.now() - (rec.ts || 0);
+  if (age > STALE_MS) return { stale: true, reason: 'expired', rec };
+  if (rec.host && rec.host !== os.hostname()) {
+    // Host lain: PID tidak bisa diperiksa secara lokal. Perlakukan sebagai
+    // hidup sampai batas waktu (lease maksimum jauh di bawah STALE_MS).
+    return { stale: false, rec, foreign: true };
+  }
   let alive = false;
   try { process.kill(rec.pid, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; }
   if (!alive) return { stale: true, reason: 'pid-dead', rec };
