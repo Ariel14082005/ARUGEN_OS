@@ -155,6 +155,19 @@ function validateComposeSafety(doc, { allowHostNetwork = false } = {}) {
     if (svc.network_mode === 'host' && !allowHostNetwork) errors.push(`${at}: network_mode: host tidak diizinkan`);
     if (svc.pid === 'host') errors.push(`${at}: pid: host tidak diizinkan`);
     if (svc.ipc === 'host') errors.push(`${at}: ipc: host tidak diizinkan`);
+    if (svc.uts === 'host') errors.push(`${at}: uts: host tidak diizinkan`);
+    if (svc.cgroup === 'host') errors.push(`${at}: cgroup: host tidak diizinkan`);
+    // devices memasang simpul perangkat host langsung ke container (mis. /dev/sda
+    // atau /dev/mem): melewati seluruh pemeriksaan host path di bawah.
+    if (Array.isArray(svc.devices) ? svc.devices.length : svc.devices) errors.push(`${at}: devices tidak diizinkan`);
+    // volumes_from mewarisi mount container lain tanpa melalui validasi kita.
+    if (Array.isArray(svc.volumes_from) ? svc.volumes_from.length : svc.volumes_from) errors.push(`${at}: volumes_from tidak diizinkan`);
+    for (const o of [].concat(svc.security_opt || [])) {
+      // parser subset bisa menghasilkan map ({apparmor: unconfined}) untuk
+      // "apparmor:unconfined" karena ':' dibaca sebagai pemisah key.
+      const s = typeof o === 'object' && o !== null ? Object.entries(o).map(([k, v]) => k + '=' + v).join(' ') : String(o);
+      if (/seccomp[=:]unconfined|apparmor[=:]unconfined|label[=:]disable/i.test(s)) errors.push(`${at}: security_opt melemahkan sandbox (${s})`);
+    }
     for (const v of svc.volumes || []) {
       const hostPath = String(v).split(':')[0];
       if (isCriticalHostPath(hostPath) && hostPath.startsWith('/')) errors.push(`${at}: mount host path kritis dilarang (${hostPath})`);
