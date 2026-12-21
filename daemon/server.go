@@ -10,6 +10,8 @@ import (
 	"log"
 	"net"
 	"os"
+	"os/user"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -83,7 +85,8 @@ func (s *server) serve() error {
 	}
 }
 
-// allowedPeer mengizinkan UID 0 atau GID anggota grup "arugen".
+// allowedPeer mengizinkan UID 0 atau peer yang merupakan anggota grup "arugen"
+// (grup utama MAUPUN tambahan), sesuai docs/DAEMON_PROTOCOL.md.
 func allowedPeer(c *net.UnixConn) bool {
 	raw, err := c.SyscallConn()
 	if err != nil {
@@ -100,7 +103,31 @@ func allowedPeer(c *net.UnixConn) bool {
 			return
 		}
 		gid := lookupGroupID("arugen")
-		allowed = gid >= 0 && int(cred.Gid) == gid
+		if gid < 0 {
+			return
+		}
+		// GID utama langsung.
+		if int(cred.Gid) == gid {
+			allowed = true
+			return
+		}
+		// Grup tambahan: SO_PEERCRED hanya memberi GID utama, jadi ambil
+		// keanggotaan dari user database berdasarkan UID peer.
+		u, err := user.LookupId(strconv.FormatUint(uint64(cred.Uid), 10))
+		if err != nil {
+			return
+		}
+		gids, err := u.GroupIds()
+		if err != nil {
+			return
+		}
+		want := strconv.Itoa(gid)
+		for _, g := range gids {
+			if g == want {
+				allowed = true
+				return
+			}
+		}
 	})
 	return allowed
 }
