@@ -75,10 +75,33 @@ var allowedPaths = []string{
 	"/user", "/certificate", "/tool/netwatch", "/tool/ping",
 }
 
-// Allowed melaporkan apakah path menu termasuk allowlist.
+// allowedWrites adalah allowlist TERPISAH untuk aksi POST. Allowlist baca tidak
+// boleh dipakai untuk tulis: menu seperti /user, /system/backup, /system/scheduler
+// bisa diubah/dijalankan lewat POST (mis. membuat user baru) hanya karena boleh
+// dibaca.
+var allowedWrites = []string{"/tool/ping"}
+
+// Allowed melaporkan apakah path menu termasuk allowlist baca.
 func Allowed(menu string) bool {
+	return matchAllowed(menu, allowedPaths)
+}
+
+// AllowedWrite melaporkan apakah path menu boleh menerima aksi tulis.
+func AllowedWrite(menu string) bool {
+	return matchAllowed(menu, allowedWrites)
+}
+
+func matchAllowed(menu string, list []string) bool {
 	m := "/" + strings.Trim(strings.TrimSpace(menu), "/")
-	for _, a := range allowedPaths {
+	// Segmen '..'/'.' dinormalisasi oleh HTTP server saat request dikirim, jadi
+	// "/ip/address/../../system/reboot" akan lolos prefix-check tapi berakhir di
+	// menu lain. Tolak sebelum matching.
+	for _, seg := range strings.Split(m, "/") {
+		if seg == ".." || seg == "." {
+			return false
+		}
+	}
+	for _, a := range list {
 		if m == a || strings.HasPrefix(m, a+"/") {
 			return true
 		}
@@ -131,7 +154,7 @@ func (c *Client) Get(ctx context.Context, menu string, props ...string) ([]map[s
 
 // Post menjalankan aksi pada menu (mis. "/tool/ping" dengan {"address": ...}).
 func (c *Client) Post(ctx context.Context, menu string, payload map[string]any) (map[string]any, error) {
-	if !Allowed(menu) {
+	if !AllowedWrite(menu) {
 		return nil, ErrNotAllowed
 	}
 	if c.HTTP == nil {
