@@ -648,7 +648,10 @@ app.get('/api/system', async (req, res) => {
     // angka 10 detik lalu-lalu daripada kosong, selama usia datanya dinyatakan.
     // Kegagalan tetap dicatat server-side, dan tanpa cache sama sekali
     // (kegagalan pertama) tetap 500.
-    if (systemCache) {
+    // Batas usia: cache > 5 menit dianggap tidak layak disajikan (hostname/uptime
+    // masih sama tapi disk/RAM bisa sudah sangat berbeda); kembalikan 500 agar
+    // klien tahu datanya benar-benar mati, bukan sekadar basi.
+    if (systemCache && Date.now() - systemCacheAt <= 5 * 60 * 1000) {
       console.error('[api/system] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(systemCache, { at: systemCacheAt, ttl: SYSTEM_CACHE_TTL, stale: true }));
     }
