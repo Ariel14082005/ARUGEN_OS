@@ -1,21 +1,36 @@
 /* ================== ACCESSIBLE DIALOG ================== */
 let dlgResolve = null, dlgReturnEl = null;
+// Dialog bersifat modal: hanya satu boleh aktif. Versi lama menyimpan resolver
+// di satu variabel global, jadi dialog kedua yang dibuka selagi dialog pertama
+// terbuka (mis. klik ganda, atau polling yang membuka dialog) menimpa resolver
+// pertama → Promise pertama menggantung selamanya dan alur UI macet.
+const dlgQueue = [];
+let dlgOpen = false;
 
-function openDialog({ title, message, value = '', prompt = false, okText = 'OK', destructive = false }) {
+function openDialog(opts) {
   return new Promise(resolve => {
-    dlgResolve = resolve;
-    dlgReturnEl = document.activeElement;
-    $('dlgTitle').innerText = title;
-    $('dlgMsg').innerText = message;
-    const inp = $('dlgInput');
-    inp.classList.toggle('hidden', !prompt);
-    inp.value = prompt ? value : '';
-    $('dlgOk').innerText = okText;
-    $('dlgOk').className = 'btn ' + (destructive ? 'btn-red' : 'btn-cyan');
-    $('dlgOverlay').classList.remove('hidden');
-    $('dlgOverlay').focus();
-    if (prompt) inp.focus(); else $('dlgOk').focus();
+    dlgQueue.push({ opts, resolve });
+    if (!dlgOpen) showNextDialog();
   });
+}
+
+function showNextDialog() {
+  const next = dlgQueue.shift();
+  if (!next) { dlgOpen = false; return; }
+  dlgOpen = true;
+  const { title, message, value = '', prompt = false, okText = 'OK', destructive = false } = next.opts;
+  dlgResolve = next.resolve;
+  dlgReturnEl = document.activeElement;
+  $('dlgTitle').innerText = title;
+  $('dlgMsg').innerText = message;
+  const inp = $('dlgInput');
+  inp.classList.toggle('hidden', !prompt);
+  inp.value = prompt ? value : '';
+  $('dlgOk').innerText = okText;
+  $('dlgOk').className = 'btn ' + (destructive ? 'btn-red' : 'btn-cyan');
+  $('dlgOverlay').classList.remove('hidden');
+  $('dlgOverlay').focus();
+  if (prompt) inp.focus(); else $('dlgOk').focus();
 }
 
 function closeDialog(result) {
@@ -23,6 +38,7 @@ function closeDialog(result) {
   const r = dlgResolve; dlgResolve = null;
   if (r) r(result);
   if (dlgReturnEl) { dlgReturnEl.focus(); dlgReturnEl = null; }
+  showNextDialog(); // tampilkan dialog yang mengantre, bila ada
 }
 
 $('dlgOk').onclick = () => {
