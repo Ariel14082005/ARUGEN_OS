@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 )
 
@@ -48,6 +49,49 @@ func TestExtractRejectsBadChecksum(t *testing.T) {
 	err := Extract(archive, filepath.Join(t.TempDir(), "r"), "deadbeef")
 	if err == nil {
 		t.Error("checksum salah harus ditolak sebelum ekstraksi")
+	}
+}
+
+func TestExtractRejectsAbsoluteSymlink(t *testing.T) {
+	// Dulu: safeJoin(dir(hdr.Name), "/etc") memperlakukan "/etc" relatif dan
+	// hasilnya dibuang; yang dibuat tetap symlink ABSOLUT ke /etc.
+	archive := filepath.Join(t.TempDir(), "evil.tar.gz")
+	f, _ := os.Create(archive)
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	tw.WriteHeader(&tar.Header{Name: "escape", Typeflag: tar.TypeSymlink, Linkname: "/etc"})
+	tw.Close()
+	gz.Close()
+	f.Close()
+
+	dst := filepath.Join(t.TempDir(), "r")
+	if err := Extract(archive, dst, ""); err == nil {
+		t.Fatal("symlink absolut harus ditolak")
+	}
+	if _, err := os.Lstat(filepath.Join(dst, "escape")); err == nil {
+		t.Error("symlink absolut sempat terpasang")
+	}
+}
+
+func TestExtractManyFilesNoFdExhaustion(t *testing.T) {
+	// Dulu setiap file di-defer-close di dalam walk: fd menumpuk sepanjang
+	// arsip. Dengan batas fd rendah, arsip berisi banyak file harus tetap jalan.
+	src := filepath.Join(t.TempDir(), "many")
+	os.MkdirAll(src, 0o755)
+	for i := 0; i < 300; i++ {
+		os.WriteFile(filepath.Join(src, "f"+strconv.Itoa(i)), []byte("x"), 0o644)
+	}
+	archive := filepath.Join(t.TempDir(), "many.tar.gz")
+	sha, err := Create(src, archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "r")
+	if err := Extract(archive, dst, sha); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := os.ReadDir(dst); len(n) != 300 {
+		t.Errorf("file terpulihkan = %d, want 300", len(n))
 	}
 }
 
