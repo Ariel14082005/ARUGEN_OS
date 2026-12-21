@@ -744,7 +744,8 @@ app.get('/api/services', async (req, res) => {
   } catch (err) {
     // Sama seperti /api/system: bila ada cache lama, sajikan dengan stale:true
     // daripada 500 supaya dashboard tidak kosong, dan catat kegagalan di log.
-    if (servicesCache) {
+    // Cache > 5 menit tidak lagi layak disajikan (status bisa sudah sangat beda).
+    if (servicesCache && Date.now() - servicesCacheAt <= 5 * 60 * 1000) {
       console.error('[api/services] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(servicesCache, { at: servicesCacheAt, ttl: SERVICES_CACHE_TTL, stale: true }));
     }
@@ -1108,7 +1109,9 @@ app.get('/api/system/network', async (req, res) => {
     netCacheAt = Date.now();
     res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL }));
   } catch (err) {
-    if (netCache) {
+    // Cache > 5 menit tidak layak disajikan sebagai fallback (topologi jaringan
+    // bisa sudah berubah), kembalikan 500 agar klien tahu datanya mati.
+    if (netCache && Date.now() - netCacheAt <= 5 * 60 * 1000) {
       console.error('[api/system/network] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL, stale: true }));
     }
