@@ -39,7 +39,9 @@ function readMem() {
   }
   const total = m.MemTotal || 0;
   const avail = m.MemAvailable || 0;
-  return { total, avail, usedPct: total ? Math.round(((total - avail) / total) * 100) : 0 };
+  // avail bisa sesaat melebihi total (pembacaan parsial) → jepit 0..100.
+  const used = Math.min(Math.max(total - avail, 0), total || 0);
+  return { total, avail, usedPct: total ? Math.round((used / total) * 100) : 0 };
 }
 
 function readTemp() {
@@ -74,7 +76,10 @@ function panelRssMb() {
 
 function sample() {
   const mem = readMem();
-  const [load1] = fs.readFileSync('/proc/loadavg', 'utf8').split(' ').map(Number);
+  // /proc bisa gagal dibaca sesaat (race, container tanpa mount) — metrik itu
+  // saja yang kosong, bukan seluruh endpoint status yang 500.
+  let load1 = 0;
+  try { load1 = Number(fs.readFileSync('/proc/loadavg', 'utf8').split(' ')[0]) || 0; } catch {}
   const cores = require('os').cpus().length || 1;
   const row = { ts: Date.now(), memUsedPct: mem.usedPct, load1, cores, tempC: readTemp(), diskUsedPct: readDisk(), panelRssMb: panelRssMb() };
   history.push(row);
