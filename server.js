@@ -1767,7 +1767,12 @@ app.post('/api/2fa/setup', (req, res) => {
 app.post('/api/2fa/enable', (req, res) => {
   const who = req.tokenRec;
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
-  const secret = usersMgr.getTotpSecret(who.username);
+  // Enable: secret yang masih PENDING memang sengaja dipakai di sini (memverifikasi
+  // kepemilikan SEBELUM diaktifkan). Ambil dari state, BUKAN getTotpSecret()
+  // yang kini hanya mengembalikan secret 2FA yang sudah aktif.
+  const st = usersMgr.totpState(who.username);
+  const u = usersMgr.listUsers().find(x => x.username === who.username);
+  const secret = st.pending && u ? u.totpSecret : null;
   if (!secret) return res.status(400).json({ error: 'Jalankan setup 2FA terlebih dahulu.' });
   // Kode wajib valid SEBELUM diaktifkan (mencegah terkunci di luar akun sendiri).
   const step = totp.verifyStep(secret, code);
