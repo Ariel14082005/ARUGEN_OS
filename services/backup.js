@@ -75,7 +75,12 @@ function applyRetention() {
   const list = listBackups();
   const keep = parseInt(process.env.BACKUP_RETENTION || String(DEFAULT_RETENTION), 10) || DEFAULT_RETENTION;
   const toDelete = list.slice(keep);
-  for (const b of toDelete) { try { fs.unlinkSync(path.join(BACKUP_DIR, b.name)); } catch {} }
+  for (const b of toDelete) {
+    try { fs.unlinkSync(path.join(BACKUP_DIR, b.name)); } catch {}
+    // Sidecar checksum ikut dihapus: tanpa ini file .sha256 menumpuk selamanya
+    // dan sidecar yatim bisa menempel ke arsip lain bernama sama di masa depan.
+    try { fs.unlinkSync(path.join(BACKUP_DIR, b.name + '.sha256')); } catch {}
+  }
 }
 
 async function createBackup() {
@@ -108,6 +113,9 @@ async function createBackup() {
   if (hasUsers) args.push('users.json');
   let skipped = [];
   const tarRes = await execFileAsync('tar', args, { timeout: 120000 }).catch(e => {
+    // Arsip parsial TIDAK boleh tertinggal: namanya valid (.tar.gz, ukuran > 0)
+    // sehingga muncul di daftar backup dan bisa dipilih untuk restore.
+    try { fs.rmSync(dest, { force: true }); } catch {}
     throw new Error('tar gagal: ' + (e.stderr || e.message).trim().split('\n').slice(-1)[0]);
   });
   skipped = String(tarRes.stderr || '').split('\n')
