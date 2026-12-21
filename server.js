@@ -1062,6 +1062,7 @@ app.get('/api/system/config', (req, res) => {
 let netCache = null, netCacheAt = 0;
 const NET_CACHE_TTL = 5000;
 app.get('/api/system/network', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // interface + byte counters = admin-only (konsisten /api/network/interfaces)
   const now = Date.now();
   if (netCache && now - netCacheAt < NET_CACHE_TTL) {
     return res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL, cached: true }));
@@ -1195,6 +1196,7 @@ app.post('/api/tailscale/down', async (req, res) => {
 });
 
 app.post('/api/network/vlan', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // mutasi interface host = admin-only
   const { parent = 'eth0', vlanId, persist } = req.body || {};
   const id = Number(vlanId);
   if (!IFNAME_RE.test(parent) || !Number.isInteger(id) || id < 1 || id > 4094) {
@@ -1229,6 +1231,7 @@ app.post('/api/network/vlan', async (req, res) => {
 });
 
 app.delete('/api/network/vlan', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // mutasi interface host = admin-only
   const { vlanName } = req.body || {};
   if (!vlanName || !VLAN_NAME_RE.test(vlanName)) return res.status(400).json({ error: 'Nama VLAN tidak valid.' });
   const base = vlanName.split('.')[0];
