@@ -17,9 +17,10 @@ import (
 )
 
 type server struct {
-	cfg     config.Config
-	proxy   *httputil.ReverseProxy
-	backend *url.URL
+	cfg      config.Config
+	proxy    *httputil.ReverseProxy
+	backend  *url.URL
+	apiToken string
 }
 
 func newServer(cfg config.Config) (*server, error) {
@@ -33,7 +34,7 @@ func newServer(cfg config.Config) (*server, error) {
 		r.Header.Del("X-Powered-By")
 		return nil
 	}
-	return &server{cfg: cfg, proxy: p, backend: u}, nil
+	return &server{cfg: cfg, proxy: p, backend: u, apiToken: cfg.APIToken}, nil
 }
 
 func (s *server) routes() http.Handler {
@@ -43,8 +44,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/api/health", s.handleHealth)
 
 	// Fase 2 Strangler Fig: endpoint yang sudah diporting penuh di Go.
-	mux.HandleFunc("/api/metrics", s.handleMetrics)
-	mux.HandleFunc("/api/docker/list", s.handleDockerList)
+	mux.HandleFunc("/api/metrics", s.requireAPIToken(s.handleMetrics))
+	mux.HandleFunc("/api/docker/list", s.requireAPIToken(s.handleDockerList))
 
 	// Static frontend dari //go:embed public/* (diporting penuh di Go).
 	pub, err := fs.Sub(web.Files, "public")
