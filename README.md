@@ -118,7 +118,7 @@ instead of failing mid-pull.
 
 ## Node & Docker Requirements
 
-- **Node.js ≥ 20** (baseline; built & tested on Node 20). `NODE_BIN="$(command -v node)"` — detected dynamically, never assumed to be `/usr/bin/node`.
+- **Node.js ≥ 20** (baseline runtime; CI menguji di Node 24). `NODE_BIN="$(command -v node)"` — detected dynamically, never assumed to be `/usr/bin/node`.
 - **npm** (for dependencies & updates).
 - **Docker CLI + daemon** (for App Store / container installs). Pi-hole runs as a container.
 - **systemd** (for auto-start; optional).
