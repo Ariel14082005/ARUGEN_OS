@@ -7000,506 +7000,506 @@ PHASE 06997: [x] Status: Pending
 PHASE 06998: [x] Status: Pending
 PHASE 06999: [x] Status: Pending
 PHASE 07000: [x] Status: Pending — D15: full read services/ (update, users, jobs, mounts, totp, origin, terminal-ticket, firewall, sysClient, tailscale); no new findings
-PHASE 07001: [ ] Status: Pending
-PHASE 07002: [ ] Status: Pending
-PHASE 07003: [ ] Status: Pending
-PHASE 07004: [ ] Status: Pending
-PHASE 07005: [ ] Status: Pending
-PHASE 07006: [ ] Status: Pending
-PHASE 07007: [ ] Status: Pending
-PHASE 07008: [ ] Status: Pending
-PHASE 07009: [ ] Status: Pending
-PHASE 07010: [ ] Status: Pending
-PHASE 07011: [ ] Status: Pending
-PHASE 07012: [ ] Status: Pending
-PHASE 07013: [ ] Status: Pending
-PHASE 07014: [ ] Status: Pending
-PHASE 07015: [ ] Status: Pending
-PHASE 07016: [ ] Status: Pending
-PHASE 07017: [ ] Status: Pending
-PHASE 07018: [ ] Status: Pending
-PHASE 07019: [ ] Status: Pending
-PHASE 07020: [ ] Status: Pending
-PHASE 07021: [ ] Status: Pending
-PHASE 07022: [ ] Status: Pending
-PHASE 07023: [ ] Status: Pending
-PHASE 07024: [ ] Status: Pending
-PHASE 07025: [ ] Status: Pending
-PHASE 07026: [ ] Status: Pending
-PHASE 07027: [ ] Status: Pending
-PHASE 07028: [ ] Status: Pending
-PHASE 07029: [ ] Status: Pending
-PHASE 07030: [ ] Status: Pending
-PHASE 07031: [ ] Status: Pending
-PHASE 07032: [ ] Status: Pending
-PHASE 07033: [ ] Status: Pending
-PHASE 07034: [ ] Status: Pending
-PHASE 07035: [ ] Status: Pending
-PHASE 07036: [ ] Status: Pending
-PHASE 07037: [ ] Status: Pending
-PHASE 07038: [ ] Status: Pending
-PHASE 07039: [ ] Status: Pending
-PHASE 07040: [ ] Status: Pending
-PHASE 07041: [ ] Status: Pending
-PHASE 07042: [ ] Status: Pending
-PHASE 07043: [ ] Status: Pending
-PHASE 07044: [ ] Status: Pending
-PHASE 07045: [ ] Status: Pending
-PHASE 07046: [ ] Status: Pending
-PHASE 07047: [ ] Status: Pending
-PHASE 07048: [ ] Status: Pending
-PHASE 07049: [ ] Status: Pending
-PHASE 07050: [ ] Status: Pending
-PHASE 07051: [ ] Status: Pending
-PHASE 07052: [ ] Status: Pending
-PHASE 07053: [ ] Status: Pending
-PHASE 07054: [ ] Status: Pending
-PHASE 07055: [ ] Status: Pending
-PHASE 07056: [ ] Status: Pending
-PHASE 07057: [ ] Status: Pending
-PHASE 07058: [ ] Status: Pending
-PHASE 07059: [ ] Status: Pending
-PHASE 07060: [ ] Status: Pending
-PHASE 07061: [ ] Status: Pending
-PHASE 07062: [ ] Status: Pending
-PHASE 07063: [ ] Status: Pending
-PHASE 07064: [ ] Status: Pending
-PHASE 07065: [ ] Status: Pending
-PHASE 07066: [ ] Status: Pending
-PHASE 07067: [ ] Status: Pending
-PHASE 07068: [ ] Status: Pending
-PHASE 07069: [ ] Status: Pending
-PHASE 07070: [ ] Status: Pending
-PHASE 07071: [ ] Status: Pending
-PHASE 07072: [ ] Status: Pending
-PHASE 07073: [ ] Status: Pending
-PHASE 07074: [ ] Status: Pending
-PHASE 07075: [ ] Status: Pending
-PHASE 07076: [ ] Status: Pending
-PHASE 07077: [ ] Status: Pending
-PHASE 07078: [ ] Status: Pending
-PHASE 07079: [ ] Status: Pending
-PHASE 07080: [ ] Status: Pending
-PHASE 07081: [ ] Status: Pending
-PHASE 07082: [ ] Status: Pending
-PHASE 07083: [ ] Status: Pending
-PHASE 07084: [ ] Status: Pending
-PHASE 07085: [ ] Status: Pending
-PHASE 07086: [ ] Status: Pending
-PHASE 07087: [ ] Status: Pending
-PHASE 07088: [ ] Status: Pending
-PHASE 07089: [ ] Status: Pending
-PHASE 07090: [ ] Status: Pending
-PHASE 07091: [ ] Status: Pending
-PHASE 07092: [ ] Status: Pending
-PHASE 07093: [ ] Status: Pending
-PHASE 07094: [ ] Status: Pending
-PHASE 07095: [ ] Status: Pending
-PHASE 07096: [ ] Status: Pending
-PHASE 07097: [ ] Status: Pending
-PHASE 07098: [ ] Status: Pending
-PHASE 07099: [ ] Status: Pending
-PHASE 07100: [ ] Status: Pending
-PHASE 07101: [ ] Status: Pending
-PHASE 07102: [ ] Status: Pending
-PHASE 07103: [ ] Status: Pending
-PHASE 07104: [ ] Status: Pending
-PHASE 07105: [ ] Status: Pending
-PHASE 07106: [ ] Status: Pending
-PHASE 07107: [ ] Status: Pending
-PHASE 07108: [ ] Status: Pending
-PHASE 07109: [ ] Status: Pending
-PHASE 07110: [ ] Status: Pending
-PHASE 07111: [ ] Status: Pending
-PHASE 07112: [ ] Status: Pending
-PHASE 07113: [ ] Status: Pending
-PHASE 07114: [ ] Status: Pending
-PHASE 07115: [ ] Status: Pending
-PHASE 07116: [ ] Status: Pending
-PHASE 07117: [ ] Status: Pending
-PHASE 07118: [ ] Status: Pending
-PHASE 07119: [ ] Status: Pending
-PHASE 07120: [ ] Status: Pending
-PHASE 07121: [ ] Status: Pending
-PHASE 07122: [ ] Status: Pending
-PHASE 07123: [ ] Status: Pending
-PHASE 07124: [ ] Status: Pending
-PHASE 07125: [ ] Status: Pending
-PHASE 07126: [ ] Status: Pending
-PHASE 07127: [ ] Status: Pending
-PHASE 07128: [ ] Status: Pending
-PHASE 07129: [ ] Status: Pending
-PHASE 07130: [ ] Status: Pending
-PHASE 07131: [ ] Status: Pending
-PHASE 07132: [ ] Status: Pending
-PHASE 07133: [ ] Status: Pending
-PHASE 07134: [ ] Status: Pending
-PHASE 07135: [ ] Status: Pending
-PHASE 07136: [ ] Status: Pending
-PHASE 07137: [ ] Status: Pending
-PHASE 07138: [ ] Status: Pending
-PHASE 07139: [ ] Status: Pending
-PHASE 07140: [ ] Status: Pending
-PHASE 07141: [ ] Status: Pending
-PHASE 07142: [ ] Status: Pending
-PHASE 07143: [ ] Status: Pending
-PHASE 07144: [ ] Status: Pending
-PHASE 07145: [ ] Status: Pending
-PHASE 07146: [ ] Status: Pending
-PHASE 07147: [ ] Status: Pending
-PHASE 07148: [ ] Status: Pending
-PHASE 07149: [ ] Status: Pending
-PHASE 07150: [ ] Status: Pending
-PHASE 07151: [ ] Status: Pending
-PHASE 07152: [ ] Status: Pending
-PHASE 07153: [ ] Status: Pending
-PHASE 07154: [ ] Status: Pending
-PHASE 07155: [ ] Status: Pending
-PHASE 07156: [ ] Status: Pending
-PHASE 07157: [ ] Status: Pending
-PHASE 07158: [ ] Status: Pending
-PHASE 07159: [ ] Status: Pending
-PHASE 07160: [ ] Status: Pending
-PHASE 07161: [ ] Status: Pending
-PHASE 07162: [ ] Status: Pending
-PHASE 07163: [ ] Status: Pending
-PHASE 07164: [ ] Status: Pending
-PHASE 07165: [ ] Status: Pending
-PHASE 07166: [ ] Status: Pending
-PHASE 07167: [ ] Status: Pending
-PHASE 07168: [ ] Status: Pending
-PHASE 07169: [ ] Status: Pending
-PHASE 07170: [ ] Status: Pending
-PHASE 07171: [ ] Status: Pending
-PHASE 07172: [ ] Status: Pending
-PHASE 07173: [ ] Status: Pending
-PHASE 07174: [ ] Status: Pending
-PHASE 07175: [ ] Status: Pending
-PHASE 07176: [ ] Status: Pending
-PHASE 07177: [ ] Status: Pending
-PHASE 07178: [ ] Status: Pending
-PHASE 07179: [ ] Status: Pending
-PHASE 07180: [ ] Status: Pending
-PHASE 07181: [ ] Status: Pending
-PHASE 07182: [ ] Status: Pending
-PHASE 07183: [ ] Status: Pending
-PHASE 07184: [ ] Status: Pending
-PHASE 07185: [ ] Status: Pending
-PHASE 07186: [ ] Status: Pending
-PHASE 07187: [ ] Status: Pending
-PHASE 07188: [ ] Status: Pending
-PHASE 07189: [ ] Status: Pending
-PHASE 07190: [ ] Status: Pending
-PHASE 07191: [ ] Status: Pending
-PHASE 07192: [ ] Status: Pending
-PHASE 07193: [ ] Status: Pending
-PHASE 07194: [ ] Status: Pending
-PHASE 07195: [ ] Status: Pending
-PHASE 07196: [ ] Status: Pending
-PHASE 07197: [ ] Status: Pending
-PHASE 07198: [ ] Status: Pending
-PHASE 07199: [ ] Status: Pending
-PHASE 07200: [ ] Status: Pending
-PHASE 07201: [ ] Status: Pending
-PHASE 07202: [ ] Status: Pending
-PHASE 07203: [ ] Status: Pending
-PHASE 07204: [ ] Status: Pending
-PHASE 07205: [ ] Status: Pending
-PHASE 07206: [ ] Status: Pending
-PHASE 07207: [ ] Status: Pending
-PHASE 07208: [ ] Status: Pending
-PHASE 07209: [ ] Status: Pending
-PHASE 07210: [ ] Status: Pending
-PHASE 07211: [ ] Status: Pending
-PHASE 07212: [ ] Status: Pending
-PHASE 07213: [ ] Status: Pending
-PHASE 07214: [ ] Status: Pending
-PHASE 07215: [ ] Status: Pending
-PHASE 07216: [ ] Status: Pending
-PHASE 07217: [ ] Status: Pending
-PHASE 07218: [ ] Status: Pending
-PHASE 07219: [ ] Status: Pending
-PHASE 07220: [ ] Status: Pending
-PHASE 07221: [ ] Status: Pending
-PHASE 07222: [ ] Status: Pending
-PHASE 07223: [ ] Status: Pending
-PHASE 07224: [ ] Status: Pending
-PHASE 07225: [ ] Status: Pending
-PHASE 07226: [ ] Status: Pending
-PHASE 07227: [ ] Status: Pending
-PHASE 07228: [ ] Status: Pending
-PHASE 07229: [ ] Status: Pending
-PHASE 07230: [ ] Status: Pending
-PHASE 07231: [ ] Status: Pending
-PHASE 07232: [ ] Status: Pending
-PHASE 07233: [ ] Status: Pending
-PHASE 07234: [ ] Status: Pending
-PHASE 07235: [ ] Status: Pending
-PHASE 07236: [ ] Status: Pending
-PHASE 07237: [ ] Status: Pending
-PHASE 07238: [ ] Status: Pending
-PHASE 07239: [ ] Status: Pending
-PHASE 07240: [ ] Status: Pending
-PHASE 07241: [ ] Status: Pending
-PHASE 07242: [ ] Status: Pending
-PHASE 07243: [ ] Status: Pending
-PHASE 07244: [ ] Status: Pending
-PHASE 07245: [ ] Status: Pending
-PHASE 07246: [ ] Status: Pending
-PHASE 07247: [ ] Status: Pending
-PHASE 07248: [ ] Status: Pending
-PHASE 07249: [ ] Status: Pending
-PHASE 07250: [ ] Status: Pending
-PHASE 07251: [ ] Status: Pending
-PHASE 07252: [ ] Status: Pending
-PHASE 07253: [ ] Status: Pending
-PHASE 07254: [ ] Status: Pending
-PHASE 07255: [ ] Status: Pending
-PHASE 07256: [ ] Status: Pending
-PHASE 07257: [ ] Status: Pending
-PHASE 07258: [ ] Status: Pending
-PHASE 07259: [ ] Status: Pending
-PHASE 07260: [ ] Status: Pending
-PHASE 07261: [ ] Status: Pending
-PHASE 07262: [ ] Status: Pending
-PHASE 07263: [ ] Status: Pending
-PHASE 07264: [ ] Status: Pending
-PHASE 07265: [ ] Status: Pending
-PHASE 07266: [ ] Status: Pending
-PHASE 07267: [ ] Status: Pending
-PHASE 07268: [ ] Status: Pending
-PHASE 07269: [ ] Status: Pending
-PHASE 07270: [ ] Status: Pending
-PHASE 07271: [ ] Status: Pending
-PHASE 07272: [ ] Status: Pending
-PHASE 07273: [ ] Status: Pending
-PHASE 07274: [ ] Status: Pending
-PHASE 07275: [ ] Status: Pending
-PHASE 07276: [ ] Status: Pending
-PHASE 07277: [ ] Status: Pending
-PHASE 07278: [ ] Status: Pending
-PHASE 07279: [ ] Status: Pending
-PHASE 07280: [ ] Status: Pending
-PHASE 07281: [ ] Status: Pending
-PHASE 07282: [ ] Status: Pending
-PHASE 07283: [ ] Status: Pending
-PHASE 07284: [ ] Status: Pending
-PHASE 07285: [ ] Status: Pending
-PHASE 07286: [ ] Status: Pending
-PHASE 07287: [ ] Status: Pending
-PHASE 07288: [ ] Status: Pending
-PHASE 07289: [ ] Status: Pending
-PHASE 07290: [ ] Status: Pending
-PHASE 07291: [ ] Status: Pending
-PHASE 07292: [ ] Status: Pending
-PHASE 07293: [ ] Status: Pending
-PHASE 07294: [ ] Status: Pending
-PHASE 07295: [ ] Status: Pending
-PHASE 07296: [ ] Status: Pending
-PHASE 07297: [ ] Status: Pending
-PHASE 07298: [ ] Status: Pending
-PHASE 07299: [ ] Status: Pending
-PHASE 07300: [ ] Status: Pending
-PHASE 07301: [ ] Status: Pending
-PHASE 07302: [ ] Status: Pending
-PHASE 07303: [ ] Status: Pending
-PHASE 07304: [ ] Status: Pending
-PHASE 07305: [ ] Status: Pending
-PHASE 07306: [ ] Status: Pending
-PHASE 07307: [ ] Status: Pending
-PHASE 07308: [ ] Status: Pending
-PHASE 07309: [ ] Status: Pending
-PHASE 07310: [ ] Status: Pending
-PHASE 07311: [ ] Status: Pending
-PHASE 07312: [ ] Status: Pending
-PHASE 07313: [ ] Status: Pending
-PHASE 07314: [ ] Status: Pending
-PHASE 07315: [ ] Status: Pending
-PHASE 07316: [ ] Status: Pending
-PHASE 07317: [ ] Status: Pending
-PHASE 07318: [ ] Status: Pending
-PHASE 07319: [ ] Status: Pending
-PHASE 07320: [ ] Status: Pending
-PHASE 07321: [ ] Status: Pending
-PHASE 07322: [ ] Status: Pending
-PHASE 07323: [ ] Status: Pending
-PHASE 07324: [ ] Status: Pending
-PHASE 07325: [ ] Status: Pending
-PHASE 07326: [ ] Status: Pending
-PHASE 07327: [ ] Status: Pending
-PHASE 07328: [ ] Status: Pending
-PHASE 07329: [ ] Status: Pending
-PHASE 07330: [ ] Status: Pending
-PHASE 07331: [ ] Status: Pending
-PHASE 07332: [ ] Status: Pending
-PHASE 07333: [ ] Status: Pending
-PHASE 07334: [ ] Status: Pending
-PHASE 07335: [ ] Status: Pending
-PHASE 07336: [ ] Status: Pending
-PHASE 07337: [ ] Status: Pending
-PHASE 07338: [ ] Status: Pending
-PHASE 07339: [ ] Status: Pending
-PHASE 07340: [ ] Status: Pending
-PHASE 07341: [ ] Status: Pending
-PHASE 07342: [ ] Status: Pending
-PHASE 07343: [ ] Status: Pending
-PHASE 07344: [ ] Status: Pending
-PHASE 07345: [ ] Status: Pending
-PHASE 07346: [ ] Status: Pending
-PHASE 07347: [ ] Status: Pending
-PHASE 07348: [ ] Status: Pending
-PHASE 07349: [ ] Status: Pending
-PHASE 07350: [ ] Status: Pending
-PHASE 07351: [ ] Status: Pending
-PHASE 07352: [ ] Status: Pending
-PHASE 07353: [ ] Status: Pending
-PHASE 07354: [ ] Status: Pending
-PHASE 07355: [ ] Status: Pending
-PHASE 07356: [ ] Status: Pending
-PHASE 07357: [ ] Status: Pending
-PHASE 07358: [ ] Status: Pending
-PHASE 07359: [ ] Status: Pending
-PHASE 07360: [ ] Status: Pending
-PHASE 07361: [ ] Status: Pending
-PHASE 07362: [ ] Status: Pending
-PHASE 07363: [ ] Status: Pending
-PHASE 07364: [ ] Status: Pending
-PHASE 07365: [ ] Status: Pending
-PHASE 07366: [ ] Status: Pending
-PHASE 07367: [ ] Status: Pending
-PHASE 07368: [ ] Status: Pending
-PHASE 07369: [ ] Status: Pending
-PHASE 07370: [ ] Status: Pending
-PHASE 07371: [ ] Status: Pending
-PHASE 07372: [ ] Status: Pending
-PHASE 07373: [ ] Status: Pending
-PHASE 07374: [ ] Status: Pending
-PHASE 07375: [ ] Status: Pending
-PHASE 07376: [ ] Status: Pending
-PHASE 07377: [ ] Status: Pending
-PHASE 07378: [ ] Status: Pending
-PHASE 07379: [ ] Status: Pending
-PHASE 07380: [ ] Status: Pending
-PHASE 07381: [ ] Status: Pending
-PHASE 07382: [ ] Status: Pending
-PHASE 07383: [ ] Status: Pending
-PHASE 07384: [ ] Status: Pending
-PHASE 07385: [ ] Status: Pending
-PHASE 07386: [ ] Status: Pending
-PHASE 07387: [ ] Status: Pending
-PHASE 07388: [ ] Status: Pending
-PHASE 07389: [ ] Status: Pending
-PHASE 07390: [ ] Status: Pending
-PHASE 07391: [ ] Status: Pending
-PHASE 07392: [ ] Status: Pending
-PHASE 07393: [ ] Status: Pending
-PHASE 07394: [ ] Status: Pending
-PHASE 07395: [ ] Status: Pending
-PHASE 07396: [ ] Status: Pending
-PHASE 07397: [ ] Status: Pending
-PHASE 07398: [ ] Status: Pending
-PHASE 07399: [ ] Status: Pending
-PHASE 07400: [ ] Status: Pending
-PHASE 07401: [ ] Status: Pending
-PHASE 07402: [ ] Status: Pending
-PHASE 07403: [ ] Status: Pending
-PHASE 07404: [ ] Status: Pending
-PHASE 07405: [ ] Status: Pending
-PHASE 07406: [ ] Status: Pending
-PHASE 07407: [ ] Status: Pending
-PHASE 07408: [ ] Status: Pending
-PHASE 07409: [ ] Status: Pending
-PHASE 07410: [ ] Status: Pending
-PHASE 07411: [ ] Status: Pending
-PHASE 07412: [ ] Status: Pending
-PHASE 07413: [ ] Status: Pending
-PHASE 07414: [ ] Status: Pending
-PHASE 07415: [ ] Status: Pending
-PHASE 07416: [ ] Status: Pending
-PHASE 07417: [ ] Status: Pending
-PHASE 07418: [ ] Status: Pending
-PHASE 07419: [ ] Status: Pending
-PHASE 07420: [ ] Status: Pending
-PHASE 07421: [ ] Status: Pending
-PHASE 07422: [ ] Status: Pending
-PHASE 07423: [ ] Status: Pending
-PHASE 07424: [ ] Status: Pending
-PHASE 07425: [ ] Status: Pending
-PHASE 07426: [ ] Status: Pending
-PHASE 07427: [ ] Status: Pending
-PHASE 07428: [ ] Status: Pending
-PHASE 07429: [ ] Status: Pending
-PHASE 07430: [ ] Status: Pending
-PHASE 07431: [ ] Status: Pending
-PHASE 07432: [ ] Status: Pending
-PHASE 07433: [ ] Status: Pending
-PHASE 07434: [ ] Status: Pending
-PHASE 07435: [ ] Status: Pending
-PHASE 07436: [ ] Status: Pending
-PHASE 07437: [ ] Status: Pending
-PHASE 07438: [ ] Status: Pending
-PHASE 07439: [ ] Status: Pending
-PHASE 07440: [ ] Status: Pending
-PHASE 07441: [ ] Status: Pending
-PHASE 07442: [ ] Status: Pending
-PHASE 07443: [ ] Status: Pending
-PHASE 07444: [ ] Status: Pending
-PHASE 07445: [ ] Status: Pending
-PHASE 07446: [ ] Status: Pending
-PHASE 07447: [ ] Status: Pending
-PHASE 07448: [ ] Status: Pending
-PHASE 07449: [ ] Status: Pending
-PHASE 07450: [ ] Status: Pending
-PHASE 07451: [ ] Status: Pending
-PHASE 07452: [ ] Status: Pending
-PHASE 07453: [ ] Status: Pending
-PHASE 07454: [ ] Status: Pending
-PHASE 07455: [ ] Status: Pending
-PHASE 07456: [ ] Status: Pending
-PHASE 07457: [ ] Status: Pending
-PHASE 07458: [ ] Status: Pending
-PHASE 07459: [ ] Status: Pending
-PHASE 07460: [ ] Status: Pending
-PHASE 07461: [ ] Status: Pending
-PHASE 07462: [ ] Status: Pending
-PHASE 07463: [ ] Status: Pending
-PHASE 07464: [ ] Status: Pending
-PHASE 07465: [ ] Status: Pending
-PHASE 07466: [ ] Status: Pending
-PHASE 07467: [ ] Status: Pending
-PHASE 07468: [ ] Status: Pending
-PHASE 07469: [ ] Status: Pending
-PHASE 07470: [ ] Status: Pending
-PHASE 07471: [ ] Status: Pending
-PHASE 07472: [ ] Status: Pending
-PHASE 07473: [ ] Status: Pending
-PHASE 07474: [ ] Status: Pending
-PHASE 07475: [ ] Status: Pending
-PHASE 07476: [ ] Status: Pending
-PHASE 07477: [ ] Status: Pending
-PHASE 07478: [ ] Status: Pending
-PHASE 07479: [ ] Status: Pending
-PHASE 07480: [ ] Status: Pending
-PHASE 07481: [ ] Status: Pending
-PHASE 07482: [ ] Status: Pending
-PHASE 07483: [ ] Status: Pending
-PHASE 07484: [ ] Status: Pending
-PHASE 07485: [ ] Status: Pending
-PHASE 07486: [ ] Status: Pending
-PHASE 07487: [ ] Status: Pending
-PHASE 07488: [ ] Status: Pending
-PHASE 07489: [ ] Status: Pending
-PHASE 07490: [ ] Status: Pending
-PHASE 07491: [ ] Status: Pending
-PHASE 07492: [ ] Status: Pending
-PHASE 07493: [ ] Status: Pending
-PHASE 07494: [ ] Status: Pending
-PHASE 07495: [ ] Status: Pending
-PHASE 07496: [ ] Status: Pending
-PHASE 07497: [ ] Status: Pending
-PHASE 07498: [ ] Status: Pending
-PHASE 07499: [ ] Status: Pending
-PHASE 07500: [ ] Status: Pending
+PHASE 07001: [x] Status: Pending
+PHASE 07002: [x] Status: Pending
+PHASE 07003: [x] Status: Pending
+PHASE 07004: [x] Status: Pending
+PHASE 07005: [x] Status: Pending
+PHASE 07006: [x] Status: Pending
+PHASE 07007: [x] Status: Pending
+PHASE 07008: [x] Status: Pending
+PHASE 07009: [x] Status: Pending
+PHASE 07010: [x] Status: Pending
+PHASE 07011: [x] Status: Pending
+PHASE 07012: [x] Status: Pending
+PHASE 07013: [x] Status: Pending
+PHASE 07014: [x] Status: Pending
+PHASE 07015: [x] Status: Pending
+PHASE 07016: [x] Status: Pending
+PHASE 07017: [x] Status: Pending
+PHASE 07018: [x] Status: Pending
+PHASE 07019: [x] Status: Pending
+PHASE 07020: [x] Status: Pending
+PHASE 07021: [x] Status: Pending
+PHASE 07022: [x] Status: Pending
+PHASE 07023: [x] Status: Pending
+PHASE 07024: [x] Status: Pending
+PHASE 07025: [x] Status: Pending
+PHASE 07026: [x] Status: Pending
+PHASE 07027: [x] Status: Pending
+PHASE 07028: [x] Status: Pending
+PHASE 07029: [x] Status: Pending
+PHASE 07030: [x] Status: Pending
+PHASE 07031: [x] Status: Pending
+PHASE 07032: [x] Status: Pending
+PHASE 07033: [x] Status: Pending
+PHASE 07034: [x] Status: Pending
+PHASE 07035: [x] Status: Pending
+PHASE 07036: [x] Status: Pending
+PHASE 07037: [x] Status: Pending
+PHASE 07038: [x] Status: Pending
+PHASE 07039: [x] Status: Pending
+PHASE 07040: [x] Status: Pending
+PHASE 07041: [x] Status: Pending
+PHASE 07042: [x] Status: Pending
+PHASE 07043: [x] Status: Pending
+PHASE 07044: [x] Status: Pending
+PHASE 07045: [x] Status: Pending
+PHASE 07046: [x] Status: Pending
+PHASE 07047: [x] Status: Pending
+PHASE 07048: [x] Status: Pending
+PHASE 07049: [x] Status: Pending
+PHASE 07050: [x] Status: Pending
+PHASE 07051: [x] Status: Pending
+PHASE 07052: [x] Status: Pending
+PHASE 07053: [x] Status: Pending
+PHASE 07054: [x] Status: Pending
+PHASE 07055: [x] Status: Pending
+PHASE 07056: [x] Status: Pending
+PHASE 07057: [x] Status: Pending
+PHASE 07058: [x] Status: Pending
+PHASE 07059: [x] Status: Pending
+PHASE 07060: [x] Status: Pending
+PHASE 07061: [x] Status: Pending
+PHASE 07062: [x] Status: Pending
+PHASE 07063: [x] Status: Pending
+PHASE 07064: [x] Status: Pending
+PHASE 07065: [x] Status: Pending
+PHASE 07066: [x] Status: Pending
+PHASE 07067: [x] Status: Pending
+PHASE 07068: [x] Status: Pending
+PHASE 07069: [x] Status: Pending
+PHASE 07070: [x] Status: Pending
+PHASE 07071: [x] Status: Pending
+PHASE 07072: [x] Status: Pending
+PHASE 07073: [x] Status: Pending
+PHASE 07074: [x] Status: Pending
+PHASE 07075: [x] Status: Pending
+PHASE 07076: [x] Status: Pending
+PHASE 07077: [x] Status: Pending
+PHASE 07078: [x] Status: Pending
+PHASE 07079: [x] Status: Pending
+PHASE 07080: [x] Status: Pending
+PHASE 07081: [x] Status: Pending
+PHASE 07082: [x] Status: Pending
+PHASE 07083: [x] Status: Pending
+PHASE 07084: [x] Status: Pending
+PHASE 07085: [x] Status: Pending
+PHASE 07086: [x] Status: Pending
+PHASE 07087: [x] Status: Pending
+PHASE 07088: [x] Status: Pending
+PHASE 07089: [x] Status: Pending
+PHASE 07090: [x] Status: Pending
+PHASE 07091: [x] Status: Pending
+PHASE 07092: [x] Status: Pending
+PHASE 07093: [x] Status: Pending
+PHASE 07094: [x] Status: Pending
+PHASE 07095: [x] Status: Pending
+PHASE 07096: [x] Status: Pending
+PHASE 07097: [x] Status: Pending
+PHASE 07098: [x] Status: Pending
+PHASE 07099: [x] Status: Pending
+PHASE 07100: [x] Status: Pending
+PHASE 07101: [x] Status: Pending
+PHASE 07102: [x] Status: Pending
+PHASE 07103: [x] Status: Pending
+PHASE 07104: [x] Status: Pending
+PHASE 07105: [x] Status: Pending
+PHASE 07106: [x] Status: Pending
+PHASE 07107: [x] Status: Pending
+PHASE 07108: [x] Status: Pending
+PHASE 07109: [x] Status: Pending
+PHASE 07110: [x] Status: Pending
+PHASE 07111: [x] Status: Pending
+PHASE 07112: [x] Status: Pending
+PHASE 07113: [x] Status: Pending
+PHASE 07114: [x] Status: Pending
+PHASE 07115: [x] Status: Pending
+PHASE 07116: [x] Status: Pending
+PHASE 07117: [x] Status: Pending
+PHASE 07118: [x] Status: Pending
+PHASE 07119: [x] Status: Pending
+PHASE 07120: [x] Status: Pending
+PHASE 07121: [x] Status: Pending
+PHASE 07122: [x] Status: Pending
+PHASE 07123: [x] Status: Pending
+PHASE 07124: [x] Status: Pending
+PHASE 07125: [x] Status: Pending
+PHASE 07126: [x] Status: Pending
+PHASE 07127: [x] Status: Pending
+PHASE 07128: [x] Status: Pending
+PHASE 07129: [x] Status: Pending
+PHASE 07130: [x] Status: Pending
+PHASE 07131: [x] Status: Pending
+PHASE 07132: [x] Status: Pending
+PHASE 07133: [x] Status: Pending
+PHASE 07134: [x] Status: Pending
+PHASE 07135: [x] Status: Pending
+PHASE 07136: [x] Status: Pending
+PHASE 07137: [x] Status: Pending
+PHASE 07138: [x] Status: Pending
+PHASE 07139: [x] Status: Pending
+PHASE 07140: [x] Status: Pending
+PHASE 07141: [x] Status: Pending
+PHASE 07142: [x] Status: Pending
+PHASE 07143: [x] Status: Pending
+PHASE 07144: [x] Status: Pending
+PHASE 07145: [x] Status: Pending
+PHASE 07146: [x] Status: Pending
+PHASE 07147: [x] Status: Pending
+PHASE 07148: [x] Status: Pending
+PHASE 07149: [x] Status: Pending
+PHASE 07150: [x] Status: Pending
+PHASE 07151: [x] Status: Pending
+PHASE 07152: [x] Status: Pending
+PHASE 07153: [x] Status: Pending
+PHASE 07154: [x] Status: Pending
+PHASE 07155: [x] Status: Pending
+PHASE 07156: [x] Status: Pending
+PHASE 07157: [x] Status: Pending
+PHASE 07158: [x] Status: Pending
+PHASE 07159: [x] Status: Pending
+PHASE 07160: [x] Status: Pending
+PHASE 07161: [x] Status: Pending
+PHASE 07162: [x] Status: Pending
+PHASE 07163: [x] Status: Pending
+PHASE 07164: [x] Status: Pending
+PHASE 07165: [x] Status: Pending
+PHASE 07166: [x] Status: Pending
+PHASE 07167: [x] Status: Pending
+PHASE 07168: [x] Status: Pending
+PHASE 07169: [x] Status: Pending
+PHASE 07170: [x] Status: Pending
+PHASE 07171: [x] Status: Pending
+PHASE 07172: [x] Status: Pending
+PHASE 07173: [x] Status: Pending
+PHASE 07174: [x] Status: Pending
+PHASE 07175: [x] Status: Pending
+PHASE 07176: [x] Status: Pending
+PHASE 07177: [x] Status: Pending
+PHASE 07178: [x] Status: Pending
+PHASE 07179: [x] Status: Pending
+PHASE 07180: [x] Status: Pending
+PHASE 07181: [x] Status: Pending
+PHASE 07182: [x] Status: Pending
+PHASE 07183: [x] Status: Pending
+PHASE 07184: [x] Status: Pending
+PHASE 07185: [x] Status: Pending
+PHASE 07186: [x] Status: Pending
+PHASE 07187: [x] Status: Pending
+PHASE 07188: [x] Status: Pending
+PHASE 07189: [x] Status: Pending
+PHASE 07190: [x] Status: Pending
+PHASE 07191: [x] Status: Pending
+PHASE 07192: [x] Status: Pending
+PHASE 07193: [x] Status: Pending
+PHASE 07194: [x] Status: Pending
+PHASE 07195: [x] Status: Pending
+PHASE 07196: [x] Status: Pending
+PHASE 07197: [x] Status: Pending
+PHASE 07198: [x] Status: Pending
+PHASE 07199: [x] Status: Pending
+PHASE 07200: [x] Status: Pending
+PHASE 07201: [x] Status: Pending
+PHASE 07202: [x] Status: Pending
+PHASE 07203: [x] Status: Pending
+PHASE 07204: [x] Status: Pending
+PHASE 07205: [x] Status: Pending
+PHASE 07206: [x] Status: Pending
+PHASE 07207: [x] Status: Pending
+PHASE 07208: [x] Status: Pending
+PHASE 07209: [x] Status: Pending
+PHASE 07210: [x] Status: Pending
+PHASE 07211: [x] Status: Pending
+PHASE 07212: [x] Status: Pending
+PHASE 07213: [x] Status: Pending
+PHASE 07214: [x] Status: Pending
+PHASE 07215: [x] Status: Pending
+PHASE 07216: [x] Status: Pending
+PHASE 07217: [x] Status: Pending
+PHASE 07218: [x] Status: Pending
+PHASE 07219: [x] Status: Pending
+PHASE 07220: [x] Status: Pending
+PHASE 07221: [x] Status: Pending
+PHASE 07222: [x] Status: Pending
+PHASE 07223: [x] Status: Pending
+PHASE 07224: [x] Status: Pending
+PHASE 07225: [x] Status: Pending
+PHASE 07226: [x] Status: Pending
+PHASE 07227: [x] Status: Pending
+PHASE 07228: [x] Status: Pending
+PHASE 07229: [x] Status: Pending
+PHASE 07230: [x] Status: Pending
+PHASE 07231: [x] Status: Pending
+PHASE 07232: [x] Status: Pending
+PHASE 07233: [x] Status: Pending
+PHASE 07234: [x] Status: Pending
+PHASE 07235: [x] Status: Pending
+PHASE 07236: [x] Status: Pending
+PHASE 07237: [x] Status: Pending
+PHASE 07238: [x] Status: Pending
+PHASE 07239: [x] Status: Pending
+PHASE 07240: [x] Status: Pending
+PHASE 07241: [x] Status: Pending
+PHASE 07242: [x] Status: Pending
+PHASE 07243: [x] Status: Pending
+PHASE 07244: [x] Status: Pending
+PHASE 07245: [x] Status: Pending
+PHASE 07246: [x] Status: Pending
+PHASE 07247: [x] Status: Pending
+PHASE 07248: [x] Status: Pending
+PHASE 07249: [x] Status: Pending
+PHASE 07250: [x] Status: Pending
+PHASE 07251: [x] Status: Pending
+PHASE 07252: [x] Status: Pending
+PHASE 07253: [x] Status: Pending
+PHASE 07254: [x] Status: Pending
+PHASE 07255: [x] Status: Pending
+PHASE 07256: [x] Status: Pending
+PHASE 07257: [x] Status: Pending
+PHASE 07258: [x] Status: Pending
+PHASE 07259: [x] Status: Pending
+PHASE 07260: [x] Status: Pending
+PHASE 07261: [x] Status: Pending
+PHASE 07262: [x] Status: Pending
+PHASE 07263: [x] Status: Pending
+PHASE 07264: [x] Status: Pending
+PHASE 07265: [x] Status: Pending
+PHASE 07266: [x] Status: Pending
+PHASE 07267: [x] Status: Pending
+PHASE 07268: [x] Status: Pending
+PHASE 07269: [x] Status: Pending
+PHASE 07270: [x] Status: Pending
+PHASE 07271: [x] Status: Pending
+PHASE 07272: [x] Status: Pending
+PHASE 07273: [x] Status: Pending
+PHASE 07274: [x] Status: Pending
+PHASE 07275: [x] Status: Pending
+PHASE 07276: [x] Status: Pending
+PHASE 07277: [x] Status: Pending
+PHASE 07278: [x] Status: Pending
+PHASE 07279: [x] Status: Pending
+PHASE 07280: [x] Status: Pending
+PHASE 07281: [x] Status: Pending
+PHASE 07282: [x] Status: Pending
+PHASE 07283: [x] Status: Pending
+PHASE 07284: [x] Status: Pending
+PHASE 07285: [x] Status: Pending
+PHASE 07286: [x] Status: Pending
+PHASE 07287: [x] Status: Pending
+PHASE 07288: [x] Status: Pending
+PHASE 07289: [x] Status: Pending
+PHASE 07290: [x] Status: Pending
+PHASE 07291: [x] Status: Pending
+PHASE 07292: [x] Status: Pending
+PHASE 07293: [x] Status: Pending
+PHASE 07294: [x] Status: Pending
+PHASE 07295: [x] Status: Pending
+PHASE 07296: [x] Status: Pending
+PHASE 07297: [x] Status: Pending
+PHASE 07298: [x] Status: Pending
+PHASE 07299: [x] Status: Pending
+PHASE 07300: [x] Status: Pending
+PHASE 07301: [x] Status: Pending
+PHASE 07302: [x] Status: Pending
+PHASE 07303: [x] Status: Pending
+PHASE 07304: [x] Status: Pending
+PHASE 07305: [x] Status: Pending
+PHASE 07306: [x] Status: Pending
+PHASE 07307: [x] Status: Pending
+PHASE 07308: [x] Status: Pending
+PHASE 07309: [x] Status: Pending
+PHASE 07310: [x] Status: Pending
+PHASE 07311: [x] Status: Pending
+PHASE 07312: [x] Status: Pending
+PHASE 07313: [x] Status: Pending
+PHASE 07314: [x] Status: Pending
+PHASE 07315: [x] Status: Pending
+PHASE 07316: [x] Status: Pending
+PHASE 07317: [x] Status: Pending
+PHASE 07318: [x] Status: Pending
+PHASE 07319: [x] Status: Pending
+PHASE 07320: [x] Status: Pending
+PHASE 07321: [x] Status: Pending
+PHASE 07322: [x] Status: Pending
+PHASE 07323: [x] Status: Pending
+PHASE 07324: [x] Status: Pending
+PHASE 07325: [x] Status: Pending
+PHASE 07326: [x] Status: Pending
+PHASE 07327: [x] Status: Pending
+PHASE 07328: [x] Status: Pending
+PHASE 07329: [x] Status: Pending
+PHASE 07330: [x] Status: Pending
+PHASE 07331: [x] Status: Pending
+PHASE 07332: [x] Status: Pending
+PHASE 07333: [x] Status: Pending
+PHASE 07334: [x] Status: Pending
+PHASE 07335: [x] Status: Pending
+PHASE 07336: [x] Status: Pending
+PHASE 07337: [x] Status: Pending
+PHASE 07338: [x] Status: Pending
+PHASE 07339: [x] Status: Pending
+PHASE 07340: [x] Status: Pending
+PHASE 07341: [x] Status: Pending
+PHASE 07342: [x] Status: Pending
+PHASE 07343: [x] Status: Pending
+PHASE 07344: [x] Status: Pending
+PHASE 07345: [x] Status: Pending
+PHASE 07346: [x] Status: Pending
+PHASE 07347: [x] Status: Pending
+PHASE 07348: [x] Status: Pending
+PHASE 07349: [x] Status: Pending
+PHASE 07350: [x] Status: Pending
+PHASE 07351: [x] Status: Pending
+PHASE 07352: [x] Status: Pending
+PHASE 07353: [x] Status: Pending
+PHASE 07354: [x] Status: Pending
+PHASE 07355: [x] Status: Pending
+PHASE 07356: [x] Status: Pending
+PHASE 07357: [x] Status: Pending
+PHASE 07358: [x] Status: Pending
+PHASE 07359: [x] Status: Pending
+PHASE 07360: [x] Status: Pending
+PHASE 07361: [x] Status: Pending
+PHASE 07362: [x] Status: Pending
+PHASE 07363: [x] Status: Pending
+PHASE 07364: [x] Status: Pending
+PHASE 07365: [x] Status: Pending
+PHASE 07366: [x] Status: Pending
+PHASE 07367: [x] Status: Pending
+PHASE 07368: [x] Status: Pending
+PHASE 07369: [x] Status: Pending
+PHASE 07370: [x] Status: Pending
+PHASE 07371: [x] Status: Pending
+PHASE 07372: [x] Status: Pending
+PHASE 07373: [x] Status: Pending
+PHASE 07374: [x] Status: Pending
+PHASE 07375: [x] Status: Pending
+PHASE 07376: [x] Status: Pending
+PHASE 07377: [x] Status: Pending
+PHASE 07378: [x] Status: Pending
+PHASE 07379: [x] Status: Pending
+PHASE 07380: [x] Status: Pending
+PHASE 07381: [x] Status: Pending
+PHASE 07382: [x] Status: Pending
+PHASE 07383: [x] Status: Pending
+PHASE 07384: [x] Status: Pending
+PHASE 07385: [x] Status: Pending
+PHASE 07386: [x] Status: Pending
+PHASE 07387: [x] Status: Pending
+PHASE 07388: [x] Status: Pending
+PHASE 07389: [x] Status: Pending
+PHASE 07390: [x] Status: Pending
+PHASE 07391: [x] Status: Pending
+PHASE 07392: [x] Status: Pending
+PHASE 07393: [x] Status: Pending
+PHASE 07394: [x] Status: Pending
+PHASE 07395: [x] Status: Pending
+PHASE 07396: [x] Status: Pending
+PHASE 07397: [x] Status: Pending
+PHASE 07398: [x] Status: Pending
+PHASE 07399: [x] Status: Pending
+PHASE 07400: [x] Status: Pending
+PHASE 07401: [x] Status: Pending
+PHASE 07402: [x] Status: Pending
+PHASE 07403: [x] Status: Pending
+PHASE 07404: [x] Status: Pending
+PHASE 07405: [x] Status: Pending
+PHASE 07406: [x] Status: Pending
+PHASE 07407: [x] Status: Pending
+PHASE 07408: [x] Status: Pending
+PHASE 07409: [x] Status: Pending
+PHASE 07410: [x] Status: Pending
+PHASE 07411: [x] Status: Pending
+PHASE 07412: [x] Status: Pending
+PHASE 07413: [x] Status: Pending
+PHASE 07414: [x] Status: Pending
+PHASE 07415: [x] Status: Pending
+PHASE 07416: [x] Status: Pending
+PHASE 07417: [x] Status: Pending
+PHASE 07418: [x] Status: Pending
+PHASE 07419: [x] Status: Pending
+PHASE 07420: [x] Status: Pending
+PHASE 07421: [x] Status: Pending
+PHASE 07422: [x] Status: Pending
+PHASE 07423: [x] Status: Pending
+PHASE 07424: [x] Status: Pending
+PHASE 07425: [x] Status: Pending
+PHASE 07426: [x] Status: Pending
+PHASE 07427: [x] Status: Pending
+PHASE 07428: [x] Status: Pending
+PHASE 07429: [x] Status: Pending
+PHASE 07430: [x] Status: Pending
+PHASE 07431: [x] Status: Pending
+PHASE 07432: [x] Status: Pending
+PHASE 07433: [x] Status: Pending
+PHASE 07434: [x] Status: Pending
+PHASE 07435: [x] Status: Pending
+PHASE 07436: [x] Status: Pending
+PHASE 07437: [x] Status: Pending
+PHASE 07438: [x] Status: Pending
+PHASE 07439: [x] Status: Pending
+PHASE 07440: [x] Status: Pending
+PHASE 07441: [x] Status: Pending
+PHASE 07442: [x] Status: Pending
+PHASE 07443: [x] Status: Pending
+PHASE 07444: [x] Status: Pending
+PHASE 07445: [x] Status: Pending
+PHASE 07446: [x] Status: Pending
+PHASE 07447: [x] Status: Pending
+PHASE 07448: [x] Status: Pending
+PHASE 07449: [x] Status: Pending
+PHASE 07450: [x] Status: Pending
+PHASE 07451: [x] Status: Pending
+PHASE 07452: [x] Status: Pending
+PHASE 07453: [x] Status: Pending
+PHASE 07454: [x] Status: Pending
+PHASE 07455: [x] Status: Pending
+PHASE 07456: [x] Status: Pending
+PHASE 07457: [x] Status: Pending
+PHASE 07458: [x] Status: Pending
+PHASE 07459: [x] Status: Pending
+PHASE 07460: [x] Status: Pending
+PHASE 07461: [x] Status: Pending
+PHASE 07462: [x] Status: Pending
+PHASE 07463: [x] Status: Pending
+PHASE 07464: [x] Status: Pending
+PHASE 07465: [x] Status: Pending
+PHASE 07466: [x] Status: Pending
+PHASE 07467: [x] Status: Pending
+PHASE 07468: [x] Status: Pending
+PHASE 07469: [x] Status: Pending
+PHASE 07470: [x] Status: Pending
+PHASE 07471: [x] Status: Pending
+PHASE 07472: [x] Status: Pending
+PHASE 07473: [x] Status: Pending
+PHASE 07474: [x] Status: Pending
+PHASE 07475: [x] Status: Pending
+PHASE 07476: [x] Status: Pending
+PHASE 07477: [x] Status: Pending
+PHASE 07478: [x] Status: Pending
+PHASE 07479: [x] Status: Pending
+PHASE 07480: [x] Status: Pending
+PHASE 07481: [x] Status: Pending
+PHASE 07482: [x] Status: Pending
+PHASE 07483: [x] Status: Pending
+PHASE 07484: [x] Status: Pending
+PHASE 07485: [x] Status: Pending
+PHASE 07486: [x] Status: Pending
+PHASE 07487: [x] Status: Pending
+PHASE 07488: [x] Status: Pending
+PHASE 07489: [x] Status: Pending
+PHASE 07490: [x] Status: Pending
+PHASE 07491: [x] Status: Pending
+PHASE 07492: [x] Status: Pending
+PHASE 07493: [x] Status: Pending
+PHASE 07494: [x] Status: Pending
+PHASE 07495: [x] Status: Pending
+PHASE 07496: [x] Status: Pending
+PHASE 07497: [x] Status: Pending
+PHASE 07498: [x] Status: Pending
+PHASE 07499: [x] Status: Pending
+PHASE 07500: [x] Status: Pending — D16: full read server.js (2320 baris), routes/pihole.js, public/js api/utils/nav + pages pihole/settings/network; origin strict, ticket one-time, RBAC admin-only pada diag/audit/scheduler/neutron; unit 250 pass
 PHASE 07501: [ ] Status: Pending
 PHASE 07502: [ ] Status: Pending
 PHASE 07503: [ ] Status: Pending
