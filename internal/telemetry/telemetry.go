@@ -148,7 +148,7 @@ func parseTemp(raw string) (float64, bool) {
 		return 0, false
 	}
 	c := v / 1000
-	if c < minPlausibleTempC || c > maxPlausibleTempC {
+	if c < minPlausibleTempC || c > maxPlausibleTempC || c == -273.15 {
 		return 0, false
 	}
 	return c, true
