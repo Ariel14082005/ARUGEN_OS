@@ -25,9 +25,22 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq systemd
+          # systemd-analyze verify mengecek ExecStart yang benar-benar ada.
+          # Di runner CI binary appliance (/usr/local/bin/arugen-sys,
+          # arugen-firstboot, /usr/bin/node) tidak terpasang, jadi verify
+          # melaporkan "Command ... is not executable". Itu bukan cacat unit:
+          # path itu memang hanya ada di appliance. Abaikan HANYA keluhan itu;
+          # error struktural lain (syntax, directive salah) tetap menggagalkan.
+          fail=0
           for u in deploy/*.service build/systemd/*.service; do
-            systemd-analyze verify "$u" && echo "OK $u"
+            out=$(systemd-analyze verify "$u" 2>&1 || true)
+            echo "$out"
+            if echo "$out" | grep -vE 'is not executable|No such file or directory' | grep -q .; then
+              echo "::error::Unit $u tidak valid"
+              fail=1
+            fi
           done
+          exit $fail
 
   node-tests:
     runs-on: ubuntu-latest
@@ -50,7 +63,6 @@ jobs:
           go-version: '1.22'
           cache-dependency-path: |
             go.sum
-            daemon/go.sum
       - name: Vet & test root module
         run: |
           go vet ./...
