@@ -84,7 +84,11 @@ app.use(helmet({
       'object-src': ["'none'"],
       'base-uri': ["'self'"],
       'frame-ancestors': ["'none'"],
-      'form-action': ["'self'"]
+      'form-action': ["'self'"],
+      // HTTP lokal / IP / Tailscale: jangan paksa upgrade HTTP→HTTPS.
+      // Di produksi (reverse proxy TLS) tidak diperlukan karena traffic
+      // sudah HTTPS di ingress. null = hapus directive dari default helmet.
+      'upgrade-insecure-requests': null
     },
     reportOnly: false
   },
