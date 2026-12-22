@@ -15,40 +15,50 @@ jobs:
   shell-and-units:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Cek sintaks bash
         run: |
           for f in install.sh build/*.sh build/scripts/*.sh scripts/*.sh; do
             bash -n "$f" && echo "OK $f"
           done
-      - name: Validasi unit systemd
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.22'
+          cache-dependency-path: go.sum
+      - name: Build arugen-sys (binary yang diinstal ke appliance)
+        working-directory: daemon
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /tmp/arugen-sys .
+      - name: Siapkan executable yang diandalkan unit systemd
+        run: |
+          # systemd-analyze verify memeriksa bahwa ExecStart menunjuk ke
+          # executable yang benar-benar ada. Unit dirancang untuk appliance,
+          # di mana /usr/local/bin/arugen-sys, /usr/local/bin/arugen-firstboot
+          # dan /usr/bin/node hanya tersedia setelah instalasi. Di runner CI
+          # pasang dulu artefak yang setara (binary daemon hasil build,
+          # skrip first-boot asli, node nyata) supaya verify berjalan penuh
+          # tanpa menyembunyikan error "executable tidak ada".
+          set -euo pipefail
+          sudo install -m 0755 build/scripts/first-boot.sh /usr/local/bin/arugen-firstboot
+          node_bin="$(command -v node)"
+          sudo ln -sf "$node_bin" /usr/bin/node
+          sudo install -m 0755 /tmp/arugen-sys /usr/local/bin/arugen-sys
+      - name: Validasi unit systemd (pemeriksaan penuh)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq systemd
-          # systemd-analyze verify mengecek ExecStart yang benar-benar ada.
-          # Di runner CI binary appliance (/usr/local/bin/arugen-sys,
-          # arugen-firstboot, /usr/bin/node) tidak terpasang, jadi verify
-          # melaporkan "Command ... is not executable". Itu bukan cacat unit:
-          # path itu memang hanya ada di appliance. Abaikan HANYA keluhan itu;
-          # error struktural lain (syntax, directive salah) tetap menggagalkan.
-          fail=0
           for u in deploy/*.service build/systemd/*.service; do
-            out=$(systemd-analyze verify "$u" 2>&1 || true)
-            echo "$out"
-            if echo "$out" | grep -vE 'is not executable|No such file or directory' | grep -q .; then
-              echo "::error::Unit $u tidak valid"
-              fail=1
-            fi
+            systemd-analyze verify "$u"
+            echo "OK $u"
           done
-          exit $fail
 
   node-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
       # npm ci saja: fallback `npm install` bisa diam-diam menyelesaikan
       # dependency berbeda dari lockfile (supply-chain drift) saat npm ci gagal.
       - run: npm ci --ignore-scripts
@@ -57,8 +67,8 @@ jobs:
   go-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: '1.22'
           cache-dependency-path: |

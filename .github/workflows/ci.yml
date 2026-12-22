@@ -11,12 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20]
+        node-version: [24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -55,12 +55,12 @@ jobs:
     needs: [unit]
     strategy:
       matrix:
-        node-version: [20]
+        node-version: [24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -74,16 +74,19 @@ jobs:
         run: npm run test:integration
 
   # ---- Dependency security gate ----
-  # PR bersifat informative. Release wajib hijau (high/critical = FAIL).
+  # Berjalan di setiap push/PR dan bersifat gate (bukan informatif):
+  # npm audit keluar non-zero bila ada advisory high/critical pada
+  # dependency produksi (--omit=dev: devDependencies dikecualikan karena
+  # tidak ikut di-deploy ke appliance). PR maupun release wajib hijau.
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
