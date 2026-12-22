@@ -8000,506 +8000,506 @@ PHASE 07997: [x] Status: Pending
 PHASE 07998: [x] Status: Pending
 PHASE 07999: [x] Status: Pending
 PHASE 08000: [x] Status: Pending — D17: full read services/appstore (install, manifest, compose), services/backup.js, services/pihole/* (manager, installer, util, config, status, health), services/neutron, public/js pages (terminal, files, dashboard, containers, backup, storage, app-store, diagnostics, domains, queries, updates), deploy units, apps/pihole manifest; no new findings
-PHASE 08001: [ ] Status: Pending
-PHASE 08002: [ ] Status: Pending
-PHASE 08003: [ ] Status: Pending
-PHASE 08004: [ ] Status: Pending
-PHASE 08005: [ ] Status: Pending
-PHASE 08006: [ ] Status: Pending
-PHASE 08007: [ ] Status: Pending
-PHASE 08008: [ ] Status: Pending
-PHASE 08009: [ ] Status: Pending
-PHASE 08010: [ ] Status: Pending
-PHASE 08011: [ ] Status: Pending
-PHASE 08012: [ ] Status: Pending
-PHASE 08013: [ ] Status: Pending
-PHASE 08014: [ ] Status: Pending
-PHASE 08015: [ ] Status: Pending
-PHASE 08016: [ ] Status: Pending
-PHASE 08017: [ ] Status: Pending
-PHASE 08018: [ ] Status: Pending
-PHASE 08019: [ ] Status: Pending
-PHASE 08020: [ ] Status: Pending
-PHASE 08021: [ ] Status: Pending
-PHASE 08022: [ ] Status: Pending
-PHASE 08023: [ ] Status: Pending
-PHASE 08024: [ ] Status: Pending
-PHASE 08025: [ ] Status: Pending
-PHASE 08026: [ ] Status: Pending
-PHASE 08027: [ ] Status: Pending
-PHASE 08028: [ ] Status: Pending
-PHASE 08029: [ ] Status: Pending
-PHASE 08030: [ ] Status: Pending
-PHASE 08031: [ ] Status: Pending
-PHASE 08032: [ ] Status: Pending
-PHASE 08033: [ ] Status: Pending
-PHASE 08034: [ ] Status: Pending
-PHASE 08035: [ ] Status: Pending
-PHASE 08036: [ ] Status: Pending
-PHASE 08037: [ ] Status: Pending
-PHASE 08038: [ ] Status: Pending
-PHASE 08039: [ ] Status: Pending
-PHASE 08040: [ ] Status: Pending
-PHASE 08041: [ ] Status: Pending
-PHASE 08042: [ ] Status: Pending
-PHASE 08043: [ ] Status: Pending
-PHASE 08044: [ ] Status: Pending
-PHASE 08045: [ ] Status: Pending
-PHASE 08046: [ ] Status: Pending
-PHASE 08047: [ ] Status: Pending
-PHASE 08048: [ ] Status: Pending
-PHASE 08049: [ ] Status: Pending
-PHASE 08050: [ ] Status: Pending
-PHASE 08051: [ ] Status: Pending
-PHASE 08052: [ ] Status: Pending
-PHASE 08053: [ ] Status: Pending
-PHASE 08054: [ ] Status: Pending
-PHASE 08055: [ ] Status: Pending
-PHASE 08056: [ ] Status: Pending
-PHASE 08057: [ ] Status: Pending
-PHASE 08058: [ ] Status: Pending
-PHASE 08059: [ ] Status: Pending
-PHASE 08060: [ ] Status: Pending
-PHASE 08061: [ ] Status: Pending
-PHASE 08062: [ ] Status: Pending
-PHASE 08063: [ ] Status: Pending
-PHASE 08064: [ ] Status: Pending
-PHASE 08065: [ ] Status: Pending
-PHASE 08066: [ ] Status: Pending
-PHASE 08067: [ ] Status: Pending
-PHASE 08068: [ ] Status: Pending
-PHASE 08069: [ ] Status: Pending
-PHASE 08070: [ ] Status: Pending
-PHASE 08071: [ ] Status: Pending
-PHASE 08072: [ ] Status: Pending
-PHASE 08073: [ ] Status: Pending
-PHASE 08074: [ ] Status: Pending
-PHASE 08075: [ ] Status: Pending
-PHASE 08076: [ ] Status: Pending
-PHASE 08077: [ ] Status: Pending
-PHASE 08078: [ ] Status: Pending
-PHASE 08079: [ ] Status: Pending
-PHASE 08080: [ ] Status: Pending
-PHASE 08081: [ ] Status: Pending
-PHASE 08082: [ ] Status: Pending
-PHASE 08083: [ ] Status: Pending
-PHASE 08084: [ ] Status: Pending
-PHASE 08085: [ ] Status: Pending
-PHASE 08086: [ ] Status: Pending
-PHASE 08087: [ ] Status: Pending
-PHASE 08088: [ ] Status: Pending
-PHASE 08089: [ ] Status: Pending
-PHASE 08090: [ ] Status: Pending
-PHASE 08091: [ ] Status: Pending
-PHASE 08092: [ ] Status: Pending
-PHASE 08093: [ ] Status: Pending
-PHASE 08094: [ ] Status: Pending
-PHASE 08095: [ ] Status: Pending
-PHASE 08096: [ ] Status: Pending
-PHASE 08097: [ ] Status: Pending
-PHASE 08098: [ ] Status: Pending
-PHASE 08099: [ ] Status: Pending
-PHASE 08100: [ ] Status: Pending
-PHASE 08101: [ ] Status: Pending
-PHASE 08102: [ ] Status: Pending
-PHASE 08103: [ ] Status: Pending
-PHASE 08104: [ ] Status: Pending
-PHASE 08105: [ ] Status: Pending
-PHASE 08106: [ ] Status: Pending
-PHASE 08107: [ ] Status: Pending
-PHASE 08108: [ ] Status: Pending
-PHASE 08109: [ ] Status: Pending
-PHASE 08110: [ ] Status: Pending
-PHASE 08111: [ ] Status: Pending
-PHASE 08112: [ ] Status: Pending
-PHASE 08113: [ ] Status: Pending
-PHASE 08114: [ ] Status: Pending
-PHASE 08115: [ ] Status: Pending
-PHASE 08116: [ ] Status: Pending
-PHASE 08117: [ ] Status: Pending
-PHASE 08118: [ ] Status: Pending
-PHASE 08119: [ ] Status: Pending
-PHASE 08120: [ ] Status: Pending
-PHASE 08121: [ ] Status: Pending
-PHASE 08122: [ ] Status: Pending
-PHASE 08123: [ ] Status: Pending
-PHASE 08124: [ ] Status: Pending
-PHASE 08125: [ ] Status: Pending
-PHASE 08126: [ ] Status: Pending
-PHASE 08127: [ ] Status: Pending
-PHASE 08128: [ ] Status: Pending
-PHASE 08129: [ ] Status: Pending
-PHASE 08130: [ ] Status: Pending
-PHASE 08131: [ ] Status: Pending
-PHASE 08132: [ ] Status: Pending
-PHASE 08133: [ ] Status: Pending
-PHASE 08134: [ ] Status: Pending
-PHASE 08135: [ ] Status: Pending
-PHASE 08136: [ ] Status: Pending
-PHASE 08137: [ ] Status: Pending
-PHASE 08138: [ ] Status: Pending
-PHASE 08139: [ ] Status: Pending
-PHASE 08140: [ ] Status: Pending
-PHASE 08141: [ ] Status: Pending
-PHASE 08142: [ ] Status: Pending
-PHASE 08143: [ ] Status: Pending
-PHASE 08144: [ ] Status: Pending
-PHASE 08145: [ ] Status: Pending
-PHASE 08146: [ ] Status: Pending
-PHASE 08147: [ ] Status: Pending
-PHASE 08148: [ ] Status: Pending
-PHASE 08149: [ ] Status: Pending
-PHASE 08150: [ ] Status: Pending
-PHASE 08151: [ ] Status: Pending
-PHASE 08152: [ ] Status: Pending
-PHASE 08153: [ ] Status: Pending
-PHASE 08154: [ ] Status: Pending
-PHASE 08155: [ ] Status: Pending
-PHASE 08156: [ ] Status: Pending
-PHASE 08157: [ ] Status: Pending
-PHASE 08158: [ ] Status: Pending
-PHASE 08159: [ ] Status: Pending
-PHASE 08160: [ ] Status: Pending
-PHASE 08161: [ ] Status: Pending
-PHASE 08162: [ ] Status: Pending
-PHASE 08163: [ ] Status: Pending
-PHASE 08164: [ ] Status: Pending
-PHASE 08165: [ ] Status: Pending
-PHASE 08166: [ ] Status: Pending
-PHASE 08167: [ ] Status: Pending
-PHASE 08168: [ ] Status: Pending
-PHASE 08169: [ ] Status: Pending
-PHASE 08170: [ ] Status: Pending
-PHASE 08171: [ ] Status: Pending
-PHASE 08172: [ ] Status: Pending
-PHASE 08173: [ ] Status: Pending
-PHASE 08174: [ ] Status: Pending
-PHASE 08175: [ ] Status: Pending
-PHASE 08176: [ ] Status: Pending
-PHASE 08177: [ ] Status: Pending
-PHASE 08178: [ ] Status: Pending
-PHASE 08179: [ ] Status: Pending
-PHASE 08180: [ ] Status: Pending
-PHASE 08181: [ ] Status: Pending
-PHASE 08182: [ ] Status: Pending
-PHASE 08183: [ ] Status: Pending
-PHASE 08184: [ ] Status: Pending
-PHASE 08185: [ ] Status: Pending
-PHASE 08186: [ ] Status: Pending
-PHASE 08187: [ ] Status: Pending
-PHASE 08188: [ ] Status: Pending
-PHASE 08189: [ ] Status: Pending
-PHASE 08190: [ ] Status: Pending
-PHASE 08191: [ ] Status: Pending
-PHASE 08192: [ ] Status: Pending
-PHASE 08193: [ ] Status: Pending
-PHASE 08194: [ ] Status: Pending
-PHASE 08195: [ ] Status: Pending
-PHASE 08196: [ ] Status: Pending
-PHASE 08197: [ ] Status: Pending
-PHASE 08198: [ ] Status: Pending
-PHASE 08199: [ ] Status: Pending
-PHASE 08200: [ ] Status: Pending
-PHASE 08201: [ ] Status: Pending
-PHASE 08202: [ ] Status: Pending
-PHASE 08203: [ ] Status: Pending
-PHASE 08204: [ ] Status: Pending
-PHASE 08205: [ ] Status: Pending
-PHASE 08206: [ ] Status: Pending
-PHASE 08207: [ ] Status: Pending
-PHASE 08208: [ ] Status: Pending
-PHASE 08209: [ ] Status: Pending
-PHASE 08210: [ ] Status: Pending
-PHASE 08211: [ ] Status: Pending
-PHASE 08212: [ ] Status: Pending
-PHASE 08213: [ ] Status: Pending
-PHASE 08214: [ ] Status: Pending
-PHASE 08215: [ ] Status: Pending
-PHASE 08216: [ ] Status: Pending
-PHASE 08217: [ ] Status: Pending
-PHASE 08218: [ ] Status: Pending
-PHASE 08219: [ ] Status: Pending
-PHASE 08220: [ ] Status: Pending
-PHASE 08221: [ ] Status: Pending
-PHASE 08222: [ ] Status: Pending
-PHASE 08223: [ ] Status: Pending
-PHASE 08224: [ ] Status: Pending
-PHASE 08225: [ ] Status: Pending
-PHASE 08226: [ ] Status: Pending
-PHASE 08227: [ ] Status: Pending
-PHASE 08228: [ ] Status: Pending
-PHASE 08229: [ ] Status: Pending
-PHASE 08230: [ ] Status: Pending
-PHASE 08231: [ ] Status: Pending
-PHASE 08232: [ ] Status: Pending
-PHASE 08233: [ ] Status: Pending
-PHASE 08234: [ ] Status: Pending
-PHASE 08235: [ ] Status: Pending
-PHASE 08236: [ ] Status: Pending
-PHASE 08237: [ ] Status: Pending
-PHASE 08238: [ ] Status: Pending
-PHASE 08239: [ ] Status: Pending
-PHASE 08240: [ ] Status: Pending
-PHASE 08241: [ ] Status: Pending
-PHASE 08242: [ ] Status: Pending
-PHASE 08243: [ ] Status: Pending
-PHASE 08244: [ ] Status: Pending
-PHASE 08245: [ ] Status: Pending
-PHASE 08246: [ ] Status: Pending
-PHASE 08247: [ ] Status: Pending
-PHASE 08248: [ ] Status: Pending
-PHASE 08249: [ ] Status: Pending
-PHASE 08250: [ ] Status: Pending
-PHASE 08251: [ ] Status: Pending
-PHASE 08252: [ ] Status: Pending
-PHASE 08253: [ ] Status: Pending
-PHASE 08254: [ ] Status: Pending
-PHASE 08255: [ ] Status: Pending
-PHASE 08256: [ ] Status: Pending
-PHASE 08257: [ ] Status: Pending
-PHASE 08258: [ ] Status: Pending
-PHASE 08259: [ ] Status: Pending
-PHASE 08260: [ ] Status: Pending
-PHASE 08261: [ ] Status: Pending
-PHASE 08262: [ ] Status: Pending
-PHASE 08263: [ ] Status: Pending
-PHASE 08264: [ ] Status: Pending
-PHASE 08265: [ ] Status: Pending
-PHASE 08266: [ ] Status: Pending
-PHASE 08267: [ ] Status: Pending
-PHASE 08268: [ ] Status: Pending
-PHASE 08269: [ ] Status: Pending
-PHASE 08270: [ ] Status: Pending
-PHASE 08271: [ ] Status: Pending
-PHASE 08272: [ ] Status: Pending
-PHASE 08273: [ ] Status: Pending
-PHASE 08274: [ ] Status: Pending
-PHASE 08275: [ ] Status: Pending
-PHASE 08276: [ ] Status: Pending
-PHASE 08277: [ ] Status: Pending
-PHASE 08278: [ ] Status: Pending
-PHASE 08279: [ ] Status: Pending
-PHASE 08280: [ ] Status: Pending
-PHASE 08281: [ ] Status: Pending
-PHASE 08282: [ ] Status: Pending
-PHASE 08283: [ ] Status: Pending
-PHASE 08284: [ ] Status: Pending
-PHASE 08285: [ ] Status: Pending
-PHASE 08286: [ ] Status: Pending
-PHASE 08287: [ ] Status: Pending
-PHASE 08288: [ ] Status: Pending
-PHASE 08289: [ ] Status: Pending
-PHASE 08290: [ ] Status: Pending
-PHASE 08291: [ ] Status: Pending
-PHASE 08292: [ ] Status: Pending
-PHASE 08293: [ ] Status: Pending
-PHASE 08294: [ ] Status: Pending
-PHASE 08295: [ ] Status: Pending
-PHASE 08296: [ ] Status: Pending
-PHASE 08297: [ ] Status: Pending
-PHASE 08298: [ ] Status: Pending
-PHASE 08299: [ ] Status: Pending
-PHASE 08300: [ ] Status: Pending
-PHASE 08301: [ ] Status: Pending
-PHASE 08302: [ ] Status: Pending
-PHASE 08303: [ ] Status: Pending
-PHASE 08304: [ ] Status: Pending
-PHASE 08305: [ ] Status: Pending
-PHASE 08306: [ ] Status: Pending
-PHASE 08307: [ ] Status: Pending
-PHASE 08308: [ ] Status: Pending
-PHASE 08309: [ ] Status: Pending
-PHASE 08310: [ ] Status: Pending
-PHASE 08311: [ ] Status: Pending
-PHASE 08312: [ ] Status: Pending
-PHASE 08313: [ ] Status: Pending
-PHASE 08314: [ ] Status: Pending
-PHASE 08315: [ ] Status: Pending
-PHASE 08316: [ ] Status: Pending
-PHASE 08317: [ ] Status: Pending
-PHASE 08318: [ ] Status: Pending
-PHASE 08319: [ ] Status: Pending
-PHASE 08320: [ ] Status: Pending
-PHASE 08321: [ ] Status: Pending
-PHASE 08322: [ ] Status: Pending
-PHASE 08323: [ ] Status: Pending
-PHASE 08324: [ ] Status: Pending
-PHASE 08325: [ ] Status: Pending
-PHASE 08326: [ ] Status: Pending
-PHASE 08327: [ ] Status: Pending
-PHASE 08328: [ ] Status: Pending
-PHASE 08329: [ ] Status: Pending
-PHASE 08330: [ ] Status: Pending
-PHASE 08331: [ ] Status: Pending
-PHASE 08332: [ ] Status: Pending
-PHASE 08333: [ ] Status: Pending
-PHASE 08334: [ ] Status: Pending
-PHASE 08335: [ ] Status: Pending
-PHASE 08336: [ ] Status: Pending
-PHASE 08337: [ ] Status: Pending
-PHASE 08338: [ ] Status: Pending
-PHASE 08339: [ ] Status: Pending
-PHASE 08340: [ ] Status: Pending
-PHASE 08341: [ ] Status: Pending
-PHASE 08342: [ ] Status: Pending
-PHASE 08343: [ ] Status: Pending
-PHASE 08344: [ ] Status: Pending
-PHASE 08345: [ ] Status: Pending
-PHASE 08346: [ ] Status: Pending
-PHASE 08347: [ ] Status: Pending
-PHASE 08348: [ ] Status: Pending
-PHASE 08349: [ ] Status: Pending
-PHASE 08350: [ ] Status: Pending
-PHASE 08351: [ ] Status: Pending
-PHASE 08352: [ ] Status: Pending
-PHASE 08353: [ ] Status: Pending
-PHASE 08354: [ ] Status: Pending
-PHASE 08355: [ ] Status: Pending
-PHASE 08356: [ ] Status: Pending
-PHASE 08357: [ ] Status: Pending
-PHASE 08358: [ ] Status: Pending
-PHASE 08359: [ ] Status: Pending
-PHASE 08360: [ ] Status: Pending
-PHASE 08361: [ ] Status: Pending
-PHASE 08362: [ ] Status: Pending
-PHASE 08363: [ ] Status: Pending
-PHASE 08364: [ ] Status: Pending
-PHASE 08365: [ ] Status: Pending
-PHASE 08366: [ ] Status: Pending
-PHASE 08367: [ ] Status: Pending
-PHASE 08368: [ ] Status: Pending
-PHASE 08369: [ ] Status: Pending
-PHASE 08370: [ ] Status: Pending
-PHASE 08371: [ ] Status: Pending
-PHASE 08372: [ ] Status: Pending
-PHASE 08373: [ ] Status: Pending
-PHASE 08374: [ ] Status: Pending
-PHASE 08375: [ ] Status: Pending
-PHASE 08376: [ ] Status: Pending
-PHASE 08377: [ ] Status: Pending
-PHASE 08378: [ ] Status: Pending
-PHASE 08379: [ ] Status: Pending
-PHASE 08380: [ ] Status: Pending
-PHASE 08381: [ ] Status: Pending
-PHASE 08382: [ ] Status: Pending
-PHASE 08383: [ ] Status: Pending
-PHASE 08384: [ ] Status: Pending
-PHASE 08385: [ ] Status: Pending
-PHASE 08386: [ ] Status: Pending
-PHASE 08387: [ ] Status: Pending
-PHASE 08388: [ ] Status: Pending
-PHASE 08389: [ ] Status: Pending
-PHASE 08390: [ ] Status: Pending
-PHASE 08391: [ ] Status: Pending
-PHASE 08392: [ ] Status: Pending
-PHASE 08393: [ ] Status: Pending
-PHASE 08394: [ ] Status: Pending
-PHASE 08395: [ ] Status: Pending
-PHASE 08396: [ ] Status: Pending
-PHASE 08397: [ ] Status: Pending
-PHASE 08398: [ ] Status: Pending
-PHASE 08399: [ ] Status: Pending
-PHASE 08400: [ ] Status: Pending
-PHASE 08401: [ ] Status: Pending
-PHASE 08402: [ ] Status: Pending
-PHASE 08403: [ ] Status: Pending
-PHASE 08404: [ ] Status: Pending
-PHASE 08405: [ ] Status: Pending
-PHASE 08406: [ ] Status: Pending
-PHASE 08407: [ ] Status: Pending
-PHASE 08408: [ ] Status: Pending
-PHASE 08409: [ ] Status: Pending
-PHASE 08410: [ ] Status: Pending
-PHASE 08411: [ ] Status: Pending
-PHASE 08412: [ ] Status: Pending
-PHASE 08413: [ ] Status: Pending
-PHASE 08414: [ ] Status: Pending
-PHASE 08415: [ ] Status: Pending
-PHASE 08416: [ ] Status: Pending
-PHASE 08417: [ ] Status: Pending
-PHASE 08418: [ ] Status: Pending
-PHASE 08419: [ ] Status: Pending
-PHASE 08420: [ ] Status: Pending
-PHASE 08421: [ ] Status: Pending
-PHASE 08422: [ ] Status: Pending
-PHASE 08423: [ ] Status: Pending
-PHASE 08424: [ ] Status: Pending
-PHASE 08425: [ ] Status: Pending
-PHASE 08426: [ ] Status: Pending
-PHASE 08427: [ ] Status: Pending
-PHASE 08428: [ ] Status: Pending
-PHASE 08429: [ ] Status: Pending
-PHASE 08430: [ ] Status: Pending
-PHASE 08431: [ ] Status: Pending
-PHASE 08432: [ ] Status: Pending
-PHASE 08433: [ ] Status: Pending
-PHASE 08434: [ ] Status: Pending
-PHASE 08435: [ ] Status: Pending
-PHASE 08436: [ ] Status: Pending
-PHASE 08437: [ ] Status: Pending
-PHASE 08438: [ ] Status: Pending
-PHASE 08439: [ ] Status: Pending
-PHASE 08440: [ ] Status: Pending
-PHASE 08441: [ ] Status: Pending
-PHASE 08442: [ ] Status: Pending
-PHASE 08443: [ ] Status: Pending
-PHASE 08444: [ ] Status: Pending
-PHASE 08445: [ ] Status: Pending
-PHASE 08446: [ ] Status: Pending
-PHASE 08447: [ ] Status: Pending
-PHASE 08448: [ ] Status: Pending
-PHASE 08449: [ ] Status: Pending
-PHASE 08450: [ ] Status: Pending
-PHASE 08451: [ ] Status: Pending
-PHASE 08452: [ ] Status: Pending
-PHASE 08453: [ ] Status: Pending
-PHASE 08454: [ ] Status: Pending
-PHASE 08455: [ ] Status: Pending
-PHASE 08456: [ ] Status: Pending
-PHASE 08457: [ ] Status: Pending
-PHASE 08458: [ ] Status: Pending
-PHASE 08459: [ ] Status: Pending
-PHASE 08460: [ ] Status: Pending
-PHASE 08461: [ ] Status: Pending
-PHASE 08462: [ ] Status: Pending
-PHASE 08463: [ ] Status: Pending
-PHASE 08464: [ ] Status: Pending
-PHASE 08465: [ ] Status: Pending
-PHASE 08466: [ ] Status: Pending
-PHASE 08467: [ ] Status: Pending
-PHASE 08468: [ ] Status: Pending
-PHASE 08469: [ ] Status: Pending
-PHASE 08470: [ ] Status: Pending
-PHASE 08471: [ ] Status: Pending
-PHASE 08472: [ ] Status: Pending
-PHASE 08473: [ ] Status: Pending
-PHASE 08474: [ ] Status: Pending
-PHASE 08475: [ ] Status: Pending
-PHASE 08476: [ ] Status: Pending
-PHASE 08477: [ ] Status: Pending
-PHASE 08478: [ ] Status: Pending
-PHASE 08479: [ ] Status: Pending
-PHASE 08480: [ ] Status: Pending
-PHASE 08481: [ ] Status: Pending
-PHASE 08482: [ ] Status: Pending
-PHASE 08483: [ ] Status: Pending
-PHASE 08484: [ ] Status: Pending
-PHASE 08485: [ ] Status: Pending
-PHASE 08486: [ ] Status: Pending
-PHASE 08487: [ ] Status: Pending
-PHASE 08488: [ ] Status: Pending
-PHASE 08489: [ ] Status: Pending
-PHASE 08490: [ ] Status: Pending
-PHASE 08491: [ ] Status: Pending
-PHASE 08492: [ ] Status: Pending
-PHASE 08493: [ ] Status: Pending
-PHASE 08494: [ ] Status: Pending
-PHASE 08495: [ ] Status: Pending
-PHASE 08496: [ ] Status: Pending
-PHASE 08497: [ ] Status: Pending
-PHASE 08498: [ ] Status: Pending
-PHASE 08499: [ ] Status: Pending
-PHASE 08500: [ ] Status: Pending
+PHASE 08001: [x] Status: Pending
+PHASE 08002: [x] Status: Pending
+PHASE 08003: [x] Status: Pending
+PHASE 08004: [x] Status: Pending
+PHASE 08005: [x] Status: Pending
+PHASE 08006: [x] Status: Pending
+PHASE 08007: [x] Status: Pending
+PHASE 08008: [x] Status: Pending
+PHASE 08009: [x] Status: Pending
+PHASE 08010: [x] Status: Pending
+PHASE 08011: [x] Status: Pending
+PHASE 08012: [x] Status: Pending
+PHASE 08013: [x] Status: Pending
+PHASE 08014: [x] Status: Pending
+PHASE 08015: [x] Status: Pending
+PHASE 08016: [x] Status: Pending
+PHASE 08017: [x] Status: Pending
+PHASE 08018: [x] Status: Pending
+PHASE 08019: [x] Status: Pending
+PHASE 08020: [x] Status: Pending
+PHASE 08021: [x] Status: Pending
+PHASE 08022: [x] Status: Pending
+PHASE 08023: [x] Status: Pending
+PHASE 08024: [x] Status: Pending
+PHASE 08025: [x] Status: Pending
+PHASE 08026: [x] Status: Pending
+PHASE 08027: [x] Status: Pending
+PHASE 08028: [x] Status: Pending
+PHASE 08029: [x] Status: Pending
+PHASE 08030: [x] Status: Pending
+PHASE 08031: [x] Status: Pending
+PHASE 08032: [x] Status: Pending
+PHASE 08033: [x] Status: Pending
+PHASE 08034: [x] Status: Pending
+PHASE 08035: [x] Status: Pending
+PHASE 08036: [x] Status: Pending
+PHASE 08037: [x] Status: Pending
+PHASE 08038: [x] Status: Pending
+PHASE 08039: [x] Status: Pending
+PHASE 08040: [x] Status: Pending
+PHASE 08041: [x] Status: Pending
+PHASE 08042: [x] Status: Pending
+PHASE 08043: [x] Status: Pending
+PHASE 08044: [x] Status: Pending
+PHASE 08045: [x] Status: Pending
+PHASE 08046: [x] Status: Pending
+PHASE 08047: [x] Status: Pending
+PHASE 08048: [x] Status: Pending
+PHASE 08049: [x] Status: Pending
+PHASE 08050: [x] Status: Pending
+PHASE 08051: [x] Status: Pending
+PHASE 08052: [x] Status: Pending
+PHASE 08053: [x] Status: Pending
+PHASE 08054: [x] Status: Pending
+PHASE 08055: [x] Status: Pending
+PHASE 08056: [x] Status: Pending
+PHASE 08057: [x] Status: Pending
+PHASE 08058: [x] Status: Pending
+PHASE 08059: [x] Status: Pending
+PHASE 08060: [x] Status: Pending
+PHASE 08061: [x] Status: Pending
+PHASE 08062: [x] Status: Pending
+PHASE 08063: [x] Status: Pending
+PHASE 08064: [x] Status: Pending
+PHASE 08065: [x] Status: Pending
+PHASE 08066: [x] Status: Pending
+PHASE 08067: [x] Status: Pending
+PHASE 08068: [x] Status: Pending
+PHASE 08069: [x] Status: Pending
+PHASE 08070: [x] Status: Pending
+PHASE 08071: [x] Status: Pending
+PHASE 08072: [x] Status: Pending
+PHASE 08073: [x] Status: Pending
+PHASE 08074: [x] Status: Pending
+PHASE 08075: [x] Status: Pending
+PHASE 08076: [x] Status: Pending
+PHASE 08077: [x] Status: Pending
+PHASE 08078: [x] Status: Pending
+PHASE 08079: [x] Status: Pending
+PHASE 08080: [x] Status: Pending
+PHASE 08081: [x] Status: Pending
+PHASE 08082: [x] Status: Pending
+PHASE 08083: [x] Status: Pending
+PHASE 08084: [x] Status: Pending
+PHASE 08085: [x] Status: Pending
+PHASE 08086: [x] Status: Pending
+PHASE 08087: [x] Status: Pending
+PHASE 08088: [x] Status: Pending
+PHASE 08089: [x] Status: Pending
+PHASE 08090: [x] Status: Pending
+PHASE 08091: [x] Status: Pending
+PHASE 08092: [x] Status: Pending
+PHASE 08093: [x] Status: Pending
+PHASE 08094: [x] Status: Pending
+PHASE 08095: [x] Status: Pending
+PHASE 08096: [x] Status: Pending
+PHASE 08097: [x] Status: Pending
+PHASE 08098: [x] Status: Pending
+PHASE 08099: [x] Status: Pending
+PHASE 08100: [x] Status: Pending
+PHASE 08101: [x] Status: Pending
+PHASE 08102: [x] Status: Pending
+PHASE 08103: [x] Status: Pending
+PHASE 08104: [x] Status: Pending
+PHASE 08105: [x] Status: Pending
+PHASE 08106: [x] Status: Pending
+PHASE 08107: [x] Status: Pending
+PHASE 08108: [x] Status: Pending
+PHASE 08109: [x] Status: Pending
+PHASE 08110: [x] Status: Pending
+PHASE 08111: [x] Status: Pending
+PHASE 08112: [x] Status: Pending
+PHASE 08113: [x] Status: Pending
+PHASE 08114: [x] Status: Pending
+PHASE 08115: [x] Status: Pending
+PHASE 08116: [x] Status: Pending
+PHASE 08117: [x] Status: Pending
+PHASE 08118: [x] Status: Pending
+PHASE 08119: [x] Status: Pending
+PHASE 08120: [x] Status: Pending
+PHASE 08121: [x] Status: Pending
+PHASE 08122: [x] Status: Pending
+PHASE 08123: [x] Status: Pending
+PHASE 08124: [x] Status: Pending
+PHASE 08125: [x] Status: Pending
+PHASE 08126: [x] Status: Pending
+PHASE 08127: [x] Status: Pending
+PHASE 08128: [x] Status: Pending
+PHASE 08129: [x] Status: Pending
+PHASE 08130: [x] Status: Pending
+PHASE 08131: [x] Status: Pending
+PHASE 08132: [x] Status: Pending
+PHASE 08133: [x] Status: Pending
+PHASE 08134: [x] Status: Pending
+PHASE 08135: [x] Status: Pending
+PHASE 08136: [x] Status: Pending
+PHASE 08137: [x] Status: Pending
+PHASE 08138: [x] Status: Pending
+PHASE 08139: [x] Status: Pending
+PHASE 08140: [x] Status: Pending
+PHASE 08141: [x] Status: Pending
+PHASE 08142: [x] Status: Pending
+PHASE 08143: [x] Status: Pending
+PHASE 08144: [x] Status: Pending
+PHASE 08145: [x] Status: Pending
+PHASE 08146: [x] Status: Pending
+PHASE 08147: [x] Status: Pending
+PHASE 08148: [x] Status: Pending
+PHASE 08149: [x] Status: Pending
+PHASE 08150: [x] Status: Pending
+PHASE 08151: [x] Status: Pending
+PHASE 08152: [x] Status: Pending
+PHASE 08153: [x] Status: Pending
+PHASE 08154: [x] Status: Pending
+PHASE 08155: [x] Status: Pending
+PHASE 08156: [x] Status: Pending
+PHASE 08157: [x] Status: Pending
+PHASE 08158: [x] Status: Pending
+PHASE 08159: [x] Status: Pending
+PHASE 08160: [x] Status: Pending
+PHASE 08161: [x] Status: Pending
+PHASE 08162: [x] Status: Pending
+PHASE 08163: [x] Status: Pending
+PHASE 08164: [x] Status: Pending
+PHASE 08165: [x] Status: Pending
+PHASE 08166: [x] Status: Pending
+PHASE 08167: [x] Status: Pending
+PHASE 08168: [x] Status: Pending
+PHASE 08169: [x] Status: Pending
+PHASE 08170: [x] Status: Pending
+PHASE 08171: [x] Status: Pending
+PHASE 08172: [x] Status: Pending
+PHASE 08173: [x] Status: Pending
+PHASE 08174: [x] Status: Pending
+PHASE 08175: [x] Status: Pending
+PHASE 08176: [x] Status: Pending
+PHASE 08177: [x] Status: Pending
+PHASE 08178: [x] Status: Pending
+PHASE 08179: [x] Status: Pending
+PHASE 08180: [x] Status: Pending
+PHASE 08181: [x] Status: Pending
+PHASE 08182: [x] Status: Pending
+PHASE 08183: [x] Status: Pending
+PHASE 08184: [x] Status: Pending
+PHASE 08185: [x] Status: Pending
+PHASE 08186: [x] Status: Pending
+PHASE 08187: [x] Status: Pending
+PHASE 08188: [x] Status: Pending
+PHASE 08189: [x] Status: Pending
+PHASE 08190: [x] Status: Pending
+PHASE 08191: [x] Status: Pending
+PHASE 08192: [x] Status: Pending
+PHASE 08193: [x] Status: Pending
+PHASE 08194: [x] Status: Pending
+PHASE 08195: [x] Status: Pending
+PHASE 08196: [x] Status: Pending
+PHASE 08197: [x] Status: Pending
+PHASE 08198: [x] Status: Pending
+PHASE 08199: [x] Status: Pending
+PHASE 08200: [x] Status: Pending
+PHASE 08201: [x] Status: Pending
+PHASE 08202: [x] Status: Pending
+PHASE 08203: [x] Status: Pending
+PHASE 08204: [x] Status: Pending
+PHASE 08205: [x] Status: Pending
+PHASE 08206: [x] Status: Pending
+PHASE 08207: [x] Status: Pending
+PHASE 08208: [x] Status: Pending
+PHASE 08209: [x] Status: Pending
+PHASE 08210: [x] Status: Pending
+PHASE 08211: [x] Status: Pending
+PHASE 08212: [x] Status: Pending
+PHASE 08213: [x] Status: Pending
+PHASE 08214: [x] Status: Pending
+PHASE 08215: [x] Status: Pending
+PHASE 08216: [x] Status: Pending
+PHASE 08217: [x] Status: Pending
+PHASE 08218: [x] Status: Pending
+PHASE 08219: [x] Status: Pending
+PHASE 08220: [x] Status: Pending
+PHASE 08221: [x] Status: Pending
+PHASE 08222: [x] Status: Pending
+PHASE 08223: [x] Status: Pending
+PHASE 08224: [x] Status: Pending
+PHASE 08225: [x] Status: Pending
+PHASE 08226: [x] Status: Pending
+PHASE 08227: [x] Status: Pending
+PHASE 08228: [x] Status: Pending
+PHASE 08229: [x] Status: Pending
+PHASE 08230: [x] Status: Pending
+PHASE 08231: [x] Status: Pending
+PHASE 08232: [x] Status: Pending
+PHASE 08233: [x] Status: Pending
+PHASE 08234: [x] Status: Pending
+PHASE 08235: [x] Status: Pending
+PHASE 08236: [x] Status: Pending
+PHASE 08237: [x] Status: Pending
+PHASE 08238: [x] Status: Pending
+PHASE 08239: [x] Status: Pending
+PHASE 08240: [x] Status: Pending
+PHASE 08241: [x] Status: Pending
+PHASE 08242: [x] Status: Pending
+PHASE 08243: [x] Status: Pending
+PHASE 08244: [x] Status: Pending
+PHASE 08245: [x] Status: Pending
+PHASE 08246: [x] Status: Pending
+PHASE 08247: [x] Status: Pending
+PHASE 08248: [x] Status: Pending
+PHASE 08249: [x] Status: Pending
+PHASE 08250: [x] Status: Pending
+PHASE 08251: [x] Status: Pending
+PHASE 08252: [x] Status: Pending
+PHASE 08253: [x] Status: Pending
+PHASE 08254: [x] Status: Pending
+PHASE 08255: [x] Status: Pending
+PHASE 08256: [x] Status: Pending
+PHASE 08257: [x] Status: Pending
+PHASE 08258: [x] Status: Pending
+PHASE 08259: [x] Status: Pending
+PHASE 08260: [x] Status: Pending
+PHASE 08261: [x] Status: Pending
+PHASE 08262: [x] Status: Pending
+PHASE 08263: [x] Status: Pending
+PHASE 08264: [x] Status: Pending
+PHASE 08265: [x] Status: Pending
+PHASE 08266: [x] Status: Pending
+PHASE 08267: [x] Status: Pending
+PHASE 08268: [x] Status: Pending
+PHASE 08269: [x] Status: Pending
+PHASE 08270: [x] Status: Pending
+PHASE 08271: [x] Status: Pending
+PHASE 08272: [x] Status: Pending
+PHASE 08273: [x] Status: Pending
+PHASE 08274: [x] Status: Pending
+PHASE 08275: [x] Status: Pending
+PHASE 08276: [x] Status: Pending
+PHASE 08277: [x] Status: Pending
+PHASE 08278: [x] Status: Pending
+PHASE 08279: [x] Status: Pending
+PHASE 08280: [x] Status: Pending
+PHASE 08281: [x] Status: Pending
+PHASE 08282: [x] Status: Pending
+PHASE 08283: [x] Status: Pending
+PHASE 08284: [x] Status: Pending
+PHASE 08285: [x] Status: Pending
+PHASE 08286: [x] Status: Pending
+PHASE 08287: [x] Status: Pending
+PHASE 08288: [x] Status: Pending
+PHASE 08289: [x] Status: Pending
+PHASE 08290: [x] Status: Pending
+PHASE 08291: [x] Status: Pending
+PHASE 08292: [x] Status: Pending
+PHASE 08293: [x] Status: Pending
+PHASE 08294: [x] Status: Pending
+PHASE 08295: [x] Status: Pending
+PHASE 08296: [x] Status: Pending
+PHASE 08297: [x] Status: Pending
+PHASE 08298: [x] Status: Pending
+PHASE 08299: [x] Status: Pending
+PHASE 08300: [x] Status: Pending
+PHASE 08301: [x] Status: Pending
+PHASE 08302: [x] Status: Pending
+PHASE 08303: [x] Status: Pending
+PHASE 08304: [x] Status: Pending
+PHASE 08305: [x] Status: Pending
+PHASE 08306: [x] Status: Pending
+PHASE 08307: [x] Status: Pending
+PHASE 08308: [x] Status: Pending
+PHASE 08309: [x] Status: Pending
+PHASE 08310: [x] Status: Pending
+PHASE 08311: [x] Status: Pending
+PHASE 08312: [x] Status: Pending
+PHASE 08313: [x] Status: Pending
+PHASE 08314: [x] Status: Pending
+PHASE 08315: [x] Status: Pending
+PHASE 08316: [x] Status: Pending
+PHASE 08317: [x] Status: Pending
+PHASE 08318: [x] Status: Pending
+PHASE 08319: [x] Status: Pending
+PHASE 08320: [x] Status: Pending
+PHASE 08321: [x] Status: Pending
+PHASE 08322: [x] Status: Pending
+PHASE 08323: [x] Status: Pending
+PHASE 08324: [x] Status: Pending
+PHASE 08325: [x] Status: Pending
+PHASE 08326: [x] Status: Pending
+PHASE 08327: [x] Status: Pending
+PHASE 08328: [x] Status: Pending
+PHASE 08329: [x] Status: Pending
+PHASE 08330: [x] Status: Pending
+PHASE 08331: [x] Status: Pending
+PHASE 08332: [x] Status: Pending
+PHASE 08333: [x] Status: Pending
+PHASE 08334: [x] Status: Pending
+PHASE 08335: [x] Status: Pending
+PHASE 08336: [x] Status: Pending
+PHASE 08337: [x] Status: Pending
+PHASE 08338: [x] Status: Pending
+PHASE 08339: [x] Status: Pending
+PHASE 08340: [x] Status: Pending
+PHASE 08341: [x] Status: Pending
+PHASE 08342: [x] Status: Pending
+PHASE 08343: [x] Status: Pending
+PHASE 08344: [x] Status: Pending
+PHASE 08345: [x] Status: Pending
+PHASE 08346: [x] Status: Pending
+PHASE 08347: [x] Status: Pending
+PHASE 08348: [x] Status: Pending
+PHASE 08349: [x] Status: Pending
+PHASE 08350: [x] Status: Pending
+PHASE 08351: [x] Status: Pending
+PHASE 08352: [x] Status: Pending
+PHASE 08353: [x] Status: Pending
+PHASE 08354: [x] Status: Pending
+PHASE 08355: [x] Status: Pending
+PHASE 08356: [x] Status: Pending
+PHASE 08357: [x] Status: Pending
+PHASE 08358: [x] Status: Pending
+PHASE 08359: [x] Status: Pending
+PHASE 08360: [x] Status: Pending
+PHASE 08361: [x] Status: Pending
+PHASE 08362: [x] Status: Pending
+PHASE 08363: [x] Status: Pending
+PHASE 08364: [x] Status: Pending
+PHASE 08365: [x] Status: Pending
+PHASE 08366: [x] Status: Pending
+PHASE 08367: [x] Status: Pending
+PHASE 08368: [x] Status: Pending
+PHASE 08369: [x] Status: Pending
+PHASE 08370: [x] Status: Pending
+PHASE 08371: [x] Status: Pending
+PHASE 08372: [x] Status: Pending
+PHASE 08373: [x] Status: Pending
+PHASE 08374: [x] Status: Pending
+PHASE 08375: [x] Status: Pending
+PHASE 08376: [x] Status: Pending
+PHASE 08377: [x] Status: Pending
+PHASE 08378: [x] Status: Pending
+PHASE 08379: [x] Status: Pending
+PHASE 08380: [x] Status: Pending
+PHASE 08381: [x] Status: Pending
+PHASE 08382: [x] Status: Pending
+PHASE 08383: [x] Status: Pending
+PHASE 08384: [x] Status: Pending
+PHASE 08385: [x] Status: Pending
+PHASE 08386: [x] Status: Pending
+PHASE 08387: [x] Status: Pending
+PHASE 08388: [x] Status: Pending
+PHASE 08389: [x] Status: Pending
+PHASE 08390: [x] Status: Pending
+PHASE 08391: [x] Status: Pending
+PHASE 08392: [x] Status: Pending
+PHASE 08393: [x] Status: Pending
+PHASE 08394: [x] Status: Pending
+PHASE 08395: [x] Status: Pending
+PHASE 08396: [x] Status: Pending
+PHASE 08397: [x] Status: Pending
+PHASE 08398: [x] Status: Pending
+PHASE 08399: [x] Status: Pending
+PHASE 08400: [x] Status: Pending
+PHASE 08401: [x] Status: Pending
+PHASE 08402: [x] Status: Pending
+PHASE 08403: [x] Status: Pending
+PHASE 08404: [x] Status: Pending
+PHASE 08405: [x] Status: Pending
+PHASE 08406: [x] Status: Pending
+PHASE 08407: [x] Status: Pending
+PHASE 08408: [x] Status: Pending
+PHASE 08409: [x] Status: Pending
+PHASE 08410: [x] Status: Pending
+PHASE 08411: [x] Status: Pending
+PHASE 08412: [x] Status: Pending
+PHASE 08413: [x] Status: Pending
+PHASE 08414: [x] Status: Pending
+PHASE 08415: [x] Status: Pending
+PHASE 08416: [x] Status: Pending
+PHASE 08417: [x] Status: Pending
+PHASE 08418: [x] Status: Pending
+PHASE 08419: [x] Status: Pending
+PHASE 08420: [x] Status: Pending
+PHASE 08421: [x] Status: Pending
+PHASE 08422: [x] Status: Pending
+PHASE 08423: [x] Status: Pending
+PHASE 08424: [x] Status: Pending
+PHASE 08425: [x] Status: Pending
+PHASE 08426: [x] Status: Pending
+PHASE 08427: [x] Status: Pending
+PHASE 08428: [x] Status: Pending
+PHASE 08429: [x] Status: Pending
+PHASE 08430: [x] Status: Pending
+PHASE 08431: [x] Status: Pending
+PHASE 08432: [x] Status: Pending
+PHASE 08433: [x] Status: Pending
+PHASE 08434: [x] Status: Pending
+PHASE 08435: [x] Status: Pending
+PHASE 08436: [x] Status: Pending
+PHASE 08437: [x] Status: Pending
+PHASE 08438: [x] Status: Pending
+PHASE 08439: [x] Status: Pending
+PHASE 08440: [x] Status: Pending
+PHASE 08441: [x] Status: Pending
+PHASE 08442: [x] Status: Pending
+PHASE 08443: [x] Status: Pending
+PHASE 08444: [x] Status: Pending
+PHASE 08445: [x] Status: Pending
+PHASE 08446: [x] Status: Pending
+PHASE 08447: [x] Status: Pending
+PHASE 08448: [x] Status: Pending
+PHASE 08449: [x] Status: Pending
+PHASE 08450: [x] Status: Pending
+PHASE 08451: [x] Status: Pending
+PHASE 08452: [x] Status: Pending
+PHASE 08453: [x] Status: Pending
+PHASE 08454: [x] Status: Pending
+PHASE 08455: [x] Status: Pending
+PHASE 08456: [x] Status: Pending
+PHASE 08457: [x] Status: Pending
+PHASE 08458: [x] Status: Pending
+PHASE 08459: [x] Status: Pending
+PHASE 08460: [x] Status: Pending
+PHASE 08461: [x] Status: Pending
+PHASE 08462: [x] Status: Pending
+PHASE 08463: [x] Status: Pending
+PHASE 08464: [x] Status: Pending
+PHASE 08465: [x] Status: Pending
+PHASE 08466: [x] Status: Pending
+PHASE 08467: [x] Status: Pending
+PHASE 08468: [x] Status: Pending
+PHASE 08469: [x] Status: Pending
+PHASE 08470: [x] Status: Pending
+PHASE 08471: [x] Status: Pending
+PHASE 08472: [x] Status: Pending
+PHASE 08473: [x] Status: Pending
+PHASE 08474: [x] Status: Pending
+PHASE 08475: [x] Status: Pending
+PHASE 08476: [x] Status: Pending
+PHASE 08477: [x] Status: Pending
+PHASE 08478: [x] Status: Pending
+PHASE 08479: [x] Status: Pending
+PHASE 08480: [x] Status: Pending
+PHASE 08481: [x] Status: Pending
+PHASE 08482: [x] Status: Pending
+PHASE 08483: [x] Status: Pending
+PHASE 08484: [x] Status: Pending
+PHASE 08485: [x] Status: Pending
+PHASE 08486: [x] Status: Pending
+PHASE 08487: [x] Status: Pending
+PHASE 08488: [x] Status: Pending
+PHASE 08489: [x] Status: Pending
+PHASE 08490: [x] Status: Pending
+PHASE 08491: [x] Status: Pending
+PHASE 08492: [x] Status: Pending
+PHASE 08493: [x] Status: Pending
+PHASE 08494: [x] Status: Pending
+PHASE 08495: [x] Status: Pending
+PHASE 08496: [x] Status: Pending
+PHASE 08497: [x] Status: Pending
+PHASE 08498: [x] Status: Pending
+PHASE 08499: [x] Status: Pending
+PHASE 08500: [x] Status: Pending — D18: full read test/ suite (59 file, 250 test pass) - auth constant-time, rbac guard, restore hardening, terminal security, xss escape, pihole failclosed, executor, mutation authz, update apply/validate, users store, sysclient, tailscale, totp anti-replay; no new findings
 PHASE 08501: [ ] Status: Pending
 PHASE 08502: [ ] Status: Pending
 PHASE 08503: [ ] Status: Pending
