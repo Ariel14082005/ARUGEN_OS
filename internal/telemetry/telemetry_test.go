@@ -63,16 +63,19 @@ func TestParseTempSentinel(t *testing.T) {
 		ok   bool
 	}{
 		{"-273150", 0, false}, // sentinel NVMe -273.15 °C
-		{"-27315", 0, false},  // -27.315 °C, di bawah batas wajar
-		{"-27315", 0, false},  // -273.15 (nilai sentinel lain)
+		{"-273155", 0, false}, // sentinel dengan pembulatan berbeda
 		{"45000", 45.0, true},
 		{"52000", 52.0, true},
 		{"201000", 0, false}, // > 200 °C
+		{"-51000", 0, false}, // < -50 °C
 		{"50000", 50.0, true},
-		{"0", 0, false},     // 0 mili°C = 0 °C, tapi di bawah -50? tidak; 0°C valid sebenarnya
-		{"-1000", 0, false}, // -1 °C, valid sebenarnya tapi di bawah -50? tidak, -1 valid
+		{"0", 0, true},            // 0 °C tetap nilai yang sah
+		{"-1000", -1.0, true},     // -1 °C tetap wajar
+		{"-27315", -27.315, true}, // -27.315 °C wajar, bukan sentinel
 		{"abc", 0, false},
 		{"", 0, false},
+		{"NaN", 0, false},
+		{"+Inf", 0, false},
 	}
 	for _, c := range cases {
 		got, ok := parseTemp(c.raw)
