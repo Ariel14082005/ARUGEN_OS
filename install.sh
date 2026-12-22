@@ -290,24 +290,19 @@ set_step "pm2-check"
 set_step "systemd"
 if [ -n "$SYSTEMCTL_BIN" ] && [ -d /run/systemd/system ]; then
   say "Memasang service systemd…"
-  cat > /etc/systemd/system/arugen-os.service <<EOF
-[Unit]
-Description=ARUGEN OS — Network Command Center
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=$INSTALL_DIR
-ExecStart=$NODE_BIN $INSTALL_DIR/server.js
-Restart=always
-RestartSec=5
-Environment=NODE_ENV=production
-LimitNOFILE=65536
-
-[Install]
-WantedBy=multi-user.target
-EOF
+  # Pakai unit yang sudah di-hardening dari repo (User=arugen, NoNewPrivileges,
+  # ProtectSystem=strict). Versi lama menulis unit sendiri yang berjalan sebagai
+  # ROOT tanpa hardening apa pun hanya karena install.sh dieksekusi sebagai root.
+  if [ -f "$INSTALL_DIR/deploy/arugen-os.service" ]; then
+    install -m 0644 "$INSTALL_DIR/deploy/arugen-os.service" /etc/systemd/system/arugen-os.service
+  else
+    warn "  deploy/arugen-os.service tidak ditemukan di repo."
+  fi
+  # Helper daemon root (socket /run/arugen-sys.sock) bila unitnya tersedia.
+  if [ -f "$INSTALL_DIR/deploy/arugen-sys.service" ]; then
+    install -m 0644 "$INSTALL_DIR/deploy/arugen-sys.service" /etc/systemd/system/arugen-sys.service
+    systemctl enable --now arugen-sys >/dev/null 2>&1 || warn "  arugen-sys gagal start (daemon belum di-build?)."
+  fi
   systemctl daemon-reload >/dev/null 2>&1 || true
   systemctl enable arugen-os >/dev/null 2>&1 || true
 fi

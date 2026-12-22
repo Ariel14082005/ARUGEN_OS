@@ -37,3 +37,31 @@ test('TOTP: base32 round-trip & otpauth URL', () => {
   assert.ok(url.startsWith('otpauth://totp/ARUGEN%20OS%3Aadmin?'));
   assert.ok(/secret=[A-Z2-7]+/.test(url));
 });
+
+test('TOTP: verifyStep mengembalikan counter & menolak kode invalid', () => {
+  const now = 1111111109000;
+  const step = totp.verifyStep(SECRET, '081804', now);
+  assert.strictEqual(step, 37037036);
+  assert.strictEqual(totp.verifyStep(SECRET, '081805', now), null);
+  assert.strictEqual(totp.verifyStep(SECRET, 'abc', now), null);
+  assert.strictEqual(totp.verifyStep('', '081804', now), null);
+});
+
+test('TOTP: anti-replay — kode yang sama tidak boleh dipakai dua kali', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-totp-'));
+  process.env.ARUGEN_USERS_DIR = tmp;
+  process.env.ARUGEN_DATA_DIR = tmp;
+  delete require.cache[require.resolve('../services/users')];
+  const users = require('../services/users');
+  users.seedFromEnv(require('bcryptjs').hashSync('x'.repeat(12), 4));
+  const name = users.listUsers()[0].username;
+  const step = totp.verifyStep(SECRET, '081804', 1111111109000);
+  assert.strictEqual(users.consumeTotpStep(name, step).ok, true, 'pemakaian pertama boleh');
+  assert.strictEqual(users.consumeTotpStep(name, step).ok, false, 'kode yang sama ditolak (replay)');
+  assert.strictEqual(users.consumeTotpStep(name, step + 1).ok, true, 'langkah berikutnya boleh');
+  assert.strictEqual(users.consumeTotpStep(name, step).ok, false, 'kembali ke langkah lama ditolak');
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

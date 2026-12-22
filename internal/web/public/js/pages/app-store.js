@@ -21,7 +21,7 @@ async function loadAppStore() {
       card.style.cssText = 'display:flex;flex-direction:column;gap:12px;padding:16px;min-width:0';
       card.innerHTML = `
         <div style="display:flex;align-items:flex-start;gap:12px">
-          <img src="${esc(iconPath)}" alt="" onerror="this.src='icons/store.svg'" class="h3-icon" style="width:48px;height:48px;flex-shrink:0">
+          <img src="${esc(iconPath)}" alt="" class="h3-icon" style="width:48px;height:48px;flex-shrink:0">
           <div style="flex:1;min-width:0">
             <h4 style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(app.name)} <span class="muted" style="font-size:11px;font-weight:400">${esc(app.version || '')}</span></h4>
             <span class="badge" style="font-size:10px">${esc(app.category || '')}</span>
@@ -30,7 +30,7 @@ async function loadAppStore() {
         <p class="muted" style="font-size:12px;line-height:1.5;flex:1">${esc(app.description)}</p>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto">
           <span class="muted" style="font-size:11px">Image: ${esc(app.image)}</span>
-          <span class="muted" style="font-size:11px">Ports: ${(app.ports || []).map(p => p.host).join(', ')}</span>
+          <span class="muted" style="font-size:11px">Ports: ${(app.ports || []).map(p => esc(p.host)).join(', ')}</span>
         </div>
         ${app.note ? `<div class="muted" style="font-size:11px;background:var(--line);padding:6px 8px;border-radius:6px">${esc(app.note)}</div>` : ''}
         <div style="display:flex;gap:8px">
@@ -42,6 +42,10 @@ async function loadAppStore() {
           </button>
         </div>
       `;
+      // CSP script-src 'self' memblokir atribut inline onerror=, jadi fallback
+      // ikon dipasang lewat event listener (bukan atribut).
+      const icon = card.querySelector('img.h3-icon');
+      if (icon) icon.addEventListener('error', () => { icon.src = 'icons/store.svg'; }, { once: true });
       grid.appendChild(card);
     }
   } catch (e) { console.warn(e); grid.innerHTML = '<div class="muted">Gagal memuat katalog.</div>'; }

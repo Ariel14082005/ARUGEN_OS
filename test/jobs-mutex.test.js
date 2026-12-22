@@ -81,6 +81,23 @@ describe('job lock (services/jobs)', async () => {
     } finally { a.release(); }
   });
 
+  test('lock dari host lain tidak salah dianggap basi (PID lokal)', () => {
+    const fs = require('fs'); const path = require('path'); const os = require('os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arugen-lock-'));
+    process.env.ARUGEN_LOCK_DIR = dir;
+    delete require.cache[require.resolve('../services/jobs')];
+    const j = require('../services/jobs');
+    const f = path.join(dir, 'update.lock');
+    // PID 1 hidup di host ini, tapi lock tercatat milik host lain.
+    fs.writeFileSync(f, JSON.stringify({ pid: 1, host: 'host-lain', name: 'update', ts: Date.now() }));
+    const st = j._internal.readLock(f);
+    assert.strictEqual(st.stale, false, 'lock host lain dalam batas waktu harus dianggap hidup');
+    // Lock host lain yang sudah kedaluwarsa tetap dibersihkan.
+    fs.writeFileSync(f, JSON.stringify({ pid: 1, host: 'host-lain', name: 'update', ts: Date.now() - 31 * 60 * 1000 }));
+    assert.strictEqual(j._internal.readLock(f).stale, true);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   test('lock corrupt tidak memblokir selamanya', async () => {
     fs.writeFileSync(path.join(tmp, 'bad.lock'), 'not-json', { mode: 0o600 });
     const a = await acquire('bad');

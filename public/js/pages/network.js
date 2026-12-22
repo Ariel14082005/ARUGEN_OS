@@ -146,7 +146,7 @@ async function loadFirewall() {
       '<td>' + esc(rule.label || '—') + '</td>' +
       '<td><span class="badge ' + (rule.action === 'allow' ? 'on' : 'off') + '">' + esc(rule.action.toUpperCase()) + '</span></td>' +
       '<td class="mono">' + esc(rule.protocol) + (rule.port ? '/' + esc(rule.port) : '') + '</td>' +
-      '<td class="mono">' + (rule.source || 'any') + ' → ' + (rule.dest || 'any') + '</td>' +
+      '<td class="mono">' + esc(rule.source || 'any') + ' → ' + esc(rule.dest || 'any') + '</td>' +
       '<td><button class="btn btn-red" data-onclick="fwDelete(this)" data-idx="' + i + '" style="padding:4px 8px;font-size:11px"><img src="icons/delete.svg" alt="" class="btn-icon"></button></td>' +
       '</tr>'
     ).join('') || '<tr><td colspan="5" class="muted">Belum ada aturan IP/port.</td></tr>';

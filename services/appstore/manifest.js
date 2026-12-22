@@ -76,6 +76,7 @@ function validateManifest(m) {
   for (const s of m.seed || []) {
     if (typeof s.file !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(s.file)) throw new Error('seed.file tak valid');
     if (typeof s.target !== 'string' || !s.target.startsWith('/')) throw new Error('seed.target harus path absolut container');
+    if (s.target.split('/').includes('..')) throw new Error('seed.target tidak boleh mengandung ".."');
   }
 
   // icon & category

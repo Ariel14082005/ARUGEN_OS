@@ -36,25 +36,36 @@ function validate(cmd, args) {
   }
 }
 
+// Normalisasi opsi: pemanggil lama mengirim angka (timeout), pemanggil
+// mount/umount mengirim objek { timeoutMs, audit, auditLogger, auditIp, label }.
+// Objek yang diteruskan apa adanya sebagai timeoutMs membuat execFile melempar
+// "The timeout argument must be of type number" -> perintah SELALU gagal.
+function normalizeOpts(opts) {
+  const o = typeof opts === 'number' ? { timeoutMs: opts } : { ...(opts || {}) };
+  if (!Number.isFinite(o.timeoutMs) || o.timeoutMs <= 0) o.timeoutMs = 10000;
+  return o;
+}
+
 /**
  * Exec async dengan timeout + optional audit.
  * @param {string} cmd binary allowlisted
  * @param {string[]} args array argumen (tanpa shell-join murni)
- * @param {object} opts { timeoutMs, audit, auditIp, label, cwd }
+ * @param {object|number} opts { timeoutMs, audit, auditIp, label, cwd } atau timeout ms
  *  - audit: nama event untuk secLog bila di-provide.
  */
 async function run(cmd, args = [], opts = {}) {
   let err;
   try { validate(cmd, args); } catch (e) { err = e; }
   if (err) return { ok: false, error: err.message, stdout: '', stderr: '' };
-  const timeoutMs = opts.timeoutMs || 10000;
+  const o = normalizeOpts(opts);
+  const timeoutMs = o.timeoutMs;
   const audit = () => {
-    if (opts.audit && opts.auditLogger) {
-      opts.auditLogger(opts.audit, opts.label || (`${cmd} ${args.join(' ')}`), opts.auditIp);
+    if (o.audit && o.auditLogger) {
+      o.auditLogger(o.audit, o.label || (`${cmd} ${args.join(' ')}`), o.auditIp);
     }
   };
   try {
-    const { stdout, stderr } = await execFileAsync(cmd, args, { timeout: timeoutMs, cwd: opts.cwd });
+    const { stdout, stderr } = await execFileAsync(cmd, args, { timeout: timeoutMs, cwd: o.cwd });
     audit();
     return { ok: true, stdout: String(stdout || ''), stderr: String(stderr || '') };
   } catch (e2) {
@@ -89,4 +100,4 @@ function runSync(cmd, args = [], opts = {}) {
   }
 }
 
-module.exports = { run, runSync, validate, formatFailure, ALLOWED };
+module.exports = { run, runSync, validate, formatFailure, normalizeOpts, ALLOWED };

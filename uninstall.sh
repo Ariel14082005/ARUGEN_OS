@@ -39,9 +39,32 @@ done
 
 [ "$(id -u)" -eq 0 ] || err "Jalankan sebagai root: sudo bash uninstall.sh"
 
-# Keamanan: jangan pernah biarkan variabel kosong berbahaya
-[ -z "$INSTALL_DIR" ] && err "INSTALL_DIR kosong — berhenti."
-[ "$INSTALL_DIR" = "/" ] && err "INSTALL_DIR = / — menolak uninstall."
+# Keamanan: jangan pernah biarkan variabel kosong berbahaya.
+# Catatan: `[ ... ] && err` di bawah set -e berbahaya bila err() sendiri gagal,
+# jadi ditulis sebagai if eksplisit.
+if [ -z "$INSTALL_DIR" ]; then err "INSTALL_DIR kosong — berhenti."; fi
+if [ "$INSTALL_DIR" = "/" ]; then err "INSTALL_DIR = / — menolak uninstall."; fi
+
+# Normalkan tanpa trailing slash dan tanpa '/' berlebih sebelum menyentuhnya.
+INSTALL_DIR="$(readlink -m -- "$INSTALL_DIR")"
+if [ "$INSTALL_DIR" = "/" ] || [ "$INSTALL_DIR" = "/mnt" ] || [ "$INSTALL_DIR" = "/opt" ] \
+   || [ "$INSTALL_DIR" = "/var" ] || [ "$INSTALL_DIR" = "/etc" ] || [ "$INSTALL_DIR" = "/home" ] \
+   || [ "$INSTALL_DIR" = "/usr" ] || [ "$INSTALL_DIR" = "/root" ] || [ "$INSTALL_DIR" = "/DATA" ]; then
+  err "INSTALL_DIR menunjuk ke direktori sistem ($INSTALL_DIR) — menolak uninstall."
+fi
+# Minimal 2 level (mis. /opt/arugen), agar tidak menghapus direktori tingkat atas.
+case "$INSTALL_DIR" in
+  */*/*) : ;;
+  *) err "INSTALL_DIR terlalu dangkal ($INSTALL_DIR) — menolak uninstall." ;;
+esac
+# Harus benar-benar instalasi ARUGEN: ada server.js + package.json.
+if [ -d "$INSTALL_DIR" ] && { [ ! -f "$INSTALL_DIR/server.js" ] || [ ! -f "$INSTALL_DIR/package.json" ]; }; then
+  err "$INSTALL_DIR bukan instalasi ARUGEN (server.js/package.json tidak ada) — menolak rm -rf."
+fi
+# Jangan pernah rm -rf sebuah mount point: isinya adalah media pengguna.
+if [ -d "$INSTALL_DIR" ] && mountpoint -q "$INSTALL_DIR" 2>/dev/null; then
+  err "$INSTALL_DIR adalah mount point (media ter-mount) — menolak rm -rf. Lepas mount dulu."
+fi
 
 confirm(){ [ "${ASSUME_YES:-0}" = "1" ] && return 0; printf '%b' "${YELLOW}?${NC} $1 [y/N] "; read -r ans; [ "$ans" = "y" ] || [ "$ans" = "Y" ]; }
 

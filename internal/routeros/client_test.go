@@ -84,6 +84,45 @@ func TestAllowedCategories(t *testing.T) {
 	}
 }
 
+func TestPostUsesWriteAllowlist(t *testing.T) {
+	// Allowlist baca tidak boleh dipakai untuk POST: /user, /system/backup dsb.
+	called := false
+	c := fakeRouter(t, func(w http.ResponseWriter, r *http.Request) { called = true })
+	for _, menu := range []string{"/user", "/system/backup", "/system/scheduler", "/ip/firewall/filter"} {
+		if _, err := c.Post(context.Background(), menu, map[string]any{"name": "x"}); err != ErrNotAllowed {
+			t.Errorf("POST %q harus ditolak, dapat %v", menu, err)
+		}
+	}
+	if called {
+		t.Error("request tulis tidak boleh dikirim untuk menu di luar write-allowlist")
+	}
+	if !AllowedWrite("/tool/ping") {
+		t.Error("/tool/ping harus boleh ditulis")
+	}
+}
+
+func TestDotDotMenuRejected(t *testing.T) {
+	// Prefix-check lama meloloskan ini; HTTP server menormalisasi '..' sehingga
+	// request berakhir di menu lain.
+	for _, m := range []string{"/ip/address/../../system/reboot", "/ip/./address/../dns", "/../user"} {
+		if Allowed(m) {
+			t.Errorf("%q harus ditolak", m)
+		}
+	}
+}
+
+func TestPostWithNilHTTPClient(t *testing.T) {
+	// Client dirakit lewat struct literal (HTTP nil) tidak boleh panic.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"status": "done"})
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL + "/rest", Username: "u", Password: "p"}
+	if _, err := c.Post(context.Background(), "/tool/ping", map[string]any{"address": "1.1.1.1"}); err != nil {
+		t.Fatalf("Post dengan HTTP nil harus memakai default client: %v", err)
+	}
+}
+
 func TestRedactedURL(t *testing.T) {
 	c := New("https://admin:rahasia@10.0.0.1:443/rest", "a", "b")
 	if strings.Contains(c.RedactedURL(), "rahasia") {

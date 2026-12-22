@@ -16,6 +16,7 @@ type Config struct {
 	EtcDir     string // default /etc/arugen
 	BackendURL string // server.js lama yang diproksikan, default http://127.0.0.1:3001
 	EnvFile    string
+	APIToken   string // token Bearer untuk endpoint Go-only (metrics, docker list)
 }
 
 // parseEnv membaca KEY=VALUE sederhana (komentar #, kutip opsional).
@@ -81,6 +82,7 @@ func Load() Config {
 		EtcDir:     first(get("ARUGEN_ETC_DIR"), "/etc/arugen"),
 		BackendURL: first(get("ARUGEN_BACKEND_URL"), "http://127.0.0.1:"+backendPort),
 		EnvFile:    envFile,
+		APIToken:   get("ARUGEN_API_TOKEN"),
 	}
 }
 

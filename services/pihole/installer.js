@@ -34,7 +34,9 @@ async function containerInfo(docker) {
 // Jika ada owner ASING (non-pihole) di port 53 → PORT_CONFLICT.
 async function portConflict(docker) {
   const res = await U.portProbe53();
-  if (res.error) return { conflict: false, benign: false, error: res.error }; // tak bisa probe
+  // Tak bisa probe (ss hilang/gagal) bukan berarti port bebas: create container
+  // di port 53 akan gagal atau bertabrakan. Perlakukan sebagai konflik.
+  if (res.error) return { conflict: true, benign: false, uncertain: true, error: res.error, owners: [] };
   const own = [];
   if (res.tcp?.bound) own.push(...res.tcp.owners);
   if (res.udp?.bound) own.push(...res.udp.owners);

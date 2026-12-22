@@ -63,13 +63,16 @@ func Create(srcDir, dstFile string) (string, error) {
 			return err
 		}
 		if info.Mode().IsRegular() {
+			// Tutup segera, bukan defer: walk bisa melewati ribuan file dan
+			// defer menahan semua fd sampai fungsi selesai (EMFILE).
 			rf, err := os.Open(p)
 			if err != nil {
 				return err
 			}
-			defer rf.Close()
-			if _, err := io.Copy(tw, rf); err != nil {
-				return err
+			_, cErr := io.Copy(tw, rf)
+			rf.Close()
+			if cErr != nil {
+				return cErr
 			}
 		}
 		return nil
@@ -117,6 +120,31 @@ func safeJoin(dst, name string) (string, error) {
 	return full, nil
 }
 
+// ensureNoSymlinkParent memastikan tidak ada komponen path (di bawah dst)
+// yang berupa symlink. Tanpa ini, entri tar berurutan bisa dulu membuat
+// symlink ke luar lalu menulis file lewat symlink tersebut (tar-slip).
+func ensureNoSymlinkParent(dst, target string) error {
+	rel, err := filepath.Rel(dst, filepath.Dir(target))
+	if err != nil || rel == "." {
+		return nil
+	}
+	cur := dst
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return ErrUnsafeEntry
+		}
+	}
+	return nil
+}
+
 // Extract memulihkan arsip ke dstDir. expectedSha (opsional) diverifikasi dulu.
 // Entri berbahaya membatalkan seluruh proses SEBELUM penulisan entri itu.
 func Extract(archive, dstDir, expectedSha string) error {
@@ -160,6 +188,9 @@ func Extract(archive, dstDir, expectedSha string) error {
 		if err != nil {
 			return err
 		}
+		if err := ensureNoSymlinkParent(dst, target); err != nil {
+			return err
+		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
@@ -179,14 +210,22 @@ func Extract(archive, dstDir, expectedSha string) error {
 			}
 			out.Close()
 		case tar.TypeSymlink:
-			// Symlink hanya boleh menunjuk di dalam tujuan.
-			linkTarget, err := safeJoin(dst, filepath.Join(filepath.Dir(hdr.Name), hdr.Linkname))
-			if err != nil {
+			// Symlink hanya boleh menunjuk di dalam tujuan, dan yang DIVALIDASI
+			// harus sama persis dengan yang DIBUAT. Versi lama menghitung
+			// safeJoin(dir(hdr.Name), hdr.Linkname) lalu mengabaikannya
+			// (`_ = linkTarget`) dan membuat os.Symlink(hdr.Linkname, ...):
+			// link absolut "/etc" lolos karena filepath.Join memperlakukannya
+			// relatif, padahal yang terpasang adalah symlink absolut.
+			link := hdr.Linkname
+			if link == "" || filepath.IsAbs(link) {
 				return ErrUnsafeEntry
 			}
-			_ = linkTarget
+			resolved := filepath.Clean(filepath.Join(filepath.Dir(target), link))
+			if resolved != dst && !strings.HasPrefix(resolved, dst+string(os.PathSeparator)) {
+				return ErrUnsafeEntry
+			}
 			os.Remove(target)
-			if err := os.Symlink(hdr.Linkname, target); err != nil {
+			if err := os.Symlink(link, target); err != nil {
 				return err
 			}
 		default:

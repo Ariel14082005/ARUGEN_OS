@@ -17,8 +17,12 @@ const good = {
 };
 
 const expectThrow = (fn, msg) => {
-  try { fn(); assert.fail('seharusnya throw: ' + msg); }
-  catch (e) { /* expected */ }
+  let threw = false;
+  try { fn(); } catch (e) {
+    if (e && e.code === 'ERR_ASSERTION') throw new Error('seharusnya throw, tetapi tidak: ' + msg);
+    threw = true;
+  }
+  if (!threw) throw new Error('seharusnya throw: ' + msg);
 };
 
 test('manifest valid → diterima & dikembalikan', () => {
@@ -66,4 +70,11 @@ test('resources.memory format salah → DITOLAK', () => {
 
 test('architectures bukan array string → DITOLAK', () => {
   expectThrow(() => validateManifest({ ...good, architectures: [123] }), 'arch bukan string[]');
+});
+
+test('seed.target dengan ".." (path traversal ke host) → DITOLAK', () => {
+  expectThrow(() => validateManifest({ ...good, seed: [{ file: 'settings.yml', target: '/data/../../etc/passwd' }] }), 'seed traversal');
+  expectThrow(() => validateManifest({ ...good, seed: [{ file: 'settings.yml', target: '/data/..' }] }), 'seed dotdot');
+  // target normal tetap diterima
+  validateManifest({ ...good, seed: [{ file: 'settings.yml', target: '/data/conf/settings.yml' }] });
 });

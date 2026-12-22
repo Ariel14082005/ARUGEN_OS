@@ -46,6 +46,7 @@ const { DATA_DIR, APP_DATA, ALLOWED_ROOTS } = require('./services/paths');
 // Phase 8.5: mutex in-process untuk serialisasi operasi privileged (update/
 // backup/restore/reboot). Dilibatkan di route, bukan module-level side effect.
 const jobs = require('./services/jobs');
+const { setEnvValue } = require('./services/config');
 
 // Helper: tulis/update nilai pada file .env (pakai konvensi KEY=value, aman dari injeksi)
 const ENV_FILE = require('./services/paths').ENV_FILE;
@@ -58,9 +59,7 @@ function fs_appendEnv(key, value) {
   const clean = String(value).replace(/[\r\n]/g, '');
   let content = '';
   try { content = fs.readFileSync(ENV_FILE, 'utf8'); } catch {}
-  const re = new RegExp('^' + key + '=.*$', 'm');
-  if (re.test(content)) content = content.replace(re, key + '=' + clean);
-  else content += (content ? '\n' : '') + key + '=' + clean + '\n';
+  content = setEnvValue(content, key, clean);
   fs.writeFileSync(ENV_FILE, content, { mode: 0o600 });
   process.env[key] = clean;
   return true;
@@ -120,8 +119,14 @@ app.get('/', (req, res) => {
 // Delegasi ke Central Command Executor (7.5.1) — allowlist binary + arg array.
 const hostExecMod = require('./services/executor');
 const hostExec = hostExecMod.run;
-async function run(cmd, args, timeoutMs = 5000) {
-  const r = await hostExec(cmd, args, { timeoutMs });
+async function run(cmd, args, opts = 5000) {
+  // Pemanggil lama mengirim angka (timeout), pemanggil mount/umount mengirim
+  // objek opsi { timeoutMs, audit, auditLogger, auditIp, label }. Sebelumnya
+  // objek itu diteruskan sebagai timeoutMs sehingga execFile melempar
+  // "timeout argument must be of type number" dan mount/umount SELALU gagal.
+  const o = typeof opts === 'number' ? { timeoutMs: opts } : { ...(opts || {}) };
+  if (!Number.isFinite(o.timeoutMs)) o.timeoutMs = 5000;
+  const r = await hostExec(cmd, args, { ...o, timeoutMs: o.timeoutMs });
   if (r.ok) return { ok: true, stdout: r.stdout };
   const error = hostExecMod.formatFailure(cmd, args, r);
   // Kegagalan command privileged HARUS ada di security log. Hook audit di
@@ -340,7 +345,8 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   // Percobaan kode salah ikut dihitung ke bucket lockout yang sama.
   if (usersMgr.isTotpEnabled(v.user.username)) {
     const code = typeof req.body?.totp === 'string' ? req.body.totp.trim() : '';
-    if (!totp.verify(usersMgr.getTotpSecret(v.user.username), code)) {
+    const step = totp.verifyStep(usersMgr.getTotpSecret(v.user.username), code);
+    if (step === null || !usersMgr.consumeTotpStep(v.user.username, step).ok) {
       registerFail(failBucket);
       secLog('LOGIN_2FA_FAIL', `"${uname}"`, req.ip);
       return res.status(401).json({ error: 'Kode 2FA salah atau kedaluwarsa.', need2fa: true });
@@ -642,7 +648,10 @@ app.get('/api/system', async (req, res) => {
     // angka 10 detik lalu-lalu daripada kosong, selama usia datanya dinyatakan.
     // Kegagalan tetap dicatat server-side, dan tanpa cache sama sekali
     // (kegagalan pertama) tetap 500.
-    if (systemCache) {
+    // Batas usia: cache > 5 menit dianggap tidak layak disajikan (hostname/uptime
+    // masih sama tapi disk/RAM bisa sudah sangat berbeda); kembalikan 500 agar
+    // klien tahu datanya benar-benar mati, bukan sekadar basi.
+    if (systemCache && Date.now() - systemCacheAt <= 5 * 60 * 1000) {
       console.error('[api/system] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(systemCache, { at: systemCacheAt, ttl: SYSTEM_CACHE_TTL, stale: true }));
     }
@@ -735,7 +744,8 @@ app.get('/api/services', async (req, res) => {
   } catch (err) {
     // Sama seperti /api/system: bila ada cache lama, sajikan dengan stale:true
     // daripada 500 supaya dashboard tidak kosong, dan catat kegagalan di log.
-    if (servicesCache) {
+    // Cache > 5 menit tidak lagi layak disajikan (status bisa sudah sangat beda).
+    if (servicesCache && Date.now() - servicesCacheAt <= 5 * 60 * 1000) {
       console.error('[api/services] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(servicesCache, { at: servicesCacheAt, ttl: SERVICES_CACHE_TTL, stale: true }));
     }
@@ -1028,8 +1038,8 @@ lease = await jobs.acquire('update', { timeoutMs: 300000, onTimeout: (n, ms) => 
 // ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
 // ==========================================
-const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;
-const VLAN_NAME_RE = /^[a-zA-Z0-9._-]{1,28}\.[0-9]{1,4}$/;
+const IFNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/; // tidak boleh berawalan '.'/'-' (argv injection)
+const VLAN_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,27}\.[0-9]{1,4}$/;
 
 
 app.get('/api/system/uptime', async (req, res) => {
@@ -1057,6 +1067,7 @@ app.get('/api/system/config', (req, res) => {
 let netCache = null, netCacheAt = 0;
 const NET_CACHE_TTL = 5000;
 app.get('/api/system/network', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // interface + byte counters = admin-only (konsisten /api/network/interfaces)
   const now = Date.now();
   if (netCache && now - netCacheAt < NET_CACHE_TTL) {
     return res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL, cached: true }));
@@ -1098,7 +1109,9 @@ app.get('/api/system/network', async (req, res) => {
     netCacheAt = Date.now();
     res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL }));
   } catch (err) {
-    if (netCache) {
+    // Cache > 5 menit tidak layak disajikan sebagai fallback (topologi jaringan
+    // bisa sudah berubah), kembalikan 500 agar klien tahu datanya mati.
+    if (netCache && Date.now() - netCacheAt <= 5 * 60 * 1000) {
       console.error('[api/system/network] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL, stale: true }));
     }
@@ -1190,6 +1203,7 @@ app.post('/api/tailscale/down', async (req, res) => {
 });
 
 app.post('/api/network/vlan', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // mutasi interface host = admin-only
   const { parent = 'eth0', vlanId, persist } = req.body || {};
   const id = Number(vlanId);
   if (!IFNAME_RE.test(parent) || !Number.isInteger(id) || id < 1 || id > 4094) {
@@ -1224,6 +1238,7 @@ app.post('/api/network/vlan', async (req, res) => {
 });
 
 app.delete('/api/network/vlan', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // mutasi interface host = admin-only
   const { vlanName } = req.body || {};
   if (!vlanName || !VLAN_NAME_RE.test(vlanName)) return res.status(400).json({ error: 'Nama VLAN tidak valid.' });
   const base = vlanName.split('.')[0];
@@ -1377,7 +1392,11 @@ app.post('/api/apps/install', async (req, res) => {
       const vol = (m.volumes || []).find(v => !v.system && s.target.startsWith(v.container));
       if (!vol || !fs.existsSync(src)) continue;
       const rel = s.target.slice(vol.container.length).replace(/^\/+/, '');
-      const dest = path.join(baseHost, vol.host_suffix || 'data', rel);
+      // Path traversal: target `/config/../../etc/x` lolos startsWith(vol.container)
+      // dan path.join akan keluar dari baseHost -> tulis file host di luar sandbox.
+      if (rel.split('/').includes('..')) { secLog('APP_SEED_DENY', `${appId}: seed target traversal ${s.target}`, req.ip); continue; }
+      const dest = path.resolve(baseHost, vol.host_suffix || 'data', rel);
+      if (!dest.startsWith(path.resolve(baseHost) + path.sep)) { secLog('APP_SEED_DENY', `${appId}: seed keluar dari app dir ${s.target}`, req.ip); continue; }
       if (fs.existsSync(dest)) continue;
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.copyFileSync(src, dest);
@@ -1748,10 +1767,16 @@ app.post('/api/2fa/setup', (req, res) => {
 app.post('/api/2fa/enable', (req, res) => {
   const who = req.tokenRec;
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
-  const secret = usersMgr.getTotpSecret(who.username);
+  // Enable: secret yang masih PENDING memang sengaja dipakai di sini (memverifikasi
+  // kepemilikan SEBELUM diaktifkan). Ambil dari state, BUKAN getTotpSecret()
+  // yang kini hanya mengembalikan secret 2FA yang sudah aktif.
+  const st = usersMgr.totpState(who.username);
+  const u = usersMgr.listUsers().find(x => x.username === who.username);
+  const secret = st.pending && u ? u.totpSecret : null;
   if (!secret) return res.status(400).json({ error: 'Jalankan setup 2FA terlebih dahulu.' });
   // Kode wajib valid SEBELUM diaktifkan (mencegah terkunci di luar akun sendiri).
-  if (!totp.verify(secret, code)) return res.status(400).json({ error: 'Kode salah. Periksa jam perangkat dan coba lagi.' });
+  const step = totp.verifyStep(secret, code);
+  if (step === null || !usersMgr.consumeTotpStep(who.username, step).ok) return res.status(400).json({ error: 'Kode salah. Periksa jam perangkat dan coba lagi.' });
   const r = usersMgr.enableTotp(who.username);
   if (!r.ok) return res.status(400).json({ error: r.error });
   secLog('2FA_ENABLED', who.username, req.ip);
@@ -1764,7 +1789,8 @@ app.post('/api/2fa/disable', (req, res) => {
   const secret = usersMgr.getTotpSecret(who.username);
   if (!secret || !usersMgr.isTotpEnabled(who.username)) return res.status(400).json({ error: '2FA tidak aktif.' });
   // Nonaktif butuh kode valid: password saja tidak cukup.
-  if (!totp.verify(secret, code)) return res.status(400).json({ error: 'Kode 2FA salah.' });
+  const step = totp.verifyStep(secret, code);
+  if (step === null || !usersMgr.consumeTotpStep(who.username, step).ok) return res.status(400).json({ error: 'Kode 2FA salah.' });
   usersMgr.disableTotp(who.username);
   secLog('2FA_DISABLED', who.username, req.ip);
   res.json({ success: true, enabled: false });
@@ -1990,6 +2016,11 @@ app.post('/api/scheduler', (req, res) => {
   if (!requireAdmin(req, res)) return;
   const { kind = 'backup', expr, enabled = true } = req.body || {};
   const id = String(req.body?.id || kind).slice(0, 40);
+  // id dipakai sebagai key JSON dan path di log; tanpa batasan, 'id' seperti
+  // '__proto__' atau 'constructor' merusak objek jadwal (prototype pollution).
+  if (!/^[a-zA-Z0-9_.-]{1,40}$/.test(id) || id === '__proto__' || id === 'constructor' || id === 'prototype') {
+    return res.status(400).json({ error: 'ID job tidak valid.' });
+  }
   const r = scheduler.setJob(id, expr, kind, !!enabled);
   if (!r.ok) return res.status(400).json({ error: r.error });
   secLog('SCHEDULE_SET', `${id} ${expr}`, req.ip);

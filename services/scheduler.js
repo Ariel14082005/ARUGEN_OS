@@ -37,11 +37,37 @@ function fieldMatch(expr, value, min, max) {
   return false;
 }
 
+// Validasi satu field crontab terhadap batas [min,max]. Menolak nilai di luar
+// rentang (mis. '99' pada menit), langkah 0 ('*/0' -> modulo nol, job tidak
+// pernah jalan diam-diam) dan rentang terbalik ('5-1').
+function validField(expr, min, max) {
+  for (const part of String(expr).split(',')) {
+    const [range, stepStr] = part.split('/');
+    if (stepStr !== undefined) {
+      if (!/^\d+$/.test(stepStr)) return false;
+      const step = parseInt(stepStr, 10);
+      if (step < 1 || step > max - min + 1) return false;
+    }
+    let lo, hi;
+    if (range === '*') { lo = min; hi = max; }
+    else if (range.includes('-')) {
+      const [a, b] = range.split('-');
+      if (!/^\d+$/.test(a) || !/^\d+$/.test(b)) return false;
+      lo = Number(a); hi = Number(b);
+    } else {
+      if (!/^\d+$/.test(range)) return false;
+      lo = hi = Number(range);
+    }
+    if (lo < min || hi > max || lo > hi) return false;
+  }
+  return true;
+}
+
 function isValidExpr(expr) {
   const f = String(expr || '').trim().split(/\s+/);
   if (f.length !== 5) return false;
   const bounds = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 6]];
-  return f.every((x, i) => x === '*' || /^[0-9*/,\-]+$/.test(x) && fieldMatch(x, bounds[i][0], bounds[i][0], bounds[i][1]) !== null);
+  return f.every((x, i) => validField(x, bounds[i][0], bounds[i][1]));
 }
 
 function matches(expr, d) {
@@ -62,7 +88,21 @@ const HANDLERS = {
   }
 };
 
+let ticking = false;
 async function tick(now = new Date()) {
+  // Guard konkurensi: interval 60 detik bisa menumpuk tick ketika handler
+  // (backup) berjalan > 60 detik. Tick berikutnya harus di-skip, bukan
+  // menjalankan job yang sama dua kali paralel (race baca-tulis lastRun).
+  if (ticking) return load();
+  ticking = true;
+  try {
+    return await tickInner(now);
+  } finally {
+    ticking = false;
+  }
+}
+
+async function tickInner(now = new Date()) {
   const all = load();
   const stamp = now.toISOString().slice(0, 16); // resolusi menit
   let changed = false;
@@ -98,6 +138,11 @@ function list() { return load(); }
 function setJob(id, expr, kind = 'backup', enabled = true) {
   if (!isValidExpr(expr)) return { ok: false, error: 'Format crontab tidak valid (5 field).' };
   if (!HANDLERS[kind]) return { ok: false, error: 'Jenis job tidak dikenal.' };
+  // Key '__proto__' pada objek JSON biasa tidak tersimpan sebagai properti
+  // sendiri dan 'constructor'/'prototype' menimpa prototype chain.
+  if (!/^[a-zA-Z0-9_.-]{1,40}$/.test(String(id)) || ['__proto__', 'constructor', 'prototype'].includes(id)) {
+    return { ok: false, error: 'ID job tidak valid.' };
+  }
   const all = load();
   all[id] = { ...(all[id] || {}), id, expr: expr.trim(), kind, enabled, updatedAt: Date.now() };
   save(all);

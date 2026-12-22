@@ -139,4 +139,22 @@ describe('executor: kegagalan ikut diaudit & stderr tidak hilang', () => {
     assert.ok(/formatFailure/.test(src), 'funnel harus memakai formatFailure');
     assert.ok(/HOST_EXEC_FAIL/.test(src), 'kegagalan command privileged harus masuk security log');
   });
+
+  test('opts berupa objek (mount/umount) tidak boleh jadi timeoutMs', async () => {
+    // Regresi: server.js meneruskan objek { timeoutMs, audit, ... } ke run().
+    // Dulu objek itu dipakai langsung sebagai timeout -> execFile melempar
+    // "The timeout argument must be of type number" dan mount/umount SELALU gagal.
+    const o = ex.normalizeOpts({ timeoutMs: 15000, audit: 'STORAGE_MOUNT', label: 'x' });
+    assert.strictEqual(o.timeoutMs, 15000);
+    assert.strictEqual(o.audit, 'STORAGE_MOUNT');
+    assert.strictEqual(ex.normalizeOpts(3000).timeoutMs, 3000, 'angka tetap didukung');
+    assert.strictEqual(ex.normalizeOpts(undefined).timeoutMs, 10000, 'default aman');
+    assert.strictEqual(ex.normalizeOpts({ timeoutMs: 'x' }).timeoutMs, 10000, 'nilai rusak -> default');
+
+    const seen = [];
+    const r = await ex.run('node', ['-e', 'process.exit(0)'],
+      { timeoutMs: 5000, audit: 'STORAGE_MOUNT', auditLogger: (ev) => seen.push(ev) });
+    assert.strictEqual(r.ok, true, 'objek opsi harus jalan, bukan error timeout');
+    assert.deepStrictEqual(seen, ['STORAGE_MOUNT'], 'audit objek opsi tetap diteruskan');
+  });
 });

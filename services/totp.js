@@ -49,15 +49,21 @@ function hotp(secret, counter) {
 }
 
 // Verifikasi dengan toleransi ±1 langkah (jam perangkat bisa sedikit berbeda).
-function verify(secret, token, now = Date.now()) {
-  if (!secret || !/^\d{6}$/.test(String(token || ''))) return false;
+// verifyStep mengembalikan counter yang cocok (atau null) supaya pemanggil bisa
+// menolak pemakaian ulang kode yang sama (single-use, RFC 6238 §5.2).
+function verifyStep(secret, token, now = Date.now()) {
+  if (!secret || !/^\d{6}$/.test(String(token || ''))) return null;
   const counter = Math.floor(now / 1000 / PERIOD);
   for (let i = -1; i <= 1; i++) {
     const expected = hotp(secret, counter + i);
     // Bandingkan constant-time agar tidak membocorkan digit yang cocok.
-    if (crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(String(token)))) return true;
+    if (crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(String(token)))) return counter + i;
   }
-  return false;
+  return null;
+}
+
+function verify(secret, token, now = Date.now()) {
+  return verifyStep(secret, token, now) !== null;
 }
 
 function otpauthUrl(secret, account, issuer = 'ARUGEN OS') {
@@ -66,4 +72,4 @@ function otpauthUrl(secret, account, issuer = 'ARUGEN OS') {
   return 'otpauth://totp/' + label + '?' + params.toString();
 }
 
-module.exports = { generateSecret, hotp, verify, otpauthUrl, base32Decode, base32Encode };
+module.exports = { generateSecret, hotp, verify, verifyStep, otpauthUrl, base32Decode, base32Encode };

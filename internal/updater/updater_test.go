@@ -57,3 +57,21 @@ func TestVerifyMissingFile(t *testing.T) {
 		t.Error("file tidak ada harus error")
 	}
 }
+
+// Checksum kosong/pendek/bukan hex tidak boleh dianggap cocok (fail-closed).
+func TestVerifyRejectsMalformedChecksum(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "bin")
+	os.WriteFile(p, []byte("x"), 0o644)
+	real := shaOf(t, p)
+	for _, bad := range []string{"", "   ", "deadbeef", real + "00", real[:63], strings0(real, "z")} {
+		if err := VerifyFile(p, bad); err != ErrChecksumMismatch {
+			t.Errorf("checksum %q harus ditolak, dapat %v", bad, err)
+		}
+	}
+	if err := VerifyFile(p, "  "+real+"  "); err != nil {
+		t.Errorf("checksum valid dengan spasi harus diterima: %v", err)
+	}
+}
+
+func strings0(s, repl string) string { return repl + s[1:] }

@@ -11,6 +11,7 @@ const path = require('path');
 const fs = require('fs');
 
 const PH_ENV = require('../services/paths').ENV_FILE;
+const { setEnvValue } = require('../services/config');
 const PIHOLE_URL = process.env.PIHOLE_URL || 'http://127.0.0.1:8088';
 // M6 fail-closed: TIDAK ada credential default/'admin'. Bila credential
 // Pi-hole tidak tersedia, autentikasi backend gagal (fail-closed), bukan
@@ -24,12 +25,8 @@ let phStatsCache = null, phStatsAt = 0;
 
 function phSaveEnv(url, pass) {
   let env = fs.existsSync(PH_ENV) ? fs.readFileSync(PH_ENV, 'utf8') : '';
-  const set = (k, v) => {
-    env = env.includes(k + '=')
-      ? env.replace(new RegExp('^' + k + '=.*$', 'm'), k + '=' + v)
-      : env + '\n' + k + '=' + v;
-  };
-  set('PIHOLE_URL', url); set('PIHOLE_PASSWORD', pass);
+  env = setEnvValue(env, 'PIHOLE_URL', url);
+  env = setEnvValue(env, 'PIHOLE_PASSWORD', pass);
   fs.writeFileSync(PH_ENV, env, { mode: 0o600 });
 }
 
@@ -190,7 +187,8 @@ module.exports = function createPiholeRouter(deps) {
   app.post('/api/pihole/config', async (req, res) => {
     const { url, password } = req.body || {};
     if (!url) return res.status(400).json({ error: 'URL Pi-hole wajib diisi' });
-    PH.url = url;
+    try { PH.url = phCfg.validatePiholeUrl(url); }
+    catch (e) { return res.status(400).json({ error: e.message }); }
     if (password) PH.pass = password;
     phSaveEnv(PH.url, PH.pass);
     PH.sid = null;

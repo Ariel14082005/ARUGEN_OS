@@ -69,6 +69,13 @@ test('unsafeTarEntry: menolak path absolut & traversal', () => {
   assert.ok(unsafeTarEntry('-', '//etc'));
 });
 
+test('unsafeTarEntry: menolak nama entri dengan karakter kontrol/NUL', () => {
+  assert.ok(unsafeTarEntry('-', 'apps/evil\u0000.txt'), 'NUL harus ditolak');
+  assert.ok(unsafeTarEntry('-', 'apps/a\nb'), 'newline harus ditolak');
+  assert.ok(unsafeTarEntry('d', 'apps\u001b[31m'), 'escape ANSI harus ditolak');
+  assert.strictEqual(unsafeTarEntry('-', 'apps/normal-file.json'), null, 'nama biasa tetap diterima');
+});
+
 // v5.7.2 Phase 8: anti-persistensi malware saat restore.
 test('unsafeTarEntry: menolak file persistensi (.service, .sh, cron, authorized_keys)', () => {
   for (const n of ['evil.service', 'x/evil.service', 'run.sh', 'a/b.sh', 'cron.d/evil',

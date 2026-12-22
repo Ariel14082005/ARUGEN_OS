@@ -47,4 +47,16 @@ function publicConfig() {
   return out;
 }
 
-module.exports = { getString, getInt, getBool, publicConfig, PUBLIC_KEYS };
+// Set satu KEY=value pada isi file .env tanpa injeksi:
+//  - key di-escape (metakarakter regex tidak boleh mencocokkan baris lain),
+//  - nilai dikirim lewat fungsi pengganti ( '$&'/'$1' tidak diinterpretasi).
+function setEnvValue(content, key, value) {
+  const k = String(key);
+  const v = String(value).replace(/[\r\n]/g, '');
+  if (!/^[^\s=\r\n]+$/.test(k)) throw new Error('Nama key env tidak valid: ' + k);
+  const re = new RegExp('^' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=.*$', 'm');
+  if (re.test(content)) return content.replace(re, () => k + '=' + v);
+  return content + (content && !content.endsWith('\n') ? '\n' : '') + k + '=' + v + '\n';
+}
+
+module.exports = { getString, getInt, getBool, publicConfig, PUBLIC_KEYS, setEnvValue };

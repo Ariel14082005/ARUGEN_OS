@@ -4,6 +4,7 @@ package telemetry
 
 import (
 	"bufio"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -22,12 +23,21 @@ func (c CPUStat) Total() uint64 {
 func (c CPUStat) Busy() uint64 { return c.Total() - c.Idle - c.IOWait }
 
 // Percent menghitung pemakaian CPU antara dua sampel.
+// Counter /proc/stat bisa ter-reset (hotplug CPU, container restart) sehingga
+// cur < prev: selisih uint64 membungkus dan hasilnya bisa negatif/raksasa.
 func Percent(prev, cur CPUStat) float64 {
-	dt := cur.Total() - prev.Total()
-	if dt == 0 {
+	if cur.Total() <= prev.Total() || cur.Busy() < prev.Busy() {
 		return 0
 	}
-	return float64(cur.Busy()-prev.Busy()) / float64(dt) * 100
+	dt := cur.Total() - prev.Total()
+	p := float64(cur.Busy()-prev.Busy()) / float64(dt) * 100
+	if p < 0 {
+		return 0
+	}
+	if p > 100 {
+		return 100
+	}
+	return p
 }
 
 func ReadCPU() (CPUStat, error) {
@@ -98,11 +108,20 @@ func ReadMem() (MemInfo, error) {
 }
 
 // Used = Total - Available (sama dengan cara `free` menghitung).
+// Dijepit: Available bisa sesaat lebih besar dari Total (pembacaan parsial),
+// dan uint64 underflow akan menghasilkan nilai raksasa.
 func (m MemInfo) Used() uint64 {
 	if m.Available > 0 {
+		if m.Available >= m.Total {
+			return 0
+		}
 		return m.Total - m.Available
 	}
-	return m.Total - m.Free - m.Buffers - m.Cached
+	sum := m.Free + m.Buffers + m.Cached
+	if sum >= m.Total {
+		return 0
+	}
+	return m.Total - sum
 }
 
 func (m MemInfo) Percent() float64 {
@@ -112,30 +131,58 @@ func (m MemInfo) Percent() float64 {
 	return float64(m.Used()) / float64(m.Total) * 100
 }
 
-// Temps membaca suhu dari hwmon (mili°C) dan termal zone (mili°C).
+// Rentang suhu yang masih masuk akal untuk perangkat ini (Celsius).
+// Sensor yang tidak tersedia dapat melaporkan sentinel (mis. -273.15 °C dari
+// driver NVMe saat perangkat tidak punya sensor suhu); nilai seperti itu
+// diperlakukan sebagai "tidak ada data" dan tidak diekspos.
+const (
+	minPlausibleTempC = -50.0
+	maxPlausibleTempC = 200.0
+)
+
+// parseTemp mengubah pembacaan sysfs (mili°C) menjadi Celsius dan menolak
+// nilai sentinel / tidak masuk akal / bukan angka.
+func parseTemp(raw string) (float64, bool) {
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	c := v / 1000
+	if c < minPlausibleTempC || c > maxPlausibleTempC || c == -273.15 {
+		return 0, false
+	}
+	return c, true
+}
+
+// Temps membaca suhu dari hwmon dan termal zone (mili°C).
 func Temps() map[string]float64 {
+	return tempsFromFS("/sys/class/thermal", "/sys/class/hwmon")
+}
+
+// tempsFromFS dipisah agar dapat diuji dengan direktori fixture.
+func tempsFromFS(thermalDir, hwmonDir string) map[string]float64 {
 	out := map[string]float64{}
-	zones, _ := os.ReadDir("/sys/class/thermal")
+	zones, _ := os.ReadDir(thermalDir)
 	for _, z := range zones {
 		if !strings.HasPrefix(z.Name(), "thermal_zone") {
 			continue
 		}
-		base := "/sys/class/thermal/" + z.Name()
+		base := thermalDir + "/" + z.Name()
 		name := readTrim(base + "/type")
 		if raw := readTrim(base + "/temp"); raw != "" {
-			if v, err := strconv.ParseFloat(raw, 64); err == nil {
-				out[name] = v / 1000
+			if v, ok := parseTemp(raw); ok {
+				out[name] = v
 			}
 		}
 	}
-	hwmons, _ := os.ReadDir("/sys/class/hwmon")
+	hwmons, _ := os.ReadDir(hwmonDir)
 	for _, h := range hwmons {
-		base := "/sys/class/hwmon/" + h.Name()
+		base := hwmonDir + "/" + h.Name()
 		name := readTrim(base + "/name")
 		if raw := readTrim(base + "/temp1_input"); raw != "" {
-			if v, err := strconv.ParseFloat(raw, 64); err == nil {
+			if v, ok := parseTemp(raw); ok {
 				if _, dup := out[name]; !dup {
-					out[name] = v / 1000
+					out[name] = v
 				}
 			}
 		}
