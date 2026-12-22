@@ -63,6 +63,13 @@ say "  node       : ${NODE_BIN:-<none>}"
 say "== PREFLIGHT =="
 set_step "preflight:root"; [ "$(id -u)" -eq 0 ] || err "harus root"
 
+# 0.0 User & grup sistem (M12): grup "arugen" dipakai untuk akses socket daemon.
+set_step "preflight:arugen-user"
+getent group arugen >/dev/null 2>&1 || groupadd --system arugen
+id -u arugen >/dev/null 2>&1 || useradd --system --gid arugen --home-dir /var/lib/arugen --shell /usr/sbin/nologin arugen
+usermod -aG arugen arugen 2>/dev/null || true
+say "  user/grup arugen siap"
+
 # 0.1 OS & arsitektur
 set_step "preflight:os"
 if [ -f /etc/os-release ]; then
@@ -256,6 +263,13 @@ fi
 set_step "mkdir-data"
 mkdir -p "$DATA_DIR" "$APP_DATA_DIR" "$BACKUP_DIR" "$FIREWALL_DIR"
 chmod 700 "$BACKUP_DIR" "$FIREWALL_DIR" 2>/dev/null || true
+# Layout ala CasaOS (M11): config di /etc/arugen, state di /var/lib/arugen,
+# socket daemon di /run. Tidak menimpa data lama (mkdir -p idempoten).
+ETC_DIR="${ARUGEN_ETC_DIR:-/etc/arugen}"
+STATE_DIR="${ARUGEN_STATE_DIR:-/var/lib/arugen}"
+mkdir -p "$ETC_DIR" "$STATE_DIR"
+chmod 750 "$ETC_DIR" 2>/dev/null || true
+chmod 755 "$STATE_DIR" 2>/dev/null || true
 say "Direktori data siap."
 
 # ---------- 5. Instal dependensi Node ----------
@@ -276,24 +290,19 @@ set_step "pm2-check"
 set_step "systemd"
 if [ -n "$SYSTEMCTL_BIN" ] && [ -d /run/systemd/system ]; then
   say "Memasang service systemd…"
-  cat > /etc/systemd/system/arugen-os.service <<EOF
-[Unit]
-Description=ARUGEN OS — Network Command Center
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=$INSTALL_DIR
-ExecStart=$NODE_BIN $INSTALL_DIR/server.js
-Restart=always
-RestartSec=5
-Environment=NODE_ENV=production
-LimitNOFILE=65536
-
-[Install]
-WantedBy=multi-user.target
-EOF
+  # Pakai unit yang sudah di-hardening dari repo (User=arugen, NoNewPrivileges,
+  # ProtectSystem=strict). Versi lama menulis unit sendiri yang berjalan sebagai
+  # ROOT tanpa hardening apa pun hanya karena install.sh dieksekusi sebagai root.
+  if [ -f "$INSTALL_DIR/deploy/arugen-os.service" ]; then
+    install -m 0644 "$INSTALL_DIR/deploy/arugen-os.service" /etc/systemd/system/arugen-os.service
+  else
+    warn "  deploy/arugen-os.service tidak ditemukan di repo."
+  fi
+  # Helper daemon root (socket /run/arugen-sys.sock) bila unitnya tersedia.
+  if [ -f "$INSTALL_DIR/deploy/arugen-sys.service" ]; then
+    install -m 0644 "$INSTALL_DIR/deploy/arugen-sys.service" /etc/systemd/system/arugen-sys.service
+    systemctl enable --now arugen-sys >/dev/null 2>&1 || warn "  arugen-sys gagal start (daemon belum di-build?)."
+  fi
   systemctl daemon-reload >/dev/null 2>&1 || true
   systemctl enable arugen-os >/dev/null 2>&1 || true
 fi

@@ -118,7 +118,7 @@ instead of failing mid-pull.
 
 ## Node & Docker Requirements
 
-- **Node.js ≥ 20** (baseline; built & tested on Node 20). `NODE_BIN="$(command -v node)"` — detected dynamically, never assumed to be `/usr/bin/node`.
+- **Node.js ≥ 20** (baseline runtime; CI menguji di Node 24). `NODE_BIN="$(command -v node)"` — detected dynamically, never assumed to be `/usr/bin/node`.
 - **npm** (for dependencies & updates).
 - **Docker CLI + daemon** (for App Store / container installs). Pi-hole runs as a container.
 - **systemd** (for auto-start; optional).
@@ -210,6 +210,27 @@ Open `http://<server-IP>:1808`.
 **Default login (fresh install):** username `root`, password `root123`. The dashboard **forces you to change this password** before any other menu opens (minimum 8 characters, `root123` itself is rejected). After that, the password you set is what you log in with; every mutation also requires the `admin` role and a CSRF header (`X-CSRF-Token`), handled automatically by the frontend.
 
 You can preset different credentials before installing: `ADMIN_USER=... ADMIN_PASSWORD=... sudo bash install.sh` (the installer stores only a bcrypt hash).
+
+### Troubleshooting / Reset Password
+
+If you cannot log in (forgotten password, or the account was never created), reset it offline from the server console:
+
+```bash
+# default: user root, password root123 (must be changed at next login)
+sudo node scripts/reset-password.js
+
+# custom user and password
+sudo node scripts/reset-password.js myuser 'StrongPass2026'
+
+# or via npm
+sudo npm run reset-password
+
+# then restart the service so old sessions/tokens are invalidated
+sudo systemctl restart arugen-os
+```
+
+The script reads `ARUGEN_USERS_DIR` (or `ARUGEN_DATA_DIR`, falling back to `/var/lib/arugen`), writes `users.json` atomically with mode `0600`, and never prints the password. Resetting to `root123` sets `mustChangePassword: true`; any other password clears it. Existing users are preserved; resetting the same user replaces its hash in place.
+
 
 ## Ports
 

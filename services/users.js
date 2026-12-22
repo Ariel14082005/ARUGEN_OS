@@ -84,7 +84,9 @@ function seedFromEnv(adminHash) {
   if (!list.some(u => u.role === 'admin')) {
     // Buat/pastikan user admin ada; gunakan ADMIN_HASH bila tersedia, else fail-closed
     if (!adminHash || !/^\$2[aby]\$/.test(adminHash)) adminHash = createHash();
-    list.push({ username: 'admin', role: 'admin', hash: adminHash, createdAt: Date.now(), updatedAt: Date.now() });
+    // Username default konsisten dengan install.sh (root); env ADMIN_USER menimpa.
+    const adminUser = process.env.ADMIN_USER || 'root';
+    list.push({ username: adminUser, role: 'admin', hash: adminHash, createdAt: Date.now(), updatedAt: Date.now() });
     saveRaw({ users: list });
   }
   return list;
@@ -205,4 +207,70 @@ function changePassword(username, oldPassword, newPassword) {
   return { ok: true, user: { username: user.username, role: user.role } };
 }
 
-module.exports = { MAX_USERS, DEFAULT_PASSWORD, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, setMustChange, mustChange, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };
+// ---------- 2FA / TOTP (opsional per user) ----------
+// Secret disimpan di users.json (file 0600, bukan di .env). Aktif hanya setelah
+// user memasukkan kode valid dari aplikasi authenticator (mencegah lockout).
+function totpState(username) {
+  const u = findByUsername(username);
+  if (!u) return { enabled: false };
+  return { enabled: !!u.totpEnabled, pending: !!u.totpSecret && !u.totpEnabled };
+}
+
+function setTotpPending(username, secret) {
+  const raw = loadRaw(); const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user) return { ok: false, error: 'User tidak ditemukan.' };
+  user.totpSecret = secret; user.totpEnabled = false; user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+function enableTotp(username) {
+  const raw = loadRaw(); const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user || !user.totpSecret) return { ok: false, error: 'Belum ada secret 2FA.' };
+  user.totpEnabled = true; user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+function disableTotp(username) {
+  const raw = loadRaw(); const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user) return { ok: false, error: 'User tidak ditemukan.' };
+  delete user.totpSecret; user.totpEnabled = false; user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+function getTotpSecret(username) {
+  const u = findByUsername(username);
+  // Hanya secret milik 2FA yang SUDAH aktif boleh dipakai untuk verifikasi
+  // login. Secret yang masih pending (belum dikonfirmasi lewat kode pertama)
+  // tidak boleh: pemiliknya belum membuktikan kepemilikan, jadi memakainya
+  // untuk login berarti 2FA "menyala" tanpa pernah di-setup.
+  return u && u.totpEnabled ? u.totpSecret : null;
+}
+
+function isTotpEnabled(username) {
+  const u = findByUsername(username);
+  return !!(u && u.totpEnabled);
+}
+
+// Anti-replay (RFC 6238 §5.2): counter terakhir yang sudah dipakai disimpan
+// per user, sehingga kode yang sama tidak bisa dipakai dua kali selama
+// jendela ±1 langkah masih menerimanya (hingga ~90 detik).
+function consumeTotpStep(username, step) {
+  const raw = loadRaw(); const list = (raw && raw.users) || [];
+  const user = list.find(u => u.username === username);
+  if (!user) return { ok: false, error: 'User tidak ditemukan.' };
+  if (step === null) return { ok: false, error: 'Kode tidak valid.' };
+  if (typeof user.lastTotpStep === 'number' && step <= user.lastTotpStep) {
+    return { ok: false, error: 'Kode sudah dipakai. Tunggu kode berikutnya.' };
+  }
+  user.lastTotpStep = step; user.updatedAt = Date.now();
+  saveRaw({ users: list });
+  return { ok: true };
+}
+
+module.exports = { MAX_USERS, DEFAULT_PASSWORD, seedFromEnv, listUsers, verifyPassword, addUser, deleteUser, changePassword, setMustChange, mustChange, totpState, setTotpPending, enableTotp, disableTotp, getTotpSecret, isTotpEnabled, consumeTotpStep, USERS_FILE, LEGACY_USERS_FILE, migrateLegacy };

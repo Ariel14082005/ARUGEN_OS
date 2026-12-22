@@ -1,0 +1,42 @@
+{
+  "name": "ARUGEN OS",
+  "short_name": "ARUGEN OS",
+  "description": "Network Command Center",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#04070d",
+  "theme_color": "#00E5FF",
+  "icons": [
+    {
+      "src": "/icons/dashboard.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["utilities", "developer"],
+  "screenshots": [],
+  "shortcuts": [
+    {
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "description": "System overview",
+      "url": "/?page=dashboard",
+      "icons": [{ "src": "/icons/dashboard.svg", "sizes": "96x96" }]
+    },
+    {
+      "name": "Terminal",
+      "short_name": "Terminal",
+      "description": "System terminal",
+      "url": "/?page=terminal",
+      "icons": [{ "src": "/icons/terminal.svg", "sizes": "96x96" }]
+    },
+    {
+      "name": "Pi-hole",
+      "short_name": "Pi-hole",
+      "description": "DNS & ad-blocking",
+      "url": "/?page=pihole",
+      "icons": [{ "src": "/icons/pihole.svg", "sizes": "96x96" }]
+    }
+  ]
+}

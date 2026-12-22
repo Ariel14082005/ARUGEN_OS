@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { APP_DATA_PIHOLE, ENV_FILE } = require('../paths');
+const { setEnvValue } = require('../config');
 
 const HOST_PATH = process.env.PIHOLE_APP_DATA || APP_DATA_PIHOLE;
 const ETC_PIHOLE = path.join(HOST_PATH, 'etc-pihole');
@@ -23,9 +24,9 @@ function resolvePassword() {
   const pw = crypto.randomBytes(18).toString('base64url');
   try {
     let env = fs.existsSync(ENV_PATH) ? fs.readFileSync(ENV_PATH, 'utf8') : '';
-    env = env.includes('PIHOLE_PASSWORD=')
-      ? env.replace(/^PIHOLE_PASSWORD=.*$/m, 'PIHOLE_PASSWORD=' + pw)
-      : env + '\nPIHOLE_PASSWORD=' + pw;
+    // Satu jalur penulisan .env (setEnvValue): key/escape aman dan nilai tidak
+    // ditafsirkan sebagai pola substitusi String.replace ($&, $1).
+    env = setEnvValue(env, 'PIHOLE_PASSWORD', pw);
     fs.writeFileSync(ENV_PATH, env, { mode: 0o600 });
     process.env.PIHOLE_PASSWORD = pw;
   } catch (e) { console.error('[pihole] Tidak bisa tulis password ke .env:', e.message); }
@@ -44,6 +45,18 @@ const WEB_PORT = process.env.PIHOLE_WEB_PORT || '8088';
 const DNS_PORT_TCP = process.env.PIHOLE_DNS_TCP || '53';
 const DNS_PORT_UDP = process.env.PIHOLE_DNS_UDP || '53';
 
+// Validasi URL Pi-hole dari input admin: hanya http/https tanpa kredensial
+// embedded (password di URL akan terpantul balik lewat endpoint status/health)
+// dan tanpa path aneh. Mengembalikan URL ternormalisasi tanpa trailing slash.
+function validatePiholeUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { throw new Error('URL Pi-hole tidak valid.'); }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('URL Pi-hole harus http:// atau https://.');
+  if (u.username || u.password) throw new Error('URL Pi-hole tidak boleh mengandung kredensial.');
+  if (!u.hostname) throw new Error('URL Pi-hole tanpa host.');
+  return u.origin + (u.pathname === '/' ? '' : u.pathname.replace(/\/$/, ''));
+}
+
 module.exports = {
   HOST_PATH,
   ETC_PIHOLE,
@@ -58,5 +71,6 @@ module.exports = {
   CONTAINER,
   WEB_PORT,
   DNS_PORT_TCP,
-  DNS_PORT_UDP
+  DNS_PORT_UDP,
+  validatePiholeUrl
 };

@@ -1,0 +1,15 @@
+# Profil mode ARUGEN OS
+# /etc/arugen/daemon.conf
+#
+# headless  : tanpa desktop, target < 500 MB RAM (STB / server tanpa layar)
+# appliance : dengan Wayland/Cage + browser ringan, target 2 GB+ RAM
+mode=headless
+
+# user web panel (non-root)
+ARUGEN_USER=arugen
+
+# izinkan daemon melakukan reboot/shutdown (power.reboot / power.shutdown)
+ARUGEN_ALLOW_POWER=0
+
+# alamat listen panel
+ARUGEN_LISTEN=:3000

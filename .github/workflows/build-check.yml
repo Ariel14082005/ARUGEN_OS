@@ -1,0 +1,86 @@
+name: build-check
+
+# Validasi image builder setiap push/PR: sintaks script, unit systemd,
+# build Go & test. Tidak menerbitkan artefak ke produksi.
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shell-and-units:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cek sintaks bash
+        run: |
+          for f in install.sh build/*.sh build/scripts/*.sh scripts/*.sh; do
+            bash -n "$f" && echo "OK $f"
+          done
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.22'
+          cache-dependency-path: go.sum
+      - name: Build arugen-sys (binary yang diinstal ke appliance)
+        working-directory: daemon
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /tmp/arugen-sys .
+      - name: Siapkan executable yang diandalkan unit systemd
+        run: |
+          # systemd-analyze verify memeriksa bahwa ExecStart menunjuk ke
+          # executable yang benar-benar ada. Unit dirancang untuk appliance,
+          # di mana /usr/local/bin/arugen-sys, /usr/local/bin/arugen-firstboot
+          # dan /usr/bin/node hanya tersedia setelah instalasi. Di runner CI
+          # pasang dulu artefak yang setara (binary daemon hasil build,
+          # skrip first-boot asli, node nyata) supaya verify berjalan penuh
+          # tanpa menyembunyikan error "executable tidak ada".
+          set -euo pipefail
+          sudo install -m 0755 build/scripts/first-boot.sh /usr/local/bin/arugen-firstboot
+          node_bin="$(command -v node)"
+          sudo ln -sf "$node_bin" /usr/bin/node
+          sudo install -m 0755 /tmp/arugen-sys /usr/local/bin/arugen-sys
+      - name: Validasi unit systemd (pemeriksaan penuh)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq systemd
+          for u in deploy/*.service build/systemd/*.service; do
+            systemd-analyze verify "$u"
+            echo "OK $u"
+          done
+
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # npm ci saja: fallback `npm install` bisa diam-diam menyelesaikan
+      # dependency berbeda dari lockfile (supply-chain drift) saat npm ci gagal.
+      - run: npm ci --ignore-scripts
+      - run: npm run test:unit
+
+  go-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.22'
+          cache-dependency-path: |
+            go.sum
+      - name: Vet & test root module
+        run: |
+          go vet ./...
+          go test ./internal/...
+      - name: Build binary panel
+        run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/arugen ./cmd/arugen
+      - name: Vet, test & build daemon
+        working-directory: daemon
+        run: |
+          go vet ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/arugen-sys .

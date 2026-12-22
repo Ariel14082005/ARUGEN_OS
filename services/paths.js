@@ -4,10 +4,20 @@
 
 const path = require('path');
 
-const DATA_DIR = process.env.ARUGEN_DATA_DIR || '/mnt/harddisk';
+const DATA_DIR = process.env.ARUGEN_DATA_DIR || '/DATA';
 const APP_DATA = process.env.ARUGEN_APP_DATA || path.join(DATA_DIR, 'app_data');
 const BACKUP_DIR = process.env.ARUGEN_BACKUP_DIR || path.join(DATA_DIR, 'backups');
 const FIREWALL_DIR = process.env.ARUGEN_FIREWALL_DIR || path.join(DATA_DIR, 'firewall');
+
+// Layout ala CasaOS (M11): /opt/arugen/ARUGEN_OS (bin+source), /etc/arugen
+// (config), /var/lib/arugen (state), /DATA (data pengguna), socket daemon.
+// Semua bisa dioverride env agar test/instalasi lama tetap jalan.
+const ETC_DIR = process.env.ARUGEN_ETC_DIR || '/etc/arugen';
+const STATE_DIR = process.env.ARUGEN_STATE_DIR || '/var/lib/arugen';
+const OPT_DIR = process.env.ARUGEN_OPT_DIR || '/opt/arugen';
+const RUN_DIR = process.env.ARUGEN_RUN_DIR || '/run';
+const SOCK_PATH = process.env.ARUGEN_SOCK || path.join(RUN_DIR, 'arugen-sys.sock');
+const PID_FILE = process.env.ARUGEN_PID_FILE || path.join(RUN_DIR, 'arugen-os.pid');
 
 // Lokasi file env (default <Source>/.env). Bisa diarahkan (ARUGEN_ENV_FILE) agar
 // test/instance temporer tidak menimpa .env produksi.
@@ -39,5 +49,11 @@ module.exports = {
   USERS_FILE,
   ENV_FILE,
   INSTALL_DIR,
-  ALLOWED_ROOTS
+  ALLOWED_ROOTS,
+  ETC_DIR,
+  STATE_DIR,
+  OPT_DIR,
+  RUN_DIR,
+  SOCK_PATH,
+  PID_FILE
 };

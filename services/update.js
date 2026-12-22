@@ -210,6 +210,15 @@ async function apply(options = {}) {
   // 3) Pull
   await execFileAsync(GIT, ['-C', ROOT, 'pull', 'origin', st.branch, '--rebase'], { timeout: 120000 });
 
+  // 3b) Verifikasi integritas: HEAD pasca-pull harus persis commit upstream yang
+  // di-review pre-pull (SHA dicatat & dikonfirmasi user di UI). Pull yang
+  // menghasilkan SHA lain (mis. origin berubah di tengah jalan) dianggap gagal.
+  const postSha = (await execFileAsync(GIT, ['-C', ROOT, 'rev-parse', 'HEAD'], { timeout: 30000 })).stdout.trim();
+  const expectedSha = options.expectedSha || st.upstream;
+  if (expectedSha && postSha !== expectedSha) {
+    throw new Error('SHA pasca-pull (' + postSha.slice(0, 8) + ') tidak cocok dengan target (' + expectedSha.slice(0, 8) + ').');
+  }
+
   // Auto-rollback bila verifikasi/setup pasca-pull gagal (safety 7.5.4):
   // jangan biarkan instalasi "setengah" (kode baru + deps lama/tak cocok).
   try {

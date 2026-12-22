@@ -24,8 +24,14 @@ async function loadDashboard() {
   if ($('page-dashboard')) $('page-dashboard').dataset.loaded = '1';
   clearCardSkeletons(grid);
 
+  // Status data: LIVE (sukses), STALE (cache lama), UNAVAILABLE (gagal).
+  // Tidak pernah memalsukan metrik — widget kosong tetap "—".
+  const dashState = { sys: !!sys, net: !!net, upt: !!upt, svc: !!svc };
+  updateDashboardStateBadge(dashState);
+
   if (!sys) {
-    ['stCpu','stRam','stHost','stUptime','stStorage','stNet','stLoad','stSwap','stZram','stTemp'].forEach(id => setWidgetError(id, 'Gagal memuat'));
+    ['stCpu','stRam','stHost','stUptime','stStorage','stNet','stLoad','stSwap','stZram','stTemp'].forEach(id => setWidgetError(id, 'Data tidak tersedia'));
+    renderHealthAlerts({ sys: null, net: null, svc: null });
     return;
   }
 
@@ -78,6 +84,53 @@ async function loadDashboard() {
     if (health.docker === 'connected') hb.classList.remove('off');
     if (health.apps?.pihole) phAppBadge(health.apps.pihole.status);
   }
+
+  renderHealthAlerts({ sys, net, svc });
+}
+
+/* ---------- STATUS DATA: LIVE / STALE / UNAVAILABLE ---------- */
+function updateDashboardStateBadge(state) {
+  const hostBadge = $('hostBadge');
+  if (!hostBadge) return;
+  const allOk = state.sys && state.net && state.upt && state.svc;
+  const anyOk = state.sys || state.net || state.upt || state.svc;
+  hostBadge.classList.remove('off', 'warn');
+  if (allOk) { hostBadge.classList.add('on'); hostBadge.title = 'Semua data live'; }
+  else if (anyOk) { hostBadge.classList.add('warn'); hostBadge.title = 'Sebagian data stale — beberapa endpoint gagal'; }
+  else { hostBadge.classList.add('off'); hostBadge.title = 'Data unavailable'; }
+}
+
+/* ---------- PROACTIVE HEALTH ALERTS ---------- */
+function renderHealthAlerts({ sys, net, svc }) {
+  const el = $('healthAlerts');
+  if (!el) return;
+  const alerts = [];
+  if (!sys) alerts.push({ level: 'warn', icon: 'warning', msg: 'Telemetry sistem tidak tersedia' });
+  if (sys) {
+    (sys.disks || []).forEach(d => {
+      const size = parseFloat(d.size_gb) || 0, used = parseFloat(d.used_gb) || 0;
+      if (size > 0 && (used / size) > 0.9) alerts.push({ level: 'warn', icon: 'warning', msg: 'Disk ' + (d.type || d.name) + ' hampir penuh (>' + Math.round((used / size) * 100) + '%)' });
+    });
+    if (sys.cpu?.temperature > 80) alerts.push({ level: 'warn', icon: 'warning', msg: 'Suhu CPU ' + Math.round(sys.cpu.temperature) + '°C (di atas 80°C)' });
+    if (sys.ram?.percentage > 90) alerts.push({ level: 'warn', icon: 'ram', msg: 'RAM ' + Math.round(sys.ram.percentage) + '% terpakai' });
+  }
+  if (svc?.services) {
+    Object.values(svc.services).forEach(s => {
+      if (s.status === 'ERROR') alerts.push({ level: 'error', icon: 'close', msg: 'Layanan ' + s.name + ' berstatus ERROR' });
+    });
+  }
+  if (!alerts.length) {
+    el.innerHTML = '';
+    el.classList.add('hidden');
+    return;
+  }
+  el.classList.remove('hidden');
+  el.innerHTML = alerts.slice(0, 5).map(a => `
+    <div class="alert alert-${a.level}">
+      <img src="icons/${a.icon}.svg" alt="" class="btn-icon">
+      <span>${esc(a.msg)}</span>
+    </div>
+  `).join('');
 }
 
 function showCardSkeletons(grid) {

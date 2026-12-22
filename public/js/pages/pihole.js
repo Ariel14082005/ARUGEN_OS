@@ -208,8 +208,8 @@ function renderAdlists(data) {
     '<td class="mono">' + fmt(a.number || 0) + '</td>' +
     '<td class="muted">' + esc(a.comment || '-') + '</td>' +
     '<td>' +
-    '<button class="btn btn-ghost" onclick="toggleAdlist(' + idNum + ',' + (!a.enabled) + ')" style="padding:4px 8px;font-size:11px">' + (a.enabled ? 'Disable' : 'Enable') + '</button> ' +
-    '<button class="btn btn-red" onclick="deleteAdlist(' + idNum + ')" style="padding:4px 8px;font-size:11px">Hapus</button>' +
+    '<button class="btn btn-ghost" data-onclick="toggleAdlist(' + idNum + ',' + (!a.enabled) + ')" style="padding:4px 8px;font-size:11px">' + (a.enabled ? 'Disable' : 'Enable') + '</button> ' +
+    '<button class="btn btn-red" data-onclick="deleteAdlist(' + idNum + ')" style="padding:4px 8px;font-size:11px">Hapus</button>' +
     '</td></tr>';
   }).join('') || '<tr><td colspan="6" class="muted">Tidak ada adlist.</td></tr>';
 }

@@ -25,16 +25,25 @@ function jreq(method, url, token, csrf) {
   return fetch(BASE + url, { method, headers: h });
 }
 
-describe('CSP Report-Only header (M8)', () => {
-  test('header tersedia & baseline default-src self, tanpa wildcard/unsafe-eval/CDN', async () => {
+describe('CSP Enforce header (M10)', () => {
+  test('header enforce tersedia & baseline default-src self, tanpa wildcard/unsafe-eval/CDN', async () => {
     const r = await fetch(BASE + '/api/health');
-    const csp = r.headers.get('content-security-policy-report-only');
-    assert.ok(csp, 'Content-Security-Policy-Report-Only harus ada');
+    const csp = r.headers.get('content-security-policy');
+    assert.ok(csp, 'Content-Security-Policy (enforce) harus ada');
+    assert.ok(!r.headers.get('content-security-policy-report-only'), 'tidak boleh masih report-only');
     assert.ok(/default-src 'self'/.test(csp), 'default-src self');
+    assert.ok(/script-src 'self'/.test(csp), 'script-src self');
     assert.ok(!/default-src \*/.test(csp), 'tanpa default-src *');
     assert.ok(!/unsafe-eval/i.test(csp), 'tanpa unsafe-eval');
     assert.ok(!/https:\/\/|http:\/\//i.test(csp), 'tanpa CDN/external');
     assert.ok(!/connect-src[^;]*ws:\s*\*/i.test(csp), 'tanpa wildcard ws:*');
+  });
+
+  test('index.html tidak mengandung inline script / inline handler (kompatibel enforce)', async () => {
+    const html = await fetch(BASE + '/').then(r => r.text());
+    assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'tidak boleh ada inline <script>');
+    assert.ok(!/\son(click|change|input|submit)=/i.test(html), 'tidak boleh ada inline on<event>=');
+    assert.ok(!/\beval\s*\(|new\s+Function\s*\(/.test(html), 'tidak boleh ada eval/new Function');
   });
 });
 

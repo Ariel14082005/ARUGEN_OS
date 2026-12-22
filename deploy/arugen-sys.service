@@ -1,0 +1,25 @@
+[Unit]
+Description=ARUGEN OS Helper Daemon (arugen-sys)
+Documentation=file:/opt/arugen/ARUGEN_OS/docs/DAEMON_PROTOCOL.md
+After=network.target
+Before=arugen-os.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/arugen-sys
+Environment=ARUGEN_SOCK=/run/arugen-sys.sock
+Restart=on-failure
+RestartSec=2
+# Daemon butuh root untuk operasi storage/service/power, tetapi dibatasi ketat:
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run
+RuntimeDirectory=arugen-sys
+RuntimeDirectoryMode=0750
+MemoryMax=64M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

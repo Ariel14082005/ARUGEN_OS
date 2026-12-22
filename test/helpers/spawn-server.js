@@ -126,6 +126,7 @@ async function spawnTestServer(options = {}) {
     ...process.env,
     PORT: String(port),
     ADMIN_HASH: HASH_ADMIN,
+    ADMIN_USER: 'admin', // test memakai user admin eksplisit (default produksi: root)
     ARUGEN_DATA_DIR: dataDir,
     ARUGEN_USERS_DIR: usersDir,
     ARUGEN_BACKUP_DIR: backupDir,

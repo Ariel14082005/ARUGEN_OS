@@ -75,10 +75,31 @@ function applyRetention() {
   const list = listBackups();
   const keep = parseInt(process.env.BACKUP_RETENTION || String(DEFAULT_RETENTION), 10) || DEFAULT_RETENTION;
   const toDelete = list.slice(keep);
-  for (const b of toDelete) { try { fs.unlinkSync(path.join(BACKUP_DIR, b.name)); } catch {} }
+  for (const b of toDelete) {
+    try { fs.unlinkSync(path.join(BACKUP_DIR, b.name)); } catch {}
+    // Sidecar checksum ikut dihapus: tanpa ini file .sha256 menumpuk selamanya
+    // dan sidecar yatim bisa menempel ke arsip lain bernama sama di masa depan.
+    try { fs.unlinkSync(path.join(BACKUP_DIR, b.name + '.sha256')); } catch {}
+  }
 }
 
+let backupInFlight = null;
 async function createBackup() {
+  // Mutex: tick scheduler + backup manual (atau double-click UI) tidak boleh
+  // berjalan paralel — timestamp detik-sama menimpa arsip & sidecar checksum
+  // jadi yatim. Panggilan kedua menunggu yang pertama lalu membuat arsip baru.
+  while (backupInFlight) { try { await backupInFlight; } catch {} }
+  let release;
+  backupInFlight = new Promise(r => { release = r; });
+  try {
+    return await doCreateBackup();
+  } finally {
+    release();
+    backupInFlight = null;
+  }
+}
+
+async function doCreateBackup() {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const name = 'arugen-backup-' + ts + '.tar.gz';
@@ -108,6 +129,9 @@ async function createBackup() {
   if (hasUsers) args.push('users.json');
   let skipped = [];
   const tarRes = await execFileAsync('tar', args, { timeout: 120000 }).catch(e => {
+    // Arsip parsial TIDAK boleh tertinggal: namanya valid (.tar.gz, ukuran > 0)
+    // sehingga muncul di daftar backup dan bisa dipilih untuk restore.
+    try { fs.rmSync(dest, { force: true }); } catch {}
     throw new Error('tar gagal: ' + (e.stderr || e.message).trim().split('\n').slice(-1)[0]);
   });
   skipped = String(tarRes.stderr || '').split('\n')
@@ -183,6 +207,9 @@ function unsafeTarEntry(mode, nameRaw) {
   const hasDotDot = name.split('/').some(seg => seg === '..');
   if (abs) return 'path absolut: ' + name;
   if (hasDotDot) return 'path traversal (..): ' + name;
+  // Kontrol/escape di nama bisa menyamarkan path di log atau mengacaukan
+  // penanganan path berikutnya (NUL memotong string di syscall).
+  if (/[\u0000-\u001f\u007f]/.test(name)) return 'nama entri mengandung karakter kontrol: ' + JSON.stringify(name);
   const m0 = String(mode || '')[0] || '';
   if (m0 !== '-' && m0 !== 'd') return 'entri non-regular (' + m0 + '): ' + name;
   if (m0 === '-') {

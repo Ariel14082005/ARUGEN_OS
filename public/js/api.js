@@ -125,10 +125,17 @@ $('loginForm').onsubmit = async e => {
   try {
     const r = await fetchWithTimeout('/api/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: $('loginUser').value, password: $('loginPass').value })
+      body: JSON.stringify({ username: $('loginUser').value, password: $('loginPass').value, totp: $('loginTotp').value || undefined })
     });
     const d = await r.json();
+    if (d.need2fa) {
+      // Password benar, 2FA aktif: minta kode, jangan bersihkan password.
+      $('loginTotp').classList.remove('hidden'); $('loginTotp').focus();
+      $('loginErr').innerText = d.error || 'Masukkan kode 2FA.';
+      return;
+    }
     if (!r.ok) { $('loginErr').innerText = d.error || 'Gagal'; return; }
+    $('loginTotp').classList.add('hidden'); $('loginTotp').value = '';
     AT = d.accessToken; RT = d.refreshToken; CF = d.csrf;
     localStorage.setItem('at', AT); localStorage.setItem('rt', RT); localStorage.setItem('cf', CF);
     localStorage.setItem('username', d.username || ''); localStorage.setItem('role', d.role || 'user');

@@ -110,3 +110,23 @@ test('image format injeksi/invalid ditolak, ter-pin diterima', () => {
   assert.deepStrictEqual(validateComposeSafety({ services: { a: { image: `repo/x:1.2.3@sha256:${d}` } } }), []);
   assert.deepStrictEqual(validateComposeSafety({ services: { a: { image: 'repo/x:1.2.3' } } }), []);
 });
+
+test('devices, volumes_from, uts/cgroup host & security_opt longgar ditolak', () => {
+  const bad = [
+    'services:\n  a:\n    image: x/y:1\n    devices:\n      - /dev/sda:/dev/sda\n',
+    'services:\n  a:\n    image: x/y:1\n    devices:\n      - /dev/mem\n',
+    'services:\n  a:\n    image: x/y:1\n    volumes_from:\n      - other\n',
+    'services:\n  a:\n    image: x/y:1\n    uts: host\n',
+    'services:\n  a:\n    image: x/y:1\n    cgroup: host\n',
+    'services:\n  a:\n    image: x/y:1\n    security_opt:\n      - seccomp=unconfined\n',
+    'services:\n  a:\n    image: x/y:1\n    security_opt:\n      - apparmor:unconfined\n'
+  ];
+  for (const c of bad) {
+    const r = composeToManifest(c);
+    assert.strictEqual(r.ok, false, 'harus ditolak: ' + c);
+    assert.match(r.error, /tidak aman/);
+  }
+  // security_opt yang tidak melemahkan sandbox tetap boleh
+  const ok = composeToManifest('services:\n  a:\n    image: x/y:1\n    security_opt:\n      - no-new-privileges:true\n');
+  assert.strictEqual(ok.ok, true, ok.error);
+});

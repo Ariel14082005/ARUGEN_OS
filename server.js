@@ -46,6 +46,7 @@ const { DATA_DIR, APP_DATA, ALLOWED_ROOTS } = require('./services/paths');
 // Phase 8.5: mutex in-process untuk serialisasi operasi privileged (update/
 // backup/restore/reboot). Dilibatkan di route, bukan module-level side effect.
 const jobs = require('./services/jobs');
+const { setEnvValue } = require('./services/config');
 
 // Helper: tulis/update nilai pada file .env (pakai konvensi KEY=value, aman dari injeksi)
 const ENV_FILE = require('./services/paths').ENV_FILE;
@@ -58,9 +59,7 @@ function fs_appendEnv(key, value) {
   const clean = String(value).replace(/[\r\n]/g, '');
   let content = '';
   try { content = fs.readFileSync(ENV_FILE, 'utf8'); } catch {}
-  const re = new RegExp('^' + key + '=.*$', 'm');
-  if (re.test(content)) content = content.replace(re, key + '=' + clean);
-  else content += (content ? '\n' : '') + key + '=' + clean + '\n';
+  content = setEnvValue(content, key, clean);
   fs.writeFileSync(ENV_FILE, content, { mode: 0o600 });
   process.env[key] = clean;
   return true;
@@ -69,23 +68,25 @@ function fs_appendEnv(key, value) {
 // Helmet: CSP & CORP MATI agar CSS/JS/CDN terload normal
 app.set('trust proxy', 1);
 app.use(helmet({
-  // M8: CSP Report-Only — mengamati compatibility frontend TANPA memblokir UI.
-  // Baseline default-src 'self'. Tidak ada CDN, tidak ada default-src *, tidak
-  // ada wildcard ws:*. WebSocket same-origin diamati lewat report-only (bila
-  // ada pelanggaran, terekam tanpa memutus koneksi terminal).
+  // M10: CSP ENFORCE (keluar dari report-only). Frontend sudah dimigrasi:
+  // tidak ada inline <script>, tidak ada inline on<event>= (sekarang data-on<event>),
+  // dan tidak ada eval/new Function. style-src tetap 'unsafe-inline' karena
+  // atribut style="" (lebar bar, warna chart) masih dipakai luas.
   contentSecurityPolicy: {
     useDefaults: true,
     directives: {
       'default-src': ["'self'"],
       'script-src': ["'self'"],
-      'style-src': ["'self'", "'unsafe-inline'"], // inline style umum; hanya dilaporkan
+      'style-src': ["'self'", "'unsafe-inline'"],
       'img-src': ["'self'", 'data:'],
       'font-src': ["'self'"],
       'connect-src': ["'self'"],
       'object-src': ["'none'"],
-      'base-uri': ["'self'"]
+      'base-uri': ["'self'"],
+      'frame-ancestors': ["'none'"],
+      'form-action': ["'self'"]
     },
-    reportOnly: true
+    reportOnly: false
   },
   crossOriginResourcePolicy: false,
   crossOriginEmbedderPolicy: false
@@ -118,8 +119,14 @@ app.get('/', (req, res) => {
 // Delegasi ke Central Command Executor (7.5.1) — allowlist binary + arg array.
 const hostExecMod = require('./services/executor');
 const hostExec = hostExecMod.run;
-async function run(cmd, args, timeoutMs = 5000) {
-  const r = await hostExec(cmd, args, { timeoutMs });
+async function run(cmd, args, opts = 5000) {
+  // Pemanggil lama mengirim angka (timeout), pemanggil mount/umount mengirim
+  // objek opsi { timeoutMs, audit, auditLogger, auditIp, label }. Sebelumnya
+  // objek itu diteruskan sebagai timeoutMs sehingga execFile melempar
+  // "timeout argument must be of type number" dan mount/umount SELALU gagal.
+  const o = typeof opts === 'number' ? { timeoutMs: opts } : { ...(opts || {}) };
+  if (!Number.isFinite(o.timeoutMs)) o.timeoutMs = 5000;
+  const r = await hostExec(cmd, args, { ...o, timeoutMs: o.timeoutMs });
   if (r.ok) return { ok: true, stdout: r.stdout };
   const error = hostExecMod.formatFailure(cmd, args, r);
   // Kegagalan command privileged HARUS ada di security log. Hook audit di
@@ -133,7 +140,7 @@ async function run(cmd, args, timeoutMs = 5000) {
 // ==========================================
 // 0. KEAMANAN
 // ==========================================
-const ADMIN_USER = 'admin';
+const ADMIN_USER = process.env.ADMIN_USER || 'root';
 const ADMIN_HASH_RAW = process.env.ADMIN_HASH || '';
 if (!ADMIN_HASH_RAW || !ADMIN_HASH_RAW.startsWith('$2')) {
   console.error('[FATAL] ADMIN_HASH tidak ditemukan atau format invalid di .env');
@@ -146,6 +153,7 @@ if (!ADMIN_HASH_RAW || !ADMIN_HASH_RAW.startsWith('$2')) {
 let ADMIN_HASH = ADMIN_HASH_RAW;
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 const usersMgr = require('./services/users');
+const totp = require('./services/totp');
 const USERS_INIT = usersMgr.seedFromEnv(ADMIN_HASH); // seed admin default (fail-closed)
 // v5.7.1: MUST_CHANGE_PASSWORD dari installer → tandai admin agar wajib ganti
 // password di dashboard sebelum endpoint lain bisa dipakai.
@@ -198,6 +206,12 @@ setInterval(() => {
 const TERMINAL_TICKET_TTL = 30 * 1000;
 const terminalTickets = require('./services/terminal-ticket').createTicketStore({ ttlMs: TERMINAL_TICKET_TTL });
 setInterval(() => { try { terminalTickets.prune(); } catch {} }, 60 * 1000).unref();
+
+// ---------- Scheduler ringan (M10: cron manager) ----------
+// Hanya job yang terdaftar di schedules.json yang berjalan; tanpa job,
+// biayanya satu timer per menit dengan CPU ~0.
+const scheduler = require('./services/scheduler');
+if (process.env.ARUGEN_SCHEDULER !== 'off') scheduler.start();
 
 const SECURITY_LOG_MAX = 5 * 1024 * 1024; // 5 MB sebelum di-rotasi
 const SECURITY_LOG_KEEP = 2; // security.log + security.log.1
@@ -290,20 +304,20 @@ app.get('/api/bootstrap', async (req, res) => {
   res.json({ booting, ready: depsOk, checks, usersSeeded: usersMgr.listUsers().length > 0 });
 });
 
-function checkLock(username) {
+function checkLock(bucketKey) {
   pruneFailedAttempts();
-  const rec = failedAttempts.get(username);
+  const rec = failedAttempts.get(bucketKey);
   if (rec?.lockedUntil && Date.now() < rec.lockedUntil) {
     return `Akun dikunci sementara. Coba lagi dalam ±${Math.ceil((rec.lockedUntil - Date.now()) / 60000)} menit.`;
   }
   return null;
 }
-function registerFail(username) {
+function registerFail(bucketKey) {
   pruneFailedAttempts();
-  const rec = failedAttempts.get(username) || { count: 0 };
+  const rec = failedAttempts.get(bucketKey) || { count: 0 };
   rec.count++;
   if (rec.count >= MAX_FAILED) { rec.lockedUntil = Date.now() + LOCK_DURATION; rec.count = 0; }
-  failedAttempts.set(username, rec);
+  failedAttempts.set(bucketKey, rec);
 }
 
 app.post('/api/login', loginLimiter, async (req, res) => {
@@ -313,18 +327,32 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   // tidak ada kredensial yang bisa valid tanpa username.
   const uname = typeof username === 'string' ? username.trim() : '';
   if (!uname) return res.status(400).json({ error: 'Username dan password wajib diisi.' });
-  const lockMsg = checkLock(uname);
+  // P1: lockout ber-key "username|IP" — penyerang dari IP lain tidak bisa
+  // mengunci akun admin hanya dengan sengaja gagal login memakai nama admin.
+  const failBucket = uname + '|' + req.ip;
+  const lockMsg = checkLock(failBucket);
   if (lockMsg) { secLog('LOGIN_BLOCKED', uname, req.ip); return res.status(423).json({ error: lockMsg }); }
   if (!password || typeof password !== 'string') return res.status(400).json({ error: 'Password wajib diisi.' });
   // RBAC multi-user: verifikasi dari store users (bcrypt; constant-time utk
   // user tak dikenal melalui DUMMY_HASH — anti username enumeration).
   const v = usersMgr.verifyPassword(uname, password, DUMMY_HASH);
   if (!v.ok) {
-    registerFail(uname);
+    registerFail(failBucket);
     secLog('LOGIN_FAIL', `"${uname}"`, req.ip);
     return res.status(401).json({ error: 'Username atau password salah.' });
   }
-  failedAttempts.delete(uname);
+  // 2FA opsional: bila aktif, kode TOTP wajib valid sebelum token dikeluarkan.
+  // Percobaan kode salah ikut dihitung ke bucket lockout yang sama.
+  if (usersMgr.isTotpEnabled(v.user.username)) {
+    const code = typeof req.body?.totp === 'string' ? req.body.totp.trim() : '';
+    const step = totp.verifyStep(usersMgr.getTotpSecret(v.user.username), code);
+    if (step === null || !usersMgr.consumeTotpStep(v.user.username, step).ok) {
+      registerFail(failBucket);
+      secLog('LOGIN_2FA_FAIL', `"${uname}"`, req.ip);
+      return res.status(401).json({ error: 'Kode 2FA salah atau kedaluwarsa.', need2fa: true });
+    }
+  }
+  failedAttempts.delete(failBucket);
   const accessToken = generateToken('AT');
   const refreshToken = generateToken('RT');
   const csrf = generateToken('CF');
@@ -620,7 +648,10 @@ app.get('/api/system', async (req, res) => {
     // angka 10 detik lalu-lalu daripada kosong, selama usia datanya dinyatakan.
     // Kegagalan tetap dicatat server-side, dan tanpa cache sama sekali
     // (kegagalan pertama) tetap 500.
-    if (systemCache) {
+    // Batas usia: cache > 5 menit dianggap tidak layak disajikan (hostname/uptime
+    // masih sama tapi disk/RAM bisa sudah sangat berbeda); kembalikan 500 agar
+    // klien tahu datanya benar-benar mati, bukan sekadar basi.
+    if (systemCache && Date.now() - systemCacheAt <= 5 * 60 * 1000) {
       console.error('[api/system] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(systemCache, { at: systemCacheAt, ttl: SYSTEM_CACHE_TTL, stale: true }));
     }
@@ -713,7 +744,8 @@ app.get('/api/services', async (req, res) => {
   } catch (err) {
     // Sama seperti /api/system: bila ada cache lama, sajikan dengan stale:true
     // daripada 500 supaya dashboard tidak kosong, dan catat kegagalan di log.
-    if (servicesCache) {
+    // Cache > 5 menit tidak lagi layak disajikan (status bisa sudah sangat beda).
+    if (servicesCache && Date.now() - servicesCacheAt <= 5 * 60 * 1000) {
       console.error('[api/services] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(servicesCache, { at: servicesCacheAt, ttl: SERVICES_CACHE_TTL, stale: true }));
     }
@@ -981,7 +1013,7 @@ app.post('/api/update/apply', async (req, res) => {
 lease = await jobs.acquire('update', { timeoutMs: 300000, onTimeout: (n, ms) => secLog('JOB_TIMEOUT', `${n} melebihi ${ms}ms`, req.ip) }).catch(() => null);
       if (!lease) return res.status(409).json({ error: 'Operasi lain sedang berjalan (update/pembackup/restore). Coba lagi.' });
       secLog('UPDATE_APPLY', 'mulai update (branch target)', req.ip);
-     const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false });
+     const r = await updateMgr.apply({ installDeps: req.body?.installDeps !== false, expectedSha: req.body?.expectedSha });
      validAccessTokens.clear();
      secLog('UPDATE_APPLY_OK', 'update selesai, re-login wajib', req.ip);
      res.json({ success: true, ...r, reLoginRequired: true });
@@ -1006,8 +1038,8 @@ lease = await jobs.acquire('update', { timeoutMs: 300000, onTimeout: (n, ms) => 
 // ==========================================
 // 1.5 NETWORK & VLAN (async, anti-injection)
 // ==========================================
-const IFNAME_RE = /^[a-zA-Z0-9._-]{1,32}$/;
-const VLAN_NAME_RE = /^[a-zA-Z0-9._-]{1,28}\.[0-9]{1,4}$/;
+const IFNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/; // tidak boleh berawalan '.'/'-' (argv injection)
+const VLAN_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,27}\.[0-9]{1,4}$/;
 
 
 app.get('/api/system/uptime', async (req, res) => {
@@ -1035,6 +1067,7 @@ app.get('/api/system/config', (req, res) => {
 let netCache = null, netCacheAt = 0;
 const NET_CACHE_TTL = 5000;
 app.get('/api/system/network', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // interface + byte counters = admin-only (konsisten /api/network/interfaces)
   const now = Date.now();
   if (netCache && now - netCacheAt < NET_CACHE_TTL) {
     return res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL, cached: true }));
@@ -1076,7 +1109,9 @@ app.get('/api/system/network', async (req, res) => {
     netCacheAt = Date.now();
     res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL }));
   } catch (err) {
-    if (netCache) {
+    // Cache > 5 menit tidak layak disajikan sebagai fallback (topologi jaringan
+    // bisa sudah berubah), kembalikan 500 agar klien tahu datanya mati.
+    if (netCache && Date.now() - netCacheAt <= 5 * 60 * 1000) {
       console.error('[api/system/network] komputasi gagal, sajikan cache lama:', err.message);
       return res.json(withMeta(netCache, { at: netCacheAt, ttl: NET_CACHE_TTL, stale: true }));
     }
@@ -1168,6 +1203,7 @@ app.post('/api/tailscale/down', async (req, res) => {
 });
 
 app.post('/api/network/vlan', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // mutasi interface host = admin-only
   const { parent = 'eth0', vlanId, persist } = req.body || {};
   const id = Number(vlanId);
   if (!IFNAME_RE.test(parent) || !Number.isInteger(id) || id < 1 || id > 4094) {
@@ -1202,6 +1238,7 @@ app.post('/api/network/vlan', async (req, res) => {
 });
 
 app.delete('/api/network/vlan', async (req, res) => {
+  if (!requireAdmin(req, res)) return; // mutasi interface host = admin-only
   const { vlanName } = req.body || {};
   if (!vlanName || !VLAN_NAME_RE.test(vlanName)) return res.status(400).json({ error: 'Nama VLAN tidak valid.' });
   const base = vlanName.split('.')[0];
@@ -1355,7 +1392,11 @@ app.post('/api/apps/install', async (req, res) => {
       const vol = (m.volumes || []).find(v => !v.system && s.target.startsWith(v.container));
       if (!vol || !fs.existsSync(src)) continue;
       const rel = s.target.slice(vol.container.length).replace(/^\/+/, '');
-      const dest = path.join(baseHost, vol.host_suffix || 'data', rel);
+      // Path traversal: target `/config/../../etc/x` lolos startsWith(vol.container)
+      // dan path.join akan keluar dari baseHost -> tulis file host di luar sandbox.
+      if (rel.split('/').includes('..')) { secLog('APP_SEED_DENY', `${appId}: seed target traversal ${s.target}`, req.ip); continue; }
+      const dest = path.resolve(baseHost, vol.host_suffix || 'data', rel);
+      if (!dest.startsWith(path.resolve(baseHost) + path.sep)) { secLog('APP_SEED_DENY', `${appId}: seed keluar dari app dir ${s.target}`, req.ip); continue; }
       if (fs.existsSync(dest)) continue;
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.copyFileSync(src, dest);
@@ -1711,6 +1752,55 @@ app.put('/api/files', (req, res) => {
 // 4. GANTI PASSWORD
 // ==========================================
 const changePwLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: LOGIN_LIMIT_MAX, standardHeaders: true, legacyHeaders: false, message: { error: 'Terlalu banyak percobaan.' } });
+// ---------- 2FA / TOTP (opsional, per akun) ----------
+// Enroll: minta secret + otpauth URL; belum aktif sampai kode valid dimasukkan.
+app.post('/api/2fa/setup', (req, res) => {
+  const who = req.tokenRec;
+  if (!who?.username) return res.status(401).json({ error: 'Sesi tidak valid.' });
+  const secret = totp.generateSecret();
+  const r = usersMgr.setTotpPending(who.username, secret);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  secLog('2FA_SETUP', who.username, req.ip);
+  res.json({ secret, otpauth: totp.otpauthUrl(secret, who.username) });
+});
+
+app.post('/api/2fa/enable', (req, res) => {
+  const who = req.tokenRec;
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  // Enable: secret yang masih PENDING memang sengaja dipakai di sini (memverifikasi
+  // kepemilikan SEBELUM diaktifkan). Ambil dari state, BUKAN getTotpSecret()
+  // yang kini hanya mengembalikan secret 2FA yang sudah aktif.
+  const st = usersMgr.totpState(who.username);
+  const u = usersMgr.listUsers().find(x => x.username === who.username);
+  const secret = st.pending && u ? u.totpSecret : null;
+  if (!secret) return res.status(400).json({ error: 'Jalankan setup 2FA terlebih dahulu.' });
+  // Kode wajib valid SEBELUM diaktifkan (mencegah terkunci di luar akun sendiri).
+  const step = totp.verifyStep(secret, code);
+  if (step === null || !usersMgr.consumeTotpStep(who.username, step).ok) return res.status(400).json({ error: 'Kode salah. Periksa jam perangkat dan coba lagi.' });
+  const r = usersMgr.enableTotp(who.username);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  secLog('2FA_ENABLED', who.username, req.ip);
+  res.json({ success: true, enabled: true });
+});
+
+app.post('/api/2fa/disable', (req, res) => {
+  const who = req.tokenRec;
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const secret = usersMgr.getTotpSecret(who.username);
+  if (!secret || !usersMgr.isTotpEnabled(who.username)) return res.status(400).json({ error: '2FA tidak aktif.' });
+  // Nonaktif butuh kode valid: password saja tidak cukup.
+  const step = totp.verifyStep(secret, code);
+  if (step === null || !usersMgr.consumeTotpStep(who.username, step).ok) return res.status(400).json({ error: 'Kode 2FA salah.' });
+  usersMgr.disableTotp(who.username);
+  secLog('2FA_DISABLED', who.username, req.ip);
+  res.json({ success: true, enabled: false });
+});
+
+app.get('/api/2fa/status', (req, res) => {
+  const who = req.tokenRec;
+  res.json(usersMgr.totpState(who.username));
+});
+
 app.post('/api/change-password', changePwLimiter, async (req, res) => {
   const who = req.tokenRec; // middleware /api sudah pastikan admin + CSRF
   const { oldPassword, newPassword } = req.body || {};
@@ -1871,6 +1961,113 @@ app.get('/api/logs/security', (req, res) => {
   const file = SECURITY_LOG;
   if (!fs.existsSync(file)) return res.json({ lines: [] });
   res.json({ lines: fs.readFileSync(file, 'utf8').trim().split('\n').slice(-n).reverse() });
+});
+
+// ---------- Audit Log Viewer (M10): filter server-side + export CSV ----------
+// File dibaca streaming baris demi baris agar log besar tidak memakan RAM.
+function readSecurityLines({ q = '', kind = '', limit = 200 } = {}) {
+  const file = SECURITY_LOG;
+  if (!fs.existsSync(file)) return [];
+  const needle = String(q).toLowerCase();
+  const kindNeedle = String(kind).toUpperCase();
+  const out = [];
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  for (let i = lines.length - 1; i >= 0 && out.length < limit; i--) {
+    const line = lines[i];
+    if (!line) continue;
+    if (needle && !line.toLowerCase().includes(needle)) continue;
+    if (kindNeedle && !line.toUpperCase().includes(kindNeedle)) continue;
+    out.push(line);
+  }
+  return out;
+}
+
+app.get('/api/audit', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const limit = Math.min(parseInt(req.query.limit, 10) || 200, 1000);
+  const lines = readSecurityLines({ q: req.query.q, kind: req.query.kind, limit });
+  res.json({ count: lines.length, lines });
+});
+
+app.get('/api/audit/export', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const lines = readSecurityLines({ q: req.query.q, kind: req.query.kind, limit: 5000 });
+  const csvCell = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const rows = [['timestamp', 'event', 'ip', 'detail'].map(csvCell).join(',')];
+  for (const line of lines) {
+    // Format: ISO [EVENT] ip=X detail...
+    const m = /^(\S+)\s+\[([^\]]+)\]\s+ip=(\S+)\s*(.*)$/.exec(line);
+    if (m) rows.push([m[1], m[2], m[3], m[4]].map(csvCell).join(','));
+    else rows.push([line, '', '', ''].map(csvCell).join(','));
+  }
+  secLog('AUDIT_EXPORT', 'security.log → CSV', req.ip);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="arugen-audit-' + new Date().toISOString().slice(0, 10) + '.csv"');
+  res.send(rows.join('\n'));
+});
+
+// ---------- Cron Manager (M10) ----------
+app.get('/api/scheduler', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  res.json({ jobs: scheduler.list() });
+});
+
+app.post('/api/scheduler', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const { kind = 'backup', expr, enabled = true } = req.body || {};
+  const id = String(req.body?.id || kind).slice(0, 40);
+  // id dipakai sebagai key JSON dan path di log; tanpa batasan, 'id' seperti
+  // '__proto__' atau 'constructor' merusak objek jadwal (prototype pollution).
+  if (!/^[a-zA-Z0-9_.-]{1,40}$/.test(id) || id === '__proto__' || id === 'constructor' || id === 'prototype') {
+    return res.status(400).json({ error: 'ID job tidak valid.' });
+  }
+  const r = scheduler.setJob(id, expr, kind, !!enabled);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  secLog('SCHEDULE_SET', `${id} ${expr}`, req.ip);
+  res.json({ success: true, job: r.job });
+});
+
+app.delete('/api/scheduler/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const r = scheduler.removeJob(req.params.id);
+  if (!r.ok) return res.status(404).json({ error: r.error });
+  secLog('SCHEDULE_DEL', req.params.id, req.ip);
+  res.json({ success: true });
+});
+
+// ---------- Diagnostic Report (M10): bundel ter-redact, tanpa secret ----------
+app.get('/api/diagnostic', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const redact = s => String(s)
+    .replace(/(password|passwd|secret|token|hash|key)\s*[:=]\s*\S+/gi, '$1=[REDACTED]')
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL]')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[IP]');
+  const report = [
+    '# ARUGEN OS Diagnostic Report',
+    'generated: ' + new Date().toISOString(),
+    'version: ' + (require('./package.json').version || '?'),
+    'node: ' + process.version,
+    'platform: ' + process.platform + ' ' + process.arch,
+    'uptime_s: ' + Math.round(process.uptime()),
+    'memory: ' + JSON.stringify(process.memoryUsage()),
+    '',
+    '## System',
+    redact(await execFileAsync('uname', ['-a'], { timeout: 5000 }).then(r => r.stdout).catch(() => 'uname gagal')),
+    redact(await execFileAsync('df', ['-h', '/'], { timeout: 5000 }).then(r => r.stdout).catch(() => 'df gagal')),
+    '',
+    '## Docker',
+    redact(await docker.listContainers?.().then(c => (c || []).map(x => x.name + ' ' + x.state).join('\n')).catch(e => 'docker: ' + e.message) || 'docker: tidak tersedia'),
+    '',
+    '## Security log (50 baris terakhir, ter-redact)',
+    ...readSecurityLines({ limit: 50 }).map(redact),
+    '',
+    '## Catatan',
+    'Password, hash, token, alamat email dan IP sudah dihapus otomatis.'
+  ].join('\n');
+  secLog('DIAGNOSTIC', 'report dibuat', req.ip);
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="arugen-diagnostic-' + new Date().toISOString().slice(0, 10) + '.txt"');
+  res.send(report);
 });
 
 

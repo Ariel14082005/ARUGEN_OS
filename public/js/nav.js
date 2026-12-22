@@ -1,5 +1,6 @@
 /* ================== NAV & ROUTING ================== */
-let timers = {};
+const timers = {};
+const pollBusy = {};
 
 const META = {
   dashboard:  ['DASHBOARD',    'Ringkasan sistem (CPU, RAM, Storage, Network)'],
@@ -78,7 +79,15 @@ function go(page) {
   if (page === 'settings')    { loadSettings(); phHealth(); }
 }
 
-document.querySelectorAll('.nav').forEach(n => n.onclick = () => go(n.dataset.p));
+document.querySelectorAll('.nav').forEach(n => {
+  n.onclick = () => go(n.dataset.p);
+  // Aksesibilitas: item nav dapat difokus & diaktifkan dari keyboard.
+  n.tabIndex = 0;
+  n.setAttribute('role', 'link');
+  n.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(n.dataset.p); }
+  };
+});
 
 function currentPage() {
   return $('page-dashboard').classList.contains('hidden') ?
@@ -193,22 +202,53 @@ function initDrawer() {
   if (overlay) overlay.onclick = closeDrawer;
 }
 
+/* ================== SIDEBAR COLLAPSE ================== */
+function initSidebarCollapse() {
+  const side = document.querySelector('.side');
+  const btn = $('collapseBtn');
+  if (!side || !btn) return;
+  const apply = (c) => {
+    side.classList.toggle('collapsed', c);
+    btn.setAttribute('aria-expanded', String(!c));
+  };
+  apply(localStorage.getItem('arugen-side-collapsed') === '1');
+  btn.onclick = () => {
+    const c = !side.classList.contains('collapsed');
+    localStorage.setItem('arugen-side-collapsed', c ? '1' : '0');
+    apply(c);
+    ChartUtils.resizeCanvases();
+  };
+}
+
 /* ================== THEME TOGGLE ================== */
+// Mode: 'light' | 'dark' | 'adaptive'. Adaptive mengikuti prefers-color-scheme.
+function resolveTheme(saved) {
+  if (saved === 'light' || saved === 'dark') return saved;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
 function initTheme() {
   const saved = localStorage.getItem('arugen-theme');
-  // Dark default (instruksi). Hormati pilihan tersimpan user; abaikan prefers-color-scheme
-  // untuk menjamin tampilan konsisten "dark by default" di semua perangkat.
-  const theme = saved === 'light' ? 'light' : (saved || 'dark');
+  const theme = resolveTheme(saved);
   document.documentElement.dataset.theme = theme;
+  // 'saving' (anti-flash) dilepas setelah style pertama diterapkan.
+  requestAnimationFrame(() => document.documentElement.classList.remove('theme-saving'));
+  if (saved !== 'light' && saved !== 'dark' && window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+      if (!document.documentElement.dataset.themePinned) initTheme();
+    });
+  }
   updateThemeIcons(theme);
 }
 
 function toggleTheme() {
-  const current = document.documentElement.dataset.theme;
-  const next = current === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = next;
+  // Siklus: dark -> light -> adaptive -> dark
+  const saved = localStorage.getItem('arugen-theme');
+  const next = saved === 'dark' ? 'light' : saved === 'light' ? 'adaptive' : 'dark';
+  document.documentElement.dataset.themePinned = next === 'adaptive' ? '' : '1';
   localStorage.setItem('arugen-theme', next);
-  updateThemeIcons(next);
+  document.documentElement.dataset.theme = resolveTheme(next);
+  updateThemeIcons(resolveTheme(next));
   ChartUtils.resizeCanvases();
 }
 
@@ -234,7 +274,12 @@ function schedulePage(page) {
   if (!AT) return;
   Object.keys(timers).forEach(k => { clearInterval(timers[k]); delete timers[k]; });
   if (!shouldPoll()) return;
-  if (page === 'dashboard')   timers.dash = setInterval(() => loadDashboard(), 5000);
+  if (page === 'dashboard')   timers.dash = setInterval(() => {
+    // Hemat CPU/RAM: jangan polling saat tab tersembunyi atau masih ada request berjalan.
+    if (document.hidden || pollBusy.dash || currentPage() !== 'dashboard') return;
+    pollBusy.dash = true;
+    loadDashboard().finally(() => { pollBusy.dash = false; });
+  }, 5000);
   if (page === 'docker')      timers.dk = setInterval(() => loadContainers(), 15000);
   if (page === 'network')     timers.net = setInterval(() => loadNetwork(), 30000);
   if (page === 'storage')     timers.st = setInterval(() => loadStorage(), 30000);
@@ -247,6 +292,7 @@ function schedulePage(page) {
 /* ================== GLOBAL START ================== */
 function startGlobal() {
   initDrawer();
+  initSidebarCollapse();
   initTheme();
   backendHealthy = true;
   healthFailCount = 0;
