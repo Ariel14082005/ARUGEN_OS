@@ -18,7 +18,7 @@ hanya berkontribusi RAM saat user benar-benar memakainya.
 
 | Opsi | Image | Catatan |
 |---|---|---|
-| Maison | `ghcr.io/yundera/maison:latest` | Kompatibel dengan aplikasi CasaOS. Manifest: `apps/maison/manifest.json`. |
+| Maison | `ghcr.io/yundera/maison:1` | Kompatibel dengan aplikasi CasaOS. Manifest: `apps/maison/manifest.json`. |
 | Homeio | homeio.app | Layanan SaaS/eksternal: didokumentasikan, tidak di-bundle. |
 
 App Store bawaan ARUGEN (`/api/apps/catalog`, manifest `apps/<id>/manifest.json`)

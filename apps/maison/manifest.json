@@ -6,7 +6,7 @@
   "icon": "store",
   "category": "Companion",
   "architectures": ["arm64", "amd64"],
-  "image": "ghcr.io/yundera/maison:latest",
+  "image": "ghcr.io/yundera/maison:1",
   "ports": [{ "host": "3011", "container": "3000/tcp" }],
   "volumes": [{ "host_suffix": "data", "container": "/data" }],
   "environment": [],
