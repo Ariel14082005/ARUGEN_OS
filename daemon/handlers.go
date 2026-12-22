@@ -4,6 +4,7 @@ package main
 // argumen divalidasi, dan nama unit systemd dibatasi allowlist.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 type handler func(json.RawMessage) (any, error)
@@ -50,12 +52,28 @@ func userGroup(name string) (int, error) {
 	return n, nil
 }
 
-// runArgv menjalankan perintah tanpa shell, dengan timeout.
-func runArgv(name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
+// runArgvTimeout menjalankan perintah tanpa shell, dibatasi timeout agar
+// perintah yang hang tidak menggantung handler daemon selamanya.
+func runArgvTimeout(timeout time.Duration, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	// Jangan biarkan anak proses yatim terus memegang pipe output.
+	cmd.WaitDelay = time.Second
 	out, err := cmd.CombinedOutput()
+	if ctx.Err() == context.DeadlineExceeded {
+		return strings.TrimSpace(string(out)), fmt.Errorf("%s: timeout setelah %s", name, timeout)
+	}
 	return strings.TrimSpace(string(out)), err
 }
+
+// runArgv memakai timeout default untuk perintah daemon.
+func runArgv(name string, args ...string) (string, error) {
+	return runArgvTimeout(defaultCmdTimeout, name, args...)
+}
+
+// defaultCmdTimeout batas waktu perintah daemon (systemctl/ip/tailscale).
+const defaultCmdTimeout = 10 * time.Second
 
 func decodeParams(raw json.RawMessage, v any) error {
 	if len(raw) == 0 {

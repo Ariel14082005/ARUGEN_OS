@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func call(t *testing.T, method, params string) response {
@@ -109,4 +110,27 @@ func mustJSON(v any) []byte {
 		panic(err)
 	}
 	return b
+}
+
+// Perintah yang hang harus diputus timeout (dulu runArgv tanpa timeout sama
+// sekali, sehingga handler daemon bisa menggantung selamanya).
+func TestRunArgvTimeout(t *testing.T) {
+	start := time.Now()
+	_, err := runArgvTimeout(300*time.Millisecond, "sleep", "30")
+	if err == nil || !strings.Contains(err.Error(), "timeout") {
+		t.Fatalf("sleep 30 harus timeout, dapat err=%v", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("timeout tidak dipatuhi: butuh %s", d)
+	}
+}
+
+func TestRunArgvFastCommand(t *testing.T) {
+	out, err := runArgv("true")
+	if err != nil {
+		t.Fatalf("perintah cepat harus sukses: %v", err)
+	}
+	if out != "" {
+		t.Fatalf("output true harus kosong, dapat %q", out)
+	}
 }
