@@ -82,3 +82,82 @@ Nama token lama (`--bg`, `--surface`, `--txt`, `--line`, ...) tetap ada sebagai
 2. **Hierarchy**: Primary for main branding, secondary for navigation
 3. **Scalability**: Responsive sizing system
 4. **Clarity**: Maintains readability at all sizes
+
+## Komponen UI (PHASE 25-30)
+
+Komponen reusable yang standar di seluruh halaman. Semua berada dalam
+satu file CSS terpusat (`public/style.css`) — tanpa dependency frontend baru.
+
+### Card (`.card`)
+| Variasi | Keterangan |
+|---------|------------|
+| `.card` | Kartu dasar, padding 14px, radius 8px, `box-shadow` pada hover |
+| `.card.flat` | Tanpa bayangan, border lembut |
+| `.card.clickable` | `cursor:pointer`, transform `translateY(-1px)` pada hover |
+
+Struktur: `.card .card-hd` (header), `.card .card-bd` (body), `.card .card-ft` (footer).
+
+### Button (`.btn`)
+| Variasi | Keterangan |
+|---------|------------|
+| `.btn-primary` / `.btn-cyan` | Gradien teal, teks dark |
+| `.btn-secondary` | Surface bg, border line |
+| `.btn-danger` / `.btn-red` | Teks merah, border merah transparent |
+| `.btn-ghost` | Transparent, border line |
+
+Ukuran: `.btn-sm`, `.btn-lg`. State: `:active` (scale .98), `:disabled`, `.btn:loading`.
+
+### Form / Input (`.input`)
+- Focus ring: `border-color: var(--cyan)` + `box-shadow`.
+- `.input:disabled` — bg abu, cursor not-allowed.
+- `.input.invalid` — border merah.
+- `.field` — label + input + hint/error. `.field-err` dengan titik merah.
+- `.field-checkbox`, `.field-radio` — accent-color teal.
+
+### Badge / Status (`.badge`)
+| Variasi | Warna |
+|---------|-------|
+| `.badge.on` | hijau (live) |
+| `.badge.off` | merah (offline) |
+| `.badge.warn` | kuning (peringatan) |
+| `.badge.info` | biru (info) |
+| `.badge.processing` | pulse animasi |
+| `.badge.disabled` | abu (nonaktif) |
+| `.badge.dot` | lingkaran 8px (status dot) |
+
+### Table (`.table-wrap`)
+- Hover baris, `.table.zebra` (baris genap), `.table.compact` (padding ketat).
+- `.td-actions` — tombol aksi nowrap.
+
+### Dialog / Modal (`#dlgBox`, `#dlgOverlay`)
+- Animasi slide-up, `.dlg-hd` / `.dlg-bd` / `.dlg-ft`.
+- `.dlg-close` tombol lingkaran dengan hover + focus-visible.
+- `#dlgBox.confirm` — variasi konfirmasi.
+
+### Toast (`#toast`)
+- Variasi success/error/warn dengan ikon SVG inline, animasi slide-in.
+
+### Alert (`.alert`)
+| Variasi | Keterangan |
+|---------|------------|
+| `.alert-warn` | border kiri kuning |
+| `.alert-error` | border kiri merah |
+| `.alert-info` | border kiri biru |
+| `.alert-success` | border kiri hijau |
+
+### Empty / Loading State
+- `.state` — container tengah dengan ikon + judul + deskripsi.
+- `.state.loading` — spinner.
+- `.empty` — ikon besar + judul + deskripsi + tombol aksi.
+- `.skeleton` — placeholder loading (card, text, stat, row).
+
+### Aksesibilitas Komponen
+- Semua elemen interaktif: `:focus-visible` (outline 3px `--focus`, offset 2px).
+- `@media (prefers-reduced-motion: reduce)` — matikan animasi/transisi.
+- `@media (prefers-contrast: high)` — kontras diperketat.
+- Skip link, ARIA labels (drawer close), tombol dialog.
+
+### Contoh implementasi (PHASE 25-30)
+Semua komponen sudah diterapkan di halaman dashboard, file manager, Docker, dan
+sidebar/nav. Terlihat di browser DOM inspection: 57 tombol, kartu, tabel,
+badge, input dirender dengan konsisten.

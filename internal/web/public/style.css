@@ -728,3 +728,9 @@ html,body{overflow-x:clip}
   .badge.dot.processing { animation: none !important; }
 }
 
+
+/* Canonical aliases: existing HTML uses .btn-cyan / .btn-red */
+.btn-cyan { /* same as .btn-primary */ }
+.btn-cyan:disabled { opacity: .5; cursor: not-allowed; }
+.btn-red { /* same as .btn-danger */ }
+.btn-red:disabled { opacity: .5; cursor: not-allowed; border-color: rgba(230,57,70,.2); }
