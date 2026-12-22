@@ -38,3 +38,47 @@ Nama token lama (`--bg`, `--surface`, `--txt`, `--line`, ...) tetap ada sebagai
 - `prefers-reduced-motion: reduce` mematikan animasi/transisi.
 - Kontras target: WCAG 2.2 AA (teks utama ≥ 4.5:1).
 - Fokus keyboard selalu terlihat (`--focus`).
+
+## Logo System (PHASE 11-20)
+
+### Asset Inventory
+| Asset | Dimensions | Format | Usage |
+|-------|-----------|--------|-------|
+| `arugen-primary-full.webp` | 1280x711 | WEBP | Header, sidebar, login |
+| `arugen-primary-symbol.webp` | 256x142 | WEBP | Navigation, compact UI |
+| `arugen-network-symbol.webp` | 256x138 | WEBP | Network page hero |
+| `arugen-primary-original.png` | 2736x1520 | PNG | Source/original |
+
+### CSS Classes
+```css
+/* Primary logo - full width for header/sidebar */
+.logo-primary { width: 100%; max-width: 200px; height: auto; object-fit: contain; }
+
+/* Compact secondary logo - for navigation and small spaces */
+.logo-secondary { width: 48px; height: 48px; object-fit: contain; }
+
+/* Mini logo - for toolbars and compact UI */
+.logo-mini { width: 32px; height: 32px; object-fit: contain; }
+```
+
+### Responsive Behavior
+- **Desktop (>=900px)**: Primary logo max-width 200px, secondary 48x48
+- **Tablet (640-899px)**: Primary logo max-width 150px, secondary 36x36
+- **Mobile (<640px)**: Primary logo max-width 120px, secondary 28x28
+
+### Placement Rules
+1. **Sidebar**: Primary logo with text (`.logo-with-text`)
+2. **Login/Welcome**: Secondary logo (`.logo-secondary`)
+3. **Network Hero**: Primary logo (`.logo-primary`)
+4. **Toolbar/Compact**: Mini logo (`.logo-mini`)
+
+### Accessibility
+- Focus states: 2px solid outline with 2px offset
+- Alt text: "ARUGEN OS" for brand logos
+- Contrast: Meets WCAG 2.2 AA requirements
+
+### Design Principles
+1. **Consistency**: Same logo style across all surfaces
+2. **Hierarchy**: Primary for main branding, secondary for navigation
+3. **Scalability**: Responsive sizing system
+4. **Clarity**: Maintains readability at all sizes

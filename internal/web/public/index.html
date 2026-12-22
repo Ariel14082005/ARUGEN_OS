@@ -17,7 +17,7 @@
 
 <!-- BOOT / INSTALLER -->
 <div id="bootOverlay" class="hidden" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);color:var(--text)">
-  <div class="logo" style="font-size:22px"><img src="assets/branding/arugen-primary-symbol.webp" alt="ARUGEN OS" class="logo-icon" width="24" height="24"> ARUGEN OS</div>
+  <div class="logo" style="font-size:22px"><img src="assets/branding/arugen-primary-symbol.webp" alt="ARUGEN OS" class="logo-icon logo-secondary" width="24" height="24"> ARUGEN OS</div>
   <div class="muted" id="bootMsg">Sedang booting…</div>
   <ul id="bootChecks" style="font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:6px;font-family:mono"></ul>
   <div class="badge off" id="bootState">MENYIAPKAN</div>
@@ -26,7 +26,7 @@
 <!-- LOGIN -->
 <div id="loginOverlay">
   <form class="login-box" id="loginForm">
-    <div class="logo"><img src="assets/branding/arugen-primary-symbol.webp" alt="ARUGEN OS" class="logo-icon" width="24" height="24"> ARUGEN OS</div>
+    <div class="logo"><img src="assets/branding/arugen-primary-symbol.webp" alt="ARUGEN OS" class="logo-icon logo-secondary" width="24" height="24"> ARUGEN OS</div>
     <p class="muted" style="text-align:center">Network Command Center</p>
     <input class="input" id="loginUser" value="root" autocomplete="username" aria-label="Nama pengguna">
     <input class="input" id="loginPass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Kata sandi">
@@ -47,8 +47,8 @@
 </div>
 
 <div class="shell hidden" id="shell">
-  <aside class="side" id="sidebar">
-    <div class="logo"><img src="assets/branding/arugen-primary-symbol.webp" alt="ARUGEN OS" class="logo-icon" width="24" height="24"> <span class="logo-text">ARUGEN OS</span>
+  <aside class="side" id="sidebar" tabindex="-1">
+    <div class="logo"><img src="assets/branding/arugen-primary-symbol.webp" alt="ARUGEN OS" class="logo-icon logo-secondary" width="24" height="24"> <span class="logo-text">ARUGEN OS</span>
       <button class="btn btn-ghost" id="collapseBtn" aria-label="Ciutkan sidebar" aria-expanded="true" style="padding:6px 8px"><img src="icons/collapse.svg" alt="" class="btn-icon" style="margin:0"></button>
     </div>
     
@@ -194,7 +194,7 @@
        <!-- ============ NETWORK & VLAN ============ -->
       <div class="page hidden" id="page-network">
         <div class="net-hero">
-          <img src="assets/branding/arugen-network-symbol.webp" alt="ARUGEN Network" class="net-hero-logo" width="56" height="56">
+          <img src="assets/branding/arugen-network-symbol.webp" alt="ARUGEN Network" class="net-hero-logo logo-primary" width="56" height="56">
           <div>
             <h2 class="net-hero-title">Network Command Center</h2>
             <span class="muted" style="font-size:12px">Interface, VLAN, Tailscale, DNS & Firewall dalam satu panel.</span>

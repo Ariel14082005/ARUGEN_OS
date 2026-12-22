@@ -23,19 +23,26 @@ function openDrawer() {
   const side = $('shell')?.querySelector('.side');
   const overlay = $('drawerOverlay');
   const btn = $('menuBtn');
-  if (side) { side.classList.add('open'); side.setAttribute('aria-hidden', 'false'); }
+  if (side) {
+    side.classList.add('open');
+    side.setAttribute('aria-hidden', 'false');
+  }
   if (overlay) { overlay.classList.add('show'); overlay.setAttribute('aria-hidden', 'false'); }
   if (btn) { btn.setAttribute('aria-expanded', 'true'); }
   document.body.style.overflow = 'hidden';
 }
 
-function closeDrawer() {
+function closeDrawer(restoreFocus) {
   const side = $('shell')?.querySelector('.side');
   const overlay = $('drawerOverlay');
   const btn = $('menuBtn');
   if (side) { side.classList.remove('open'); side.setAttribute('aria-hidden', 'true'); }
   if (overlay) { overlay.classList.remove('show'); overlay.setAttribute('aria-hidden', 'true'); }
-  if (btn) { btn.setAttribute('aria-expanded', 'false'); }
+  if (btn) {
+    btn.setAttribute('aria-expanded', 'false');
+    // PHASE 24: kembalikan fokus ke tombol menu hanya bila drawer benar-benar sedang terbuka.
+    if (restoreFocus === true) btn.focus({ preventScroll: true });
+  }
   document.body.style.overflow = '';
 }
 
@@ -188,7 +195,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (!$('dlgOverlay').classList.contains('hidden')) return;
     const side = $('shell')?.querySelector('.side');
-    if (side?.classList.contains('open')) { e.preventDefault(); closeDrawer(); return; }
+    if (side?.classList.contains('open')) { e.preventDefault(); closeDrawer(true); return; }
   }
   const key = (e.ctrlKey ? 'control+' : '') + e.key.toLowerCase();
   if (shortcuts.has(key)) { e.preventDefault(); shortcuts.get(key)(); }
@@ -199,7 +206,7 @@ function initDrawer() {
   const menuBtn = $('menuBtn');
   const overlay = $('drawerOverlay');
   if (menuBtn) menuBtn.onclick = toggleDrawer;
-  if (overlay) overlay.onclick = closeDrawer;
+  if (overlay) overlay.onclick = () => closeDrawer(true);
 }
 
 /* ================== SIDEBAR COLLAPSE ================== */
