@@ -332,3 +332,62 @@ The "Skip to main content" link was at the very end of `<body>` (after all pages
 - Static cross-check (python): MISSING=0 relative to index.html scripts + all 62 disk icons; duplicate removed.
 - `npm run test:unit`: 250/250 pass, exit 0.
 - Mirror synced (`public/sw.js` → `internal/web/public/sw.js`).
+
+## PHASE 37 — Manifest PWA: 62 ikon lengkap
+**Status: DONE** — `public/manifest.json` + mirror.
+
+### Problem
+`manifest.json` hanya mendaftar sebagian ikon SVG, padahal `public/icons/` berisi 62 ikon yang dipakai UI. PWA install jadi tidak punya ikon lengkap untuk shortcut/launcher.
+
+### Change
+- Daftarkan seluruh 62 ikon SVG di `icons[]` (`sizes: any`, `type: image/svg+xml`, `purpose: any maskable`).
+- Mirror `public/manifest.json` → `internal/web/public/manifest.json`.
+
+### Evidence
+- `npm run test:unit`: 250/250 pass, exit 0 (termasuk `manifest.test.js`).
+- Mirror sha256 identik.
+
+## PHASE 38 — Meta tag viewport-fit + description
+**Status: DONE** — `public/index.html` + mirror.
+
+### Problem
+- `viewport` hanya `width=device-width, initial-scale=1.0` — tidak ada `viewport-fit=cover`, sehingga area notch/status-bar iOS memotong UI saat standalone.
+- Tidak ada `<meta name="description">` — audit PWA/Lighthouse menandai metadata minim.
+
+### Change
+- `viewport` → `width=device-width, initial-scale=1.0, viewport-fit=cover`.
+- Tambah `<meta name="description" content="ARUGEN OS — self-hosted network command center for home servers">`.
+- Mirror `public/index.html` → `internal/web/public/index.html` (sha256 identik).
+
+### Evidence
+- `npm run test:unit`: 250/250 pass, exit 0.
+
+## PHASE 39 — Kompresi gzip untuk aset statis (Go static handler)
+**Status: DONE** — implementasi + unit test + verifikasi runtime nyata.
+
+### Problem
+Tidak ada kompresi (`gzip`/`deflate`) di server Go maupun server.js. Aset frontend (`index.html` 52 KB, `style.css` 33 KB, `js/nav.js` 12 KB, total ~152 KB) dikirim mentah di setiap cold load lewat LAN/VPN.
+
+### Change (`cmd/arugen/server.go`)
+- Tambah `gzipHandler(next http.Handler) http.Handler` yang membungkus `http.FileServer`:
+  - hanya aktif bila `Accept-Encoding` memuat `gzip`;
+  - hanya untuk path teks (`isGzippablePath`: `.js .css .html .json .svg .txt .webmanifest .map`);
+  - dilewati untuk request `Range` (partial content);
+  - set `Content-Encoding: gzip`, `Vary: Accept-Encoding`, hapus `Content-Length` basi (termasuk yang ditetapkan FileServer di dalam `Write`);
+  - `gzipResponseWriter` meneruskan `Write` ke `gzip.Writer` dan menyediakan `Flush()`.
+- `mux.Handle("/", s.gzipHandler(http.FileServer(http.FS(pub))))`.
+
+### Bug ditemukan oleh test
+Unit test gagal dulu karena `Content-Length` (dari inner handler) masih terkirim ke klien setelah body di-gzip. Diperbaiki: `Write()` menghapus `Content-Length` sebelum menulis ke `gzip.Writer`.
+
+### Evidence
+- `go build ./...` → exit 0.
+- `go test ./cmd/arugen/ -run TestGzip -v` → PASS (7 subtest: js/css gzip, tanpa accept-encoding, br, gambar, Range; + `TestIsGzippablePath`).
+- Runtime nyata (binary Go di 127.0.0.1:18099, curl):
+  - `style.css` plain `33219` B → gzip `8497` B (hemat **74%**).
+  - Header: `Content-Encoding: gzip`, `Vary: Accept-Encoding`, `Content-Type: text/css`.
+  - Dekompresi: `gunzip -c` → sha256 `b29ebe6f…` identik dengan `public/style.css`.
+  - `js/nav.js`: sha256 terdekompresi `69e75261…` identik dengan asli.
+- `npm run test:unit`: 250/250 pass, exit 0.
+- `npm run preflight`: exit 0.
+- Mirror `public/` → `internal/web/public/` sha256 identik.
