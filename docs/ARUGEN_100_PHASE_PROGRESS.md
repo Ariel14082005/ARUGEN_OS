@@ -284,3 +284,19 @@ Dark theme tokens untouched (already ≥4.5:1).
 - Browser probe after patch: lowContrastCount = 0 (all text ≥4.5:1).
 - `npm run test:unit`: 250/250 pass, exit 0.
 - Mirror: `diff -rq public/ internal/web/public/` → clean.
+
+## PHASE 34 — Client-side XSS sink audit
+**Status: DONE** — static + targeted review, no vulnerabilities found.
+
+### Scope
+Reviewed every `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write` site in `public/js/` (30+ sites) plus DOM-based sinks (`location.hash/search/URLSearchParams`, `eval`, `new Function`, string `setTimeout`).
+
+### Findings
+- **1 unescaped interpolation** in innerHTML: `init.js:24` → `c.ok ? '✅' : '⚠️'` — boolean ternary producing a fixed emoji literal. Safe.
+- All other interpolations route through `esc()` (HTML-entity escape) or `fmt()` (number formatting) or validated integers/booleans.
+- `pageFromUrl()` (`nav.js:104-118`): `URLSearchParams` value validated against `META` allow-list; admin-only pages gated by `window.__currentRole !== 'admin'`.
+- `auExport()` (`settings.js:194-196`): `q`/`kind` passed through `encodeURIComponent`.
+- No `eval`/`new Function`/string-`setTimeout`; `location.href` assignments use server-issued redirects or constant paths only.
+
+### Conclusion
+No client-side XSS vectors found in the audited surface. No code changes required; this phase is a documented negative result (valuable for the security posture record).
