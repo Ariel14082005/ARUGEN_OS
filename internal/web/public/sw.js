@@ -58,7 +58,6 @@ const STATIC_ASSETS = [
   '/icons/hostname.svg',
   '/icons/uptime.svg',
   '/icons/warning.svg',
-  '/icons/querylog.svg',
   '/icons/info.svg',
   '/icons/search.svg',
   '/icons/filter.svg',
