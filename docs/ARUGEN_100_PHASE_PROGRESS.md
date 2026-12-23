@@ -242,3 +242,24 @@ Proceed to PHASE 31 (Dashboard & telemetry workstream): audit dashboard markup/J
 - Overflow audit 14 pages × 5 viewports (360/390/768/1024/1440) = 70 checks → 0 horizontal overflow, 0 content poke-out, 0 console errors.
 - `npm run test:unit` (Node v26.12.1): 250/250 pass, exit 0.
 - Mirror: `diff -rq public/ internal/web/public/` → clean (exit 0).
+
+## PHASE 32 — End-to-end integration verification (test:integration)
+**Status: DONE** — real ephemeral server, real HTTP, real security assertions.
+
+### Command
+`PATH=/home/boxd/.hermes/tools/node-26.12.1-linux-x64/bin:$PATH npm run test:integration`
+
+### Result (real output)
+- `[integration] spawning ephemeral ARUGEN OS server...` → `BASE=http://127.0.0.1:20136` (19 suites)
+- `✔` checks: 296 · `✖` failures: 0 · `[integration] PASS` · exit code 0
+- Assertion blocks: 10+7+7+2+8+1+14+5+2+101+5+7+4+27+38+12+5+17+8 = 280 tests, 0 fail
+
+### Coverage highlights (real, security-relevant)
+- One-time terminal ticket: single-use, expiry, username binding, pruning
+- Terminal endpoint secure-by-default: REST 401/403, WS upgrade rejected
+- CSP enforce header: `default-src 'self'`, no wildcard/unsafe-eval/CDN; no inline script/handler in index.html
+- Diagnostics hardening: anonymous minimal health, token-gated detail, admin-only diag (403 non-admin), no secret/password/hash/env leak
+- RBAC admin guard, pihole fail-closed, executor/mount-guard/realpath protections all exercised live
+
+### Significance
+First time `test:integration` executed in this session. Confirms the UI hardening (Phase 25-31) did not break backend contracts and that security invariants hold against a live server instance.
