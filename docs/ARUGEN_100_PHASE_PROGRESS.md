@@ -314,3 +314,21 @@ The "Skip to main content" link was at the very end of `<body>` (after all pages
 ### Evidence
 - `npm run test:unit`: 250/250 pass, exit 0.
 - Mirror synced: `diff -rq public/ internal/web/public/` → clean.
+
+## PHASE 36 — Service worker precache hardening
+**Status: DONE** — static audit + mirror + test.
+
+### Problem
+`public/sw.js` precache list was stale/incomplete relative to `index.html` real script list and disk icons:
+- Missing scripts: `js/charts.js`, `js/theme-boot.js`, `js/sw-register.js`, `js/pages/app-store.js`, `js/pages/backup.js`, `js/pages/storage.js`, `js/pages/updates.js` (7 files actually loaded by index.html).
+- Duplicate `/icons/querylog.svg` entry (harmless but noisy).
+
+### Changes
+- Bumped `CACHE_NAME` `arugen-os-v7` → `arugen-os-v8` (forces clean precache on next activate).
+- Added the 7 missing scripts to `STATIC_ASSETS` in correct dependency order.
+- Kept network-first for navigations and stale-while-revalidate for static assets unchanged (safe offline behavior).
+
+### Evidence
+- Static cross-check (python): MISSING=0 relative to index.html scripts + all 62 disk icons; duplicate removed.
+- `npm run test:unit`: 250/250 pass, exit 0.
+- Mirror synced (`public/sw.js` → `internal/web/public/sw.js`).

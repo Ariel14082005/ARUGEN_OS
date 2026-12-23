@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arugen-os-v7';
+const CACHE_NAME = 'arugen-os-v8';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -7,6 +7,10 @@ const STATIC_ASSETS = [
   '/js/api.js',
   '/js/dialog.js',
   '/js/nav.js',
+  '/js/charts.js',
+  '/js/theme-boot.js',
+  '/js/sw-register.js',
+  '/js/init.js',
   '/js/pages/dashboard.js',
   '/js/pages/files.js',
   '/js/pages/containers.js',
@@ -17,7 +21,10 @@ const STATIC_ASSETS = [
   '/js/pages/diagnostics.js',
   '/js/pages/terminal.js',
   '/js/pages/settings.js',
-  '/js/init.js',
+  '/js/pages/app-store.js',
+  '/js/pages/backup.js',
+  '/js/pages/storage.js',
+  '/js/pages/updates.js',
   '/manifest.json',
   '/icons/dashboard.svg',
   '/icons/files.svg',
