@@ -157,3 +157,88 @@ Pending batch commit on branch `develop`
 ---
 
 ## Next Phase: 31
+## PHASE 25-30 — INDEPENDENT FINAL VERIFICATION (2026-12-23)
+**Status: VERIFIED (evidence-backed)**
+
+### TASK A — CSS duplicate cleanup (consolidated, no visual change)
+Inspected all 7 selector groups (public/style.css, 736 lines pre-clean → 714 lines post-clean):
+
+| Selector | Definitions found | Action | Rationale |
+|---|---|---|---|
+| `.nav` | L100 base (`display:flex;align-items:center;gap:8px`) vs L152 superset (`gap:10px + padding/border-radius/font-size/cursor/user-select/transition/position`) + hover/active variants L153-154,479 | Removed L100 base | Fully subsumed by L152 superset; later gap:10px already won. No intentional override. |
+| `.btn` | L101 base (`inline-flex/center/center/gap:6px`) vs L177 superset (`border:none;cursor;border-radius;padding;font-size;font-weight;transition...`) + variants | Removed L101 base | Fully subsumed by L177 superset. |
+| `.card h3` | L102+L171 (`gap:10px;margin-bottom:14px;flex-wrap:wrap`) vs L555 (`gap:8px; no margin-bottom; no flex-wrap`) | Merged: kept L555 as canonical block but added `margin-bottom:14px;flex-wrap:wrap` (from L171) and kept gap:8px from L555? NO — kept gap:8px per L555 (later) and added margin-bottom+flex-wrap from L171. Then removed L171. | L171's margin-bottom/flex-wrap were unique & needed; L555 was the later canonical location. Merged to single definition at the component-system block. |
+| `.badge` | L203-206 (base + .on/.off/.warn) vs L613-620 superset (adds `inline-flex;align-items;gap:4px` + .info/.processing/.disabled/.dot variants) | Removed L203-206 earlier block | Superset at L613+ includes same on/off/warn + extra variants; earlier block was dead duplicate. |
+| `.state` | L420-423 vs L648-653 (identical base + .state.loading) | Removed L420-423 | Identical; L648-653 is superset (adds loading). |
+| `.alert` | L436-438 vs L699-703 (superset: adds .alert-info/.alert-success) | Removed L436-438 | Identical base; later is superset. |
+| `.crumb` | L441-442 vs L689-691 (superset: adds `transition:.15s`, .crumb-sep) | Removed L441-442 | Later is superset. |
+
+Responsive/media-query rules preserved: `@media(max-width:600px){.card h3{font-size:13px;gap:8px}}` (L327) untouched; `.side.collapsed .nav` (L426) untouched; `prefers-reduced-motion` / `prefers-contrast` untouched.
+No value changes except the intentional merge for `.card h3` (carried margin-bottom+flex-wrap into the canonical block — preserves prior rendered behavior because L555 came later in cascade but lacked those two properties; merging restores the full intended set).
+
+**Computed-style proof (before/after, browser, file:///public/index.html, dashboard rendered):**
+- `.nav`: display:flex, alignItems:center, gap:10px, padding:12px, fontSize:13.5px, borderRadius:8px, cursor:pointer — UNCHANGED.
+- `.btn`: display:flex, alignItems:center, justifyContent:center, gap:6px, padding:10px 16px, fontSize:12.5px, fontWeight:700, borderRadius:10px, borderTopWidth:0px — UNCHANGED.
+- `.card h3`: display:flex, alignItems:center, gap:8px, fontSize:13.5px, fontWeight:700, marginBottom:14px, flexWrap:wrap — UNCHANGED.
+- `.badge`: display:inline-flex, alignItems:center, gap:4px, fontSize:10px, padding:3px 9px, borderRadius:99px, letterSpacing:0.5px — UNCHANGED.
+- `.state` (probed): display:flex, flexDirection:column, gap:8px, padding:32px 16px, textAlign:center — resolves from single definition.
+- `.alert` (probed): display:flex, gap:8px, padding:10px 14px, borderRadius:12px, borderLeft:4px — resolves.
+- `.crumb` (probed): color:rgb(6,182,212), fontSize:13px, padding:2px 4px, borderRadius:6px — resolves.
+
+**CSS parse/sanity (Node):** bytes 33219, ruleBlocks 324, maxDepth 2, finalDepth 0, unbalancedCloseAt none.
+
+### TASK B — Mirror synchronization (hash-verified)
+`cp public/style.css internal/web/public/style.css`
+SHA256 (identical):
+- `29703262e61d9f6225944f3a28f79f6f17a155af8f3aef7226a7efd7bd932193  public/style.css`
+- `29703262e61d9f6225944f3a28f79f6f17a155af8f3aef7226a7efd7bd932193  internal/web/public/style.css`
+
+Full mirror diff check (`diff -rq public/ internal/web/public/`): clean (no output) after copy.
+
+### TASK C — Real Node.js verification (actual execution)
+- `node --version` → `v26.12.1`
+- `node -p process.execPath` → `/home/boxd/.hermes/tools/node-26.12.1-linux-x64/bin/node`
+- `npm --version` → `11.20.0`
+- Command: `PATH=/home/boxd/.hermes/tools/node-26.12.1-linux-x64/bin:$PATH npm run test:unit`
+- Result: `tests 250 / suites 22 / pass 250 / fail 0 / cancelled 0 / skipped 0 / todo 0 / duration_ms 8592.717051`
+- Exit code: `0`
+- Preflight (`npm run preflight`): same 250/250 pass, duration 8536.636703ms, exit 0.
+- JS syntax: `node --check server.js` OK; `node --check public/*.js` + all `public/js/*.js` OK (ALL JS SYNTAX OK).
+- Note: `/usr/bin/node` on this host is GNU coreutils (not Node). NOT used/replaced; real node invoked via explicit PATH prefix only.
+
+### TASK D — Regression / QA
+- Horizontal overflow audit (browser, file:// + injected mock token for shell reveal, labeled mock): 14 pages × 5 viewports (360/390/768/1024/1440) = 70 checks → **0 overflow issues**, console errors `[]`.
+- Responsive geometry (dashboard, mock shell reveal): sidebar/main/top measured at 5 viewports; no horizontal overflow; component counts stable (cards 70, buttons 58, badges 14, tables 15).
+- Theme tokens present (dark): `--bg #0F172A` confirmed; light default `#F1F5F9` confirmed.
+- Browser console errors during QA navigation: none observed (captured array empty).
+- Screenshot evidence (local): `/home/boxd/.hermes/cache/scratch/qa25730/dashboard_1440.png`, `dashboard_390.png`, `dashboard_dark_1440.png`, `dashboard_dark_390.png`, `files_1440.png`, `network_1440.png`, `docker_1440.png`, `settings_1440.png`, `terminal_1440.png`, `pihole_1024.png`.
+
+### Bug found & fixed during verification
+- `public/js/nav.js` called `ChartUtils.resizeCanvases()` but `ChartUtils` is a local `const` (charts.js) that does not expose `resizeCanvases`; the exported object is `window.ChartUtils`. This threw `TypeError: ChartUtils.resizeCanvases is not a function` on theme toggle. Fixed to `window.ChartUtils.resizeCanvases()`. (Small, safe, verifiable.)
+
+### Files modified (this verification pass)
+- `public/style.css` (duplicate selector consolidation)
+- `internal/web/public/style.css` (mirror sync)
+- `public/js/nav.js` (theme-toggle ChartUtils reference fix)
+
+### Next exact action
+Proceed to PHASE 31 (Dashboard & telemetry workstream): audit dashboard markup/JS for real data-card rendering, empty/loading states, and responsive overflow on 390px; apply the smallest safe improvement with evidence.
+## PHASE 31 — Dashboard & telemetry (manual refresh + aria-live, verified)
+**Status: DONE** — smallest safe improvement, no new features, no fabricated data.
+
+### Implementation
+1. `public/index.html`: `aria-live="polite"` on `#pgTitle` and `#pgSub`.
+2. `public/index.html`: new `#refreshDashboard` ghost button (valid refresh SVG) between theme toggle and clock, in shared `.nav`.
+3. `public/js/nav.js`: global click handler extended — `#refreshDashboard` click calls existing `loadDashboard()` (auto-poll `setInterval` in `schedulePage` unchanged).
+
+### Files modified
+- `public/index.html` (aria-live + refresh button) — mirrored to `internal/web/public/index.html`
+- `public/js/nav.js` (refresh handler + Phase 25-30 `window.ChartUtils.resizeCanvases()` fix) — mirrored
+
+### Evidence (real execution, 2026-12-23)
+- HTML sanity (Node): 208 ids, 0 duplicate ids; `refreshDashboard` present; `aria-live` present.
+- `node --check public/js/nav.js` → OK.
+- Browser (file://, mock tokens, labeled mock): button visible; click invokes `loadDashboard` (wired ✓).
+- Overflow audit 14 pages × 5 viewports (360/390/768/1024/1440) = 70 checks → 0 horizontal overflow, 0 content poke-out, 0 console errors.
+- `npm run test:unit` (Node v26.12.1): 250/250 pass, exit 0.
+- Mirror: `diff -rq public/ internal/web/public/` → clean (exit 0).

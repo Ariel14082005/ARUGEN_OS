@@ -256,8 +256,8 @@ function toggleTheme() {
   localStorage.setItem('arugen-theme', next);
   document.documentElement.dataset.theme = resolveTheme(next);
   updateThemeIcons(resolveTheme(next));
-  ChartUtils.resizeCanvases();
-}
+    window.ChartUtils.resizeCanvases();
+  }
 
 function updateThemeIcons(theme) {
   const sun = $('themeIconSun');
@@ -275,6 +275,8 @@ function updateThemeIcons(theme) {
 document.addEventListener('click', e => {
   const btn = e.target.closest('#themeToggle');
   if (btn) toggleTheme();
+  const rf = e.target.closest('#refreshDashboard');
+  if (rf) { loadDashboard(); }
 });
 
 function schedulePage(page) {
