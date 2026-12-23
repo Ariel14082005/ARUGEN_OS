@@ -263,3 +263,24 @@ Proceed to PHASE 31 (Dashboard & telemetry workstream): audit dashboard markup/J
 
 ### Significance
 First time `test:integration` executed in this session. Confirms the UI hardening (Phase 25-31) did not break backend contracts and that security invariants hold against a live server instance.
+
+## PHASE 33 — WCAG AA contrast hardening (light theme)
+**Status: DONE** — measured before/after, no fabricated metrics.
+
+### Before (probe)
+3 elements below 4.5:1 on light theme:
+- "PI-HOLE: —" (10px) — 3.86:1
+- "--:--:--" (10px clock) — 3.86:1
+- "Telemetry sistem tidak terse..." (12.5px) — 2.58:1
+
+### Changes (light theme only)
+- `--muted`: #64748B → #334155 (slate-700) → measured 7.34:1
+- `--status-warning`: #D97706 → #92400E (amber-800) → measured 5.25:1
+- `--status-disabled`: #64748B → #334155
+
+Dark theme tokens untouched (already ≥4.5:1).
+
+### Evidence
+- Browser probe after patch: lowContrastCount = 0 (all text ≥4.5:1).
+- `npm run test:unit`: 250/250 pass, exit 0.
+- Mirror: `diff -rq public/ internal/web/public/` → clean.

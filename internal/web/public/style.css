@@ -32,10 +32,10 @@
   --text-primary:#1E293B;
   --status-online:#16A34A;
   --status-offline:#DC2626;
-  --status-warning:#D97706;
+  --status-warning:#92400E;
   --status-info:#2563EB;
   --status-processing:#0D9488;
-  --status-disabled:#64748B;
+  --status-disabled:#334155;
   --accent-ai:#7C3AED;
 }
 /* Alias nama token lama -> token baru (hindari rename massal di seluruh CSS) */
@@ -68,7 +68,7 @@
   --surface-hover:var(--bg-hover);
   --line:var(--border-primary);
   --txt:var(--text-primary);
-  --muted:#64748B;
+  --muted:#334155;
   --cyan:#06B6D4;
   --cyan-blue:#0891B2;
   --accent:#2563EB;
