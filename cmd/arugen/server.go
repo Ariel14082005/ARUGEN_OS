@@ -4,6 +4,7 @@ package main
 // health) + reverse proxy ke server.js untuk endpoint yang belum dipindah.
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"io/fs"
 	"log"
@@ -52,7 +53,7 @@ func (s *server) routes() http.Handler {
 	if err != nil {
 		log.Fatalf("arugen: embed public: %v", err)
 	}
-	mux.Handle("/", http.FileServer(http.FS(pub)))
+	mux.Handle("/", s.gzipHandler(http.FileServer(http.FS(pub))))
 
 	// API yang belum diporting → reverse proxy ke server.js lama.
 	mux.Handle("/api/", s.proxy)
@@ -77,6 +78,63 @@ func (s *server) logRequests(next http.Handler) http.Handler {
 		log.Printf("%s %s", r.Method, r.URL.Path)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// gzipHandler mengaktifkan Content-Encoding: gzip untuk aset statis
+// teks (CSS/JS/HTML/JSON/SVG) agar transfer bandwidth jauh lebih hemat
+// di LAN/VPN. Dilewati bila klien tidak menerima gzip, path bukan
+// teks, atau request memakai Range (partial content).
+func (s *server) gzipHandler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") ||
+			r.Header.Get("Range") != "" ||
+			!isGzippablePath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Add("Vary", "Accept-Encoding")
+		w.Header().Del("Content-Length") // panjang berubah setelah gzip
+		gz := gzip.NewWriter(w)
+		defer gz.Close()
+		next.ServeHTTP(&gzipResponseWriter{ResponseWriter: w, gz: gz}, r)
+	})
+}
+
+// isGzippablePath hanya menandai aset teks yang memang untung bila
+// dikompres (gambar/iklan biner tidak).
+func isGzippablePath(p string) bool {
+	for _, ext := range []string{".js", ".css", ".html", ".json", ".svg", ".txt", ".webmanifest", ".map"} {
+		if strings.HasSuffix(p, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// gzipResponseWriter menyalurkan Write ke gzip.Writer, lalu flush ke
+// ResponseWriter aslinya bila diperlukan.
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	gz *gzip.Writer
+}
+
+func (g *gzipResponseWriter) Write(b []byte) (int, error) {
+	// FileServer/inner handler bisa menetapkan Content-Length sebelum
+	// Write; setelah gzip panjang berubah, header itu salah. Hapus di sini.
+	if cl, ok := g.Header()["Content-Length"]; ok && len(cl) > 0 {
+		g.Header().Del("Content-Length")
+	}
+	return g.gz.Write(b)
+}
+
+func (g *gzipResponseWriter) Flush() {
+	if err := g.gz.Flush(); err != nil {
+		return
+	}
+	if f, ok := g.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
