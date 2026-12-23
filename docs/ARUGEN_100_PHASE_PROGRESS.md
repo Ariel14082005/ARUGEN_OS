@@ -300,3 +300,17 @@ Reviewed every `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write` sit
 
 ### Conclusion
 No client-side XSS vectors found in the audited surface. No code changes required; this phase is a documented negative result (valuable for the security posture record).
+
+## PHASE 35 — Keyboard accessibility: skip-link placement
+**Status: DONE** — structural fix, no JS changes.
+
+### Problem
+The "Skip to main content" link was at the very end of `<body>` (after all pages), so keyboard users had to tab through the entire UI before reaching it.
+
+### Change
+- Moved `<a href="#main-content" class="skip-link">Skip to main content</a>` to be the FIRST focusable element immediately after `<body>` opens (`public/index.html`).
+- Existing `.skip-link:focus{top:16px}` + `::focus-visible` ring rules already present; CSS `:focus-visible` on `.nav/.btn/.input/.switch/.dlg-close/.theme-toggle` verified in file.
+
+### Evidence
+- `npm run test:unit`: 250/250 pass, exit 0.
+- Mirror synced: `diff -rq public/ internal/web/public/` → clean.
