@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/Ariel14082005/ARUGEN_OS/internal/docker"
@@ -53,4 +55,19 @@ func (s *server) handleDockerList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"impl": "go", "containers": list})
+}
+
+// handleSystemConfig memporting /api/system/config. Nilai dibaca dari config
+// Go (ARUGEN_DATA_DIR / ARUGEN_APP_DATA), sama dengan services/paths.js.
+func (s *server) handleSystemConfig(w http.ResponseWriter, r *http.Request) {
+	dataDir := s.cfg.DataDir
+	appData := os.Getenv("ARUGEN_APP_DATA")
+	if appData == "" {
+		appData = filepath.Join(dataDir, "app_data")
+	}
+	writeJSON(w, 200, map[string]any{
+		"dataDir":      dataDir,
+		"appData":      appData,
+		"allowedRoots": []string{dataDir},
+	})
 }

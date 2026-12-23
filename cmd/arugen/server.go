@@ -48,6 +48,11 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/api/metrics", s.requireAPIToken(s.handleMetrics))
 	mux.HandleFunc("/api/docker/list", s.requireAPIToken(s.handleDockerList))
 
+	// Fase 3 Strangler Fig: konfigurasi sistem dibaca langsung dari config
+	// Go (bukan diforward ke Node), tanpa mengubah respons yang diterima
+	// frontend (dataDir/appData/allowedRoots).
+	mux.HandleFunc("/api/system/config", s.requireAPIToken(s.handleSystemConfig))
+
 	// Static frontend dari //go:embed public/* (diporting penuh di Go).
 	pub, err := fs.Sub(web.Files, "public")
 	if err != nil {
